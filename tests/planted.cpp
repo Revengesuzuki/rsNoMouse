@@ -3,6 +3,8 @@
 // "planted editor" a box that types it, "planted good" leaves the faults out.
 // "planted page" adds an option page that was made as its own window and moved in later.
 // UI Automation leaves such a page out of its list (seen on Windows Server 2025).
+// "planted canvas" has an area that draws three boxes and moves between them with Tab,
+// "planted painting" a large drawn area that never takes the focus.
 // "planted hang" stops answering after a second.
 #ifndef UNICODE
 #define UNICODE
@@ -20,6 +22,23 @@ static LRESULT CALLBACK typing(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS;
     return CallWindowProcW(edit, h, m, w, l);
 }
+static int lit = 0;
+static LRESULT CALLBACK canvas(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS;
+    if (m == WM_KEYDOWN && w == VK_TAB) { lit = (lit + 1) % 3; InvalidateRect(h, nullptr, TRUE); return 0; }
+    if (m == WM_PAINT) {
+        PAINTSTRUCT p;
+        HDC d = BeginPaint(h, &p);
+        for (int i = 0; i < 24; i++) {
+            RECT r{10 + i % 4 * 70, 10 + i / 4 * 40, 70 + i % 4 * 70, 40 + i / 4 * 40};
+            FillRect(d, &r, static_cast<HBRUSH>(GetStockObject(i == lit ? BLACK_BRUSH : WHITE_BRUSH)));
+            DrawTextW(d, L"drawn", -1, &r, DT_CENTER);
+        }
+        EndPaint(h, &p);
+        return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
 static LRESULT CALLBACK window(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_TIMER) Sleep(INFINITE);
     if (m == WM_DESTROY && !(GetWindowLongPtrW(h, GWL_STYLE) & WS_CHILD)) { PostQuitMessage(0); return 0; }
@@ -34,6 +53,9 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     c.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     c.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     RegisterClassW(&c);
+    c.lpfnWndProc = canvas;
+    c.lpszClassName = L"rsCanvas";
+    RegisterClassW(&c);
     HWND top = CreateWindowW(L"rsPlanted", L"Planted faults", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 60, 520, 420, nullptr, nullptr, app, nullptr);
     auto add = [&](const wchar_t* kind, const wchar_t* text, DWORD style, int x, int y, int w = 140, int h = 26) {
         return CreateWindowW(kind, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, top, nullptr, app, nullptr);
@@ -45,7 +67,9 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     add(L"BUTTON", L"Red", WS_TABSTOP | WS_GROUP | BS_AUTORADIOBUTTON, 200, 10);
     add(L"BUTTON", L"Green", BS_AUTORADIOBUTTON, 200, 40);
     add(L"BUTTON", L"Tick", WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX, 200, 110);
-    if (!good && !wcsstr(args, L"page")) {
+    bool taking = wcsstr(args, L"canvas"), painting = wcsstr(args, L"painting");
+    if (taking || painting) add(L"rsCanvas", L"", taking ? WS_TABSTOP : 0, 200, 170, 290, 200);
+    if (!good && !taking && !painting && !wcsstr(args, L"page")) {
         add(L"BUTTON", L"Forgotten", 0, 10, 45);
         add(L"BUTTON", L"Forgotten tick", BS_AUTOCHECKBOX, 200, 140);
         add(L"BUTTON", L"", WS_TABSTOP, 10, 185);

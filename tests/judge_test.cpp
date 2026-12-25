@@ -289,6 +289,61 @@ TEST("an area that may draw its own controls is no trap") {
     CHECK(r.exitCode() == 2);
 }
 
+static void allDrawn(FakeWindow& w, int x, int y, int cols, int rows) {
+    w.r.picture = {x, y, cols, rows, std::vector<bool>(size_t(cols) * size_t(rows), true)};
+}
+
+TEST("a drawn area is walked until the focus comes out") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    int area = w.stop(Type::Pane, "");
+    w.stop(Type::Button, "Cancel");
+    w.inside[area] = 5;
+    Report r = w.run();
+    CHECK(r.walk.forward.end == End::Round);
+    CHECK(r.exitCode() == 0);
+    w.inside[area] = 1000;                         // never comes out
+    r = w.run();
+    CHECK(is(r, area, Verdict::Unsure));
+    CHECK(int(w.r.steps.size()) < 3 * maxInside);
+    w[area].type = Type::Edit;
+    w.types.insert(area);                          // an editor does not get thirty tabs
+    CHECK(w.run().walk.typed <= 2);
+}
+
+TEST("what nobody accounts for is not called clean") {
+    FakeWindow w;
+    int ok = w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    w[ok].rect = {0, 0, 400, 80};
+    allDrawn(w, 0, 0, 50, 10);
+    Report r = w.run();
+    CHECK(r.unexplained == 0);
+    CHECK(r.exitCode() == 0);
+    allDrawn(w, 0, 0, 50, 40);
+    r = w.run();
+    CHECK(r.unexplained >= maxUnexplained);
+    CHECK(r.exitCode() == 2);
+    // A pane over it explains nothing, a list does.
+    int over = w.add(Type::Pane, "");
+    w[over].rect = {0, 0, 400, 400};
+    CHECK(w.run().exitCode() == 2);
+    w[over].type = Type::Text;
+    CHECK(w.run().exitCode() == 0);
+}
+
+TEST("a walk that ran out of time says how far it came") {
+    FakeWindow w;
+    for (int i = 0; i < 9; i++) w.stop(Type::Button, "B" + std::to_string(i));
+    w.run();
+    w.r.steps.resize(4);
+    for (Step& s : w.r.steps) s.ms = 2300;
+    w.r.cut = "the walk took longer than 90 seconds";
+    Report r = judge(w.r);
+    CHECK(r.exitCode() == 2);
+    CHECK(r.findings[0].why == "the walk took longer than 90 seconds. 4 keys went out until then, each took 2.3 seconds to settle");
+}
+
 TEST("Tab does nothing") {
     FakeWindow w;
     w.dead(Type::Button, "OK");
@@ -302,6 +357,10 @@ TEST("Tab does nothing") {
     Report b = bare.run();
     CHECK(b.findings.size() == 1);
     CHECK(b.findings[0].why == "the program shows no controls to UI Automation");
+    for (Step& s : bare.r.steps) s.drawn = true;
+    CHECK(judge(bare.r).findings[0].why.find("seems to handle Tab itself") != std::string::npos);
+    for (Step& s : bare.r.steps) s.drawn = false;
+    CHECK(judge(bare.r).findings[0].why.find("Nothing on the screen changed") != std::string::npos);
     CHECK(b.exitCode() == 2);
 }
 

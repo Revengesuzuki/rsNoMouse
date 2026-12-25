@@ -64,7 +64,12 @@ TEST("a recording survives writing and reading") {
     w[a].framework = "Win32";
     w[a].added = true;
     w.stop(Type::Edit, "x");
+    w.r.picture = {-8, 4, 3, 3, {1, 0, 0, 1, 1, 0, 0, 0, 1}};
+    w.r.cut = "slow";
+    w.r.sameWindow = true;
     w.run();
+    CHECK(w.r.picture.busy == std::vector<bool>({1, 0, 0, 1, 1, 0, 0, 0, 1}));
+    CHECK(w.r.picture.x == -8 && w.r.cut == "slow" && w.r.sameWindow);
     std::string once = writeRecording(w.r);
     CHECK(writeRecording(readRecording(once)) == once);
 }
