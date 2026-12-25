@@ -1,0 +1,63 @@
+name: rsNoMouse
+description: Walks a window of your Windows program with Tab and lists the controls that never get focus
+inputs:
+  program:
+    description: The program to start, for example build\Release\MyApp.exe
+    required: true
+  arguments:
+    description: Arguments for the program, one per line
+    default: ''
+  open:
+    description: Keys that open the window you want, for example ctrl+f
+    default: ''
+  wait:
+    description: Milliseconds until the window is ready
+    default: '3000'
+  unchecked:
+    description: What to do when a window could not be checked, fail or warn
+    default: fail
+outputs:
+  result:
+    description: 0 no fault found, 1 fault found, 2 something could not be checked
+    value: ${{ steps.walk.outputs.result }}
+  report:
+    description: Path of the findings as JSON
+    value: ${{ steps.walk.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - name: Build rsNoMouse
+      shell: pwsh
+      env:
+        SOURCE: ${{ github.action_path }}
+      run: |
+        if (-not $IsWindows) { Write-Output '::error::rsNoMouse needs a Windows runner'; exit 1 }
+        $build = "$env:RUNNER_TEMP\rsnomouse"
+        if (Test-Path "$build\Release\rsnomouse.exe") { exit 0 }
+        cmake -S $env:SOURCE -B $build > "$env:RUNNER_TEMP\rsnomouse.log"
+        if (-not $LASTEXITCODE) { cmake --build $build --config Release --target rsnomouse >> "$env:RUNNER_TEMP\rsnomouse.log" }
+        if ($LASTEXITCODE) { Get-Content "$env:RUNNER_TEMP\rsnomouse.log" -Tail 40; exit 1 }
+    - name: Walk the window
+      id: walk
+      shell: pwsh
+      env:
+        PROGRAM: ${{ inputs.program }}
+        ARGUMENTS: ${{ inputs.arguments }}
+        KEYS: ${{ inputs.open }}
+        WAIT: ${{ inputs.wait }}
+        UNCHECKED: ${{ inputs.unchecked }}
+      run: |
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        $report = "$env:RUNNER_TEMP\rsnomouse-$([guid]::NewGuid().ToString('N').Substring(0, 8)).json"
+        $program = if (Test-Path -LiteralPath $env:PROGRAM) { (Resolve-Path -LiteralPath $env:PROGRAM).Path } else { $env:PROGRAM }
+        $all = @('--github', '--json', $report, '--wait', $env:WAIT)
+        if ($env:KEYS) { $all += '--open', $env:KEYS }
+        $all += '--', $program
+        $all += @($env:ARGUMENTS -split '\r?\n' | Where-Object { $_ })
+        $text = @(& "$env:RUNNER_TEMP\rsnomouse\Release\rsnomouse.exe" @all)
+        $code = $LASTEXITCODE
+        $text
+        @('~~~~text') + @($text | Where-Object { $_ -notlike '::*' }) + '~~~~' | Add-Content $env:GITHUB_STEP_SUMMARY
+        "result=$code", "report=$report" | Add-Content $env:GITHUB_OUTPUT
+        if ($code -eq 2 -and $env:UNCHECKED -eq 'warn') { exit 0 }
+        exit $code
