@@ -2,6 +2,7 @@
 // A real window with known faults. "planted trap" adds a box that swallows Tab,
 // "planted editor" a box that types it, "planted good" leaves the faults out.
 // "planted page" adds an option page that was made as its own window and moved in later.
+// UI Automation leaves such a page out of its list (seen on Windows Server 2025).
 #ifndef UNICODE
 #define UNICODE
 #endif

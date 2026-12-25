@@ -279,6 +279,32 @@ TEST("a control that swallows Tab is a trap") {
     CHECK(r.exitCode() == 1);
 }
 
+TEST("an area that may draw its own controls is no trap") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    int area = w.stop(Type::Pane, "");
+    w.swallows.insert(area);
+    Report r = w.run();
+    CHECK(is(r, area, Verdict::Unsure));
+    CHECK(r.exitCode() == 2);
+}
+
+TEST("Tab does nothing") {
+    FakeWindow w;
+    w.dead(Type::Button, "OK");
+    w.now = 0;
+    Report r = w.run();
+    CHECK(r.count(Verdict::NotChecked) == 1);
+    CHECK(r.findings[0].why.find("stays on the window itself") != std::string::npos);
+    w.now = -1;
+    CHECK(w.run().findings[0].why == "the focus could not be read");
+    FakeWindow bare;
+    Report b = bare.run();
+    CHECK(b.findings.size() == 1);
+    CHECK(b.findings[0].why == "the program shows no controls to UI Automation");
+    CHECK(b.exitCode() == 2);
+}
+
 TEST("an editor that types a tab is not called a trap") {
     FakeWindow w;
     w.stop(Type::Button, "One");

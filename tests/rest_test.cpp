@@ -93,6 +93,19 @@ TEST("reports") {
     CHECK(clean.find("passed") == std::string::npos);
 }
 
+TEST("fifty doubts of one kind") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    for (int i = 0; i < 50; i++) w.add(Type::Button, "B" + std::to_string(i));
+    Report r = w.run();
+    std::string t = textReport(w.r, r);
+    CHECK(r.count(Verdict::Unsure) == 50);
+    CHECK(t.find("47 more with the same reason") != std::string::npos);
+    CHECK(t.find("B2\"") != std::string::npos && t.find("B3\"") == std::string::npos);
+    CHECK(parseJson(jsonReport(w.r, r)).find("findings")->items.size() == 50);
+}
+
 TEST("random windows") {
     std::mt19937 rnd(7);
     auto pick = [&](int n) { return int(rnd() % unsigned(n)); };
