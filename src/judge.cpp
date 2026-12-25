@@ -8,6 +8,7 @@
 namespace nomouse {
 namespace {
 
+bool web(const Element& e) { return e.framework == "Chrome" || e.framework == "Gecko"; }
 bool blank(const std::string& s) { return s.find_first_not_of(" \t\r\n") == std::string::npos; }
 
 // Same words, whatever the case, spacing or access key mark.
@@ -97,9 +98,10 @@ struct Judge {
         const Element& e = all[i];
         // WinForms, Delphi and Lazarus hand out numbers of their own to controls and menus alike.
         const std::string& c = r.className;
-        if (e.framework != "Win32" || c == "Window" || (c.size() > 1 && c[0] == 'T' && c[1] >= 'A' && c[1] <= 'Z')) return 0;
+        const bool tool = e.automationId.compare(0, 5, "Item ") == 0 && e.parent > 0;
+        if ((tool ? all[size_t(e.parent)] : e).framework != "Win32" || c == "Window" || (c.size() > 1 && c[0] == 'T' && c[1] >= 'A' && c[1] <= 'Z')) return 0;
         std::string_view id = e.automationId;
-        if (id.substr(0, 5) == "Item ") id.remove_prefix(5);         // a button of a toolbar
+        if (tool) id.remove_prefix(5);                               // a button of a toolbar
         else if (e.parent != 0) return 0;                            // its number goes to another window
         if (id.empty() || id.size() > 6 || id.find_first_not_of("0123456789") != std::string_view::npos) return 0;
         return std::stoi(std::string(id));
@@ -162,6 +164,10 @@ struct Judge {
             case Type::Button: case Type::CheckBox: case Type::ComboBox: case Type::Edit: case Type::Hyperlink:
             case Type::List: case Type::RadioButton: case Type::Slider: case Type::Spinner: case Type::Tab:
             case Type::Tree: case Type::DataGrid: case Type::SplitButton: break;
+            case Type::MenuItem:
+                // What Windows calls the buttons of a toolbar that has only words on them.
+                if (e.parent <= 0 || all[size_t(e.parent)].type != Type::ToolBar || all[size_t(e.parent)].framework != "Win32") return false;
+                break;
             case Type::Custom: case Type::Image:
                 // Qt gives every label an Invoke pattern.
                 if (!e.clickable || e.framework == "Qt") return false;
@@ -304,11 +310,31 @@ struct Judge {
             int cells = 0;
             for (int j = y; j < std::min(y + side, p.rows); j++) for (int i = x; i < std::min(x + side, p.cols); i++) cells += p.busy[size_t(j) * size_t(p.cols) + size_t(i)];
             if (cells < 2) continue;
+            // A thin line from top to bottom divides the window, no text is that narrow.
+            int across = 0;
+            for (int i = x; i < std::min(x + side, p.cols); i++) {
+                bool any = false;
+                for (int j = y; j < std::min(y + side, p.rows); j++) any |= p.busy[size_t(j) * size_t(p.cols) + size_t(i)];
+                across += any;
+            }
+            if (across == 1 && x + 1 < p.cols) continue;
             busy++;
             Rect s{p.x + x * Picture::cell, p.y + y * Picture::cell, side * Picture::cell, side * Picture::cell};
             left += std::none_of(known.begin(), known.end(), [&](const Rect& k) { return k.touches(s); });
         }
         return busy < 10 ? -1 : left * 100 / busy;
+    }
+
+    // The dialog of a web page that held every stop, -1 without one. Child windows of a Win32 program are something else.
+    int dialog() const {
+        const Walk& w = out.walk;
+        if (w.forward.stops.empty()) return -1;
+        return above(w.forward.stops[0], [&](const Element& e) {
+            if (e.type != Type::Window || !web(e)) return false;
+            const int d = int(&e - all.data());
+            for (const Pass* p : {&w.forward, &w.back}) for (int s : p->stops) if (!isInside(r, s, d)) return false;
+            return true;
+        });
     }
 
     std::string noFocus() const {
@@ -353,6 +379,14 @@ struct Judge {
             out.controls++;
             if (gotFocus(int(i))) out.focused++; else missed.push_back(int(i));
         }
+        // What lies behind an open dialog is locked away on purpose.
+        const int open = out.complete ? dialog() : -1;
+        const size_t before = missed.size();
+        if (open > 0) std::erase_if(missed, [&](int i) { return !isInside(r, i, open); });
+        const size_t behind = before - missed.size();
+        out.controls -= int(behind);
+        if (behind || (open > 0 && out.unexplained >= maxUnexplained))
+            stop("a dialog in the window, " + describe(all[size_t(open)]) + ", keeps the focus. What is behind it was not checked" + (behind ? ", among it " + std::to_string(behind) + (behind == 1 ? " control" : " controls") : ""));
         if (out.controls == 0) {
             out.complete = false;
             // Without controls it says little that the focus was not on one.
@@ -362,7 +396,7 @@ struct Judge {
         }
         if (out.complete && out.focused == 0) stop("Tab went round, but not one of the " + std::to_string(out.controls) + " controls got the focus");
         // What the program draws by itself may hold controls that nobody told us about.
-        if (out.unexplained >= maxUnexplained) stop(std::to_string(out.unexplained) + "% of what the window shows belongs to no control Windows knows of. If there are controls in it, they were not checked" + (blocked ? "" : pictureText()));
+        if (open < 0 && out.unexplained >= maxUnexplained) stop(std::to_string(out.unexplained) + "% of what the window shows belongs to no control Windows knows of. If there are controls in it, they were not checked" + (blocked ? "" : pictureText()));
         if (!out.complete) {
             if (blocked && !missed.empty()) add(Verdict::NotChecked, -1, "the walk could not get past that control; " + std::to_string(missed.size()) + " controls were not seen", int(missed.size()));
             return;
@@ -496,7 +530,8 @@ std::string describe(const Element& e) {
     // WinForms makes the window handle the id of a control without a name, and that is another number in every run.
     bool handle = e.framework == "WinForm" && e.automationId.find_first_not_of("0123456789") == std::string::npos;
     if (!e.automationId.empty() && !handle) return s + " without a name, id " + e.automationId;
-    if (!e.className.empty()) return s + " without a name, class " + e.className;
+    // Web pages give a whole list of classes, and the later ones only say how it looks.
+    if (!e.className.empty()) return s + " without a name, class " + (web(e) ? e.className.substr(0, e.className.find(' ')) : e.className);
     return s + " without a name";
 }
 

@@ -112,6 +112,14 @@ void sketch(const Recording& r, Canvas c) {
     for (size_t i = 1; i < r.elements.size(); i++) if (!r.elements[i].offscreen) c.frame(r.elements[i].rect, 1, 0xA0A8B4);
 }
 
+// Would a number here lie on a control or a text?
+bool hides(const Recording& r, const Rect& p) {
+    return std::any_of(r.elements.begin() + 1, r.elements.end(), [&](const Element& e) {
+        const bool holder = e.type == Type::Pane || e.type == Type::Group || e.type == Type::Window || e.type == Type::Custom || e.type == Type::Document || e.type == Type::Tab;
+        return !holder && !e.offscreen && e.rect.touches(p);
+    });
+}
+
 }
 
 Image drawFindings(const Recording& r, Report& rep) {
@@ -147,9 +155,9 @@ Image drawFindings(const Recording& r, Report& rep) {
         const int w = int(m.number.size()) * 12 + 6, h = 20;
         const Rect &b = m.box;
         const Rect places[] = {{b.x, b.y - h, w, h}, {b.right() - w, b.y - h, w, h}, {b.x, b.bottom(), w, h}, {b.right() - w, b.bottom(), w, h}, {b.right(), b.y, w, h}, {b.x - w, b.y, w, h}, {b.x, b.y, w, h}};
-        const Rect* at = std::find_if(std::begin(places), std::end(places), [&](const Rect& p) {
-            return whole.holds(p) && std::none_of(taken.begin(), taken.end(), [&](const Rect& t) { return t.touches(p); });
-        });
+        auto free = [&](const Rect& p) { return whole.holds(p) && std::none_of(taken.begin(), taken.end(), [&](const Rect& t) { return t.touches(p); }); };
+        const Rect* at = std::find_if(std::begin(places), std::end(places), [&](const Rect& p) { return free(p) && !hides(r, p); });
+        if (at == std::end(places)) at = std::find_if(std::begin(places), std::end(places), free);
         if (at == std::end(places)) at--;
         taken.push_back(*at);
         c.fill(*at, m.colour);
