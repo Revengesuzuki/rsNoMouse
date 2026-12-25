@@ -1,0 +1,22 @@
+name: windows
+on:
+  workflow_dispatch:
+    inputs:
+      subjects:
+        description: Programs to walk after the tests, as JSON
+        default: ''
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: windows-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build
+      - run: cmake --build build --config Release -j
+      - id: tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - if: ${{ !cancelled() && inputs.subjects != '' && steps.tests.outcome != 'skipped' }}
+        run: ./tests/field.ps1 build/Release/rsnomouse.exe
+        shell: pwsh
