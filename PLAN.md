@@ -58,7 +58,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 16. A key is held for 60 ms.
 17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element.
 18. Parts of Windows' own file dialog are "unsure" at most, and so is a "?" button.
-19. The arrow keys of a dialog go round inside a group, Tab stop or not, until a control keeps them for itself. A control on that way is "arrow keys". WinForms, Delphi and Lazarus know no groups there and go through everything with the same parent.
+19. The arrow keys of a dialog go round inside a group, Tab stop or not, until a control keeps them for itself or a label stands in the way. A control on that way is "arrow keys". WinForms, Delphi and Lazarus know no groups there and go through everything with the same parent.
 20. In a Windows dialog, Enter presses the default button and Esc the one with the id of "Cancel". Both are "other key".
 21. A label with an access key counts for any control behind it, not only for boxes. The "access key" Down that Qt gives every combo box does not count.
 22. A nameless box inside a box that has a name is "unsure", and so is a nameless control that was missing from the list.
@@ -127,7 +127,7 @@ All eleven Windows tests pass on `main`.
 The first idea was to sort the templates (RT_DIALOG) out of program files. 892 packages of a public list were unpacked on Linux, 209 of them had dialogs, 11187 dialogs in all. Only 29 leave a named button or a box without a Tab stop: the resource compiler sets WS_TABSTOP by itself, so somebody has to take it away on purpose. A search in public source code for exactly that gave 24 programs instead. One dialog of each was compiled and shown, and 8 more where the arrow keys should do the job.
 
 - The big finding was about our own rules. In a Windows dialog the arrow keys go round inside a group whether a control has a Tab stop or not. 0.1.0 would have called all of those "unreachable". Rules 19 and 20 are the answer.
-- `tests/dialogs.cpp` shows a template, tries the arrow keys from every Tab stop and writes down where they lead. In the first run our reading of the groups was wrong in four dialogs: Windows also starts from a control without a Tab stop if it has the focus, and a first group without WS_GROUP is one group with the last. After the change the nine dialogs that were shown again all agreed.
+- `tests/dialogs.cpp` shows a template, tries the arrow keys from every Tab stop and writes down where they lead. Our first two readings of the groups were wrong, once in four dialogs and once in three. Three details mattered: Windows also starts from a control without a Tab stop if it has the focus, the end of the list is no border between two groups, and a label in the way stops the key instead of being passed over. The rule as it is now was first checked on Linux against all 40 records of real key presses and explains every one.
 - "Unreachable" came up for 70 controls in 16 dialogs. Looked up in the source code: 55 right in 12 dialogs, 8 wrong in 2 (media keys, the Up key), 7 in 2 dialogs not looked up.
 - 11 programs were started whose XAML or dialog takes a button out of the Tab order. One "unreachable", and it was wrong: a "?" button with a key of its own. Two showed no window, and for three others the walk could not be finished.
 - "No name" of the settings run: 7 right, 2 wrong. Rule 22 is the answer. In the last run 2 of 2 right.
