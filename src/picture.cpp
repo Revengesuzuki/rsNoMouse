@@ -152,21 +152,27 @@ Image drawFindings(const Recording& r, Report& rep) {
     const Rect whole{im.x, im.y, im.w, im.h};
     struct Mark { Rect box; Colour colour; std::string number; };
     std::vector<Mark> marks;
+    int number = 0;
     for (Finding& f : rep.findings) {
         const bool doubt = f.verdict == Verdict::Unsure, known = f.verdict == Verdict::Accepted;
         if (f.element < 0 || (!isFault(f.verdict) && !doubt && !known)) continue;
-        const Rect& e = r.elements[size_t(f.element)].rect;
-        if (e.w <= 0 || e.h <= 0 || !whole.touches(e)) continue;
-        // Cut to the picture, so that all four sides can be seen.
-        Rect box{std::max(e.x - 3, im.x), std::max(e.y - 3, im.y), 0, 0};
-        box.w = std::min(e.right() + 3, whole.right()) - box.x;
-        box.h = std::min(e.bottom() + 3, whole.bottom()) - box.y;
-        const Colour colour = known ? 0x5F6670 : doubt ? 0xB35900 : 0xC8102E;
-        // Three kinds of line, for people who cannot tell the colours apart.
-        c.frame(box, doubt || known ? 3 : 4, 0xFFFFFF);
-        c.frame(box, doubt || known ? 2 : 3, colour, known ? 2 : doubt ? 6 : 0);
-        f.mark = int(marks.size()) + 1;
-        marks.push_back({box, colour, std::to_string(f.mark)});
+        // Controls that share a line in the report share its number.
+        std::vector<int> all = f.also;
+        all.insert(all.begin(), f.element);
+        for (int i : all) {
+            const Rect& e = r.elements[size_t(i)].rect;
+            if (e.w <= 0 || e.h <= 0 || !whole.touches(e)) continue;
+            // Cut to the picture, so that all four sides can be seen.
+            Rect box{std::max(e.x - 3, im.x), std::max(e.y - 3, im.y), 0, 0};
+            box.w = std::min(e.right() + 3, whole.right()) - box.x;
+            box.h = std::min(e.bottom() + 3, whole.bottom()) - box.y;
+            const Colour colour = known ? 0x5F6670 : doubt ? 0xB35900 : 0xC8102E;
+            // Three kinds of line, for people who cannot tell the colours apart.
+            c.frame(box, doubt || known ? 3 : 4, 0xFFFFFF);
+            c.frame(box, doubt || known ? 2 : 3, colour, known ? 2 : doubt ? 6 : 0);
+            if (!f.mark) f.mark = ++number;
+            marks.push_back({box, colour, std::to_string(f.mark)});
+        }
     }
     std::vector<Rect> taken;
     for (const Mark& m : marks) {

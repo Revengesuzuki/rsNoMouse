@@ -28,6 +28,14 @@ std::string plain(const std::string& s) {
     return out;
 }
 
+// Not more than 80 bytes, and no half letter at the end.
+std::string cut(const std::string& s) {
+    if (s.size() <= 80) return s;
+    size_t n = 77;
+    while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) n--;
+    return s.substr(0, n) + "...";
+}
+
 // Without the dots and the key behind it: "Open... (Ctrl+O)" and "Open" are the same words.
 std::string bare(const std::string& s) {
     std::string out = plain(s);
@@ -150,10 +158,9 @@ struct Judge {
         if (rest.empty() && !named) return add(Verdict::OtherKey, g, "Tab does not enter this group; everything in it has another key, for example " + example, int(list.size()));
         if (rest.empty()) return add(Verdict::Unsure, g, start + "; the menu has entries with the same names", int(list.size()));
         if (rest.size() == list.size() && r.menu.empty()) return add(Verdict::Unsure, g, start + "; a menu may offer the same commands", int(list.size()));
-        std::string names;
-        for (size_t k = 0; k < rest.size() && k < 5; k++) names += (k ? ", " : "") + describe(all[rest[k]]);
-        if (rest.size() > 5) names += " and " + std::to_string(rest.size() - 5) + " more";
-        add(Verdict::Unsure, g, start + ". No other key and no menu entry was found for " + names, int(list.size()));
+        std::vector<std::string> names;
+        for (int i : rest) names.push_back(describe(all[size_t(i)]));
+        add(Verdict::Unsure, g, start + ". No other key and no menu entry was found for " + few(names), int(list.size()));
     }
 
     static bool holder(Type t) { return t == Type::List || t == Type::Tree || t == Type::DataGrid || t == Type::Tab; }
@@ -178,6 +185,9 @@ struct Judge {
         if (!e.enabled || e.offscreen || e.rect.w < 3 || e.rect.h < 3) return false;
         if (r.window.w > 0 && !r.window.touches(e.rect)) return false;
         if (e.className == "ItemsControl") return false;             // WPF layout, not a list box
+        // WPF gives the focus to the entries of a list, so there is nothing to stop at in an empty one.
+        if (e.framework == "WPF" && (e.type == Type::List || e.type == Type::DataGrid) && !out.walk.reached[size_t(i)] && (size_t(i) + 1 == all.size() || all[size_t(i) + 1].parent != i)) return false;
+        if (e.className == "QToolBarExtension") return false;        // the arrow for what does not fit into a toolbar
         if (above(i, {Type::TitleBar, Type::ScrollBar, Type::Slider, Type::Spinner, Type::ComboBox, Type::Menu, Type::MenuBar, Type::MenuItem, Type::Header, Type::StatusBar}) >= 0
             && !(above(i, {Type::StatusBar}) >= 0 && e.focusable)) return false;
         const Element& p = all[std::max(e.parent, 0)];
@@ -192,7 +202,8 @@ struct Judge {
         bool corner = e.rect.y - w.y < 40 && e.rect.x > w.x + w.w / 2;
         if (!corner || (e.type != Type::Button && e.type != Type::Image)) return false;
         std::string n = plain(e.name);
-        return std::find(std::begin(ids), std::end(ids), e.automationId) != std::end(ids) || std::find(std::begin(names), std::end(names), n) != std::end(names);
+        // Programs put a word in front of it, "CaptionCloseButton" for example.
+        return std::any_of(std::begin(ids), std::begin(ids) + 4, [&](std::string_view id) { return e.automationId.ends_with(id); }) || std::find(std::begin(ids), std::end(ids), e.automationId) != std::end(ids) || std::find(std::begin(names), std::end(names), n) != std::end(names);
     }
 
     // What the control says about itself. Empty when it claims it can take focus.
@@ -213,7 +224,39 @@ struct Judge {
         return -1;
     }
 
+    // Tooltips can be long, and Qt writes them in HTML.
+    static std::string brief(const std::string& s) {
+        std::string t;
+        bool tag = false;
+        for (size_t k = 0; k < s.size(); k++) {
+            char c = s[k];
+            const char next = k + 1 < s.size() ? s[k + 1] : ' ';
+            if (c == '<' && (next == '/' || next == '!' || (next >= 'a' && next <= 'z'))) tag = true;
+            else if (c == '>' && tag) { tag = false; c = ' '; }
+            if (tag) continue;
+            if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+            if (c != ' ' || (!t.empty() && t.back() != ' ')) t += c;
+        }
+        while (!t.empty() && t.back() == ' ') t.pop_back();
+        return tag || blank(t) ? cut(s) : cut(t);
+    }
+    static std::string few(const std::vector<std::string>& names) {
+        std::string s;
+        for (size_t k = 0; k < names.size() && k < 5; k++) s += (k ? ", " : "") + names[k];
+        return names.size() > 5 ? s + " and " + std::to_string(names.size() - 5) + " more" : s;
+    }
+    // One line for all controls with the same doubt.
+    void together(std::vector<int> list, const std::string& one, const std::string& many) {
+        if (list.empty()) return;
+        add(Verdict::Unsure, list.front(), list.size() == 1 ? one : "this and " + std::to_string(list.size() - 1) + " more " + many, int(list.size()));
+        list.erase(list.begin());
+        out.findings.back().also = std::move(list);
+    }
+
     void names() {
+        std::vector<int> away, hinted;
+        std::vector<std::string> hints;
+        auto hint = [&](int i) { hinted.push_back(i); hints.push_back("\"" + brief(all[size_t(i)].help) + "\""); };
         for (size_t i = 1; i < all.size(); i++) {
             const Element& e = all[i];
             if (!out.walk.reached[i] || !blank(e.name)) continue;
@@ -224,16 +267,20 @@ struct Judge {
                 default: break;
             }
             // Hidden panels keep their old place. A name matters less than how the focus got there.
-            if (r.window.w > 0 && !r.window.touches(e.rect)) add(Verdict::Unsure, int(i), "it got focus although its place is outside the window, and it has no name");
+            if (r.window.w > 0 && !r.window.touches(e.rect)) away.push_back(int(i));
+            // What stands in a combo box is its value and no name.
+            else if (e.type == Type::ComboBox && !blank(e.help)) hint(int(i));
             else if (int t = textInside(int(i)); control && t > 0) add(Verdict::Unsure, int(i), "it got focus and has no name of its own, but the text \"" + all[t].name + "\" is inside it");
             else if (!control) {
                 if (holder(e.type) || e.type == Type::Custom) add(Verdict::Unsure, int(i), "it got focus and has no name, but a screen reader may read what is inside");
             } else if (int p = e.parent; p > 0 && e.type == Type::Edit && (all[p].type == Type::Edit || all[p].type == Type::ComboBox || all[p].type == Type::Spinner) && !blank(all[p].name))
                 add(Verdict::Unsure, int(i), "it got focus and has no name, but it is the inner part of " + describe(all[p]));
             else if (e.late) add(Verdict::Unsure, int(i), "it got focus and has no name, but it was missing from the list, so what it belongs to is not known");
-            else if (!blank(e.help)) add(Verdict::Unsure, int(i), "it got focus and has no name, only the help text \"" + e.help + "\"");
+            else if (!blank(e.help)) hint(int(i));
             else add(Verdict::NoName, int(i), "it got focus, and its name is empty");
         }
+        together(away, "it got focus although its place is outside the window, and it has no name", "without a name got focus although their place is outside the window");
+        together(hinted, "it got focus and has no name, only the help text " + (hints.empty() ? "" : hints[0]), "got focus and have no name, only a help text: " + few(hints) + ". A screen reader can read that, but it is no name");
     }
 
     // True when Tab could not leave one control. Fills in the trap verdict.
@@ -432,6 +479,7 @@ struct Judge {
             out.controls++;
             if (gotFocus(int(i))) out.focused++; else missed.push_back(int(i));
         }
+        ownedWindows(missed);
         // What lies behind an open dialog is locked away on purpose.
         const int open = out.complete ? dialog() : -1;
         const size_t before = missed.size();
@@ -447,7 +495,7 @@ struct Judge {
             if (!out.count(Verdict::NotChecked)) stop("the program shows no controls to UI Automation" + pictureText());
             return;
         }
-        if (out.complete && out.focused == 0) stop((w.forward.end == End::Stuck ? "Tab stays on " + describe(all[size_t(w.forward.stuckOn)]) + ", and" : std::string("Tab went round, but")) + " not one of the " + std::to_string(out.controls) + " controls got the focus" + (w.forward.end == End::Stuck ? leaveHint() : ""));
+        if (out.complete && out.focused == 0) stop((w.forward.end == End::Stuck ? "Tab stays on " + describe(all[size_t(w.forward.stuckOn)]) + ", and" : std::string("Tab went round, but")) + (out.controls == 1 ? std::string(" the only control did not get the focus") : " not one of the " + std::to_string(out.controls) + " controls got the focus") + (w.forward.end == End::Stuck ? leaveHint() : ""));
         if (out.complete && open < 0 && out.unexplained >= maxUnexplained) {
             const std::vector<int> drawn = drawnStops();
             if (const int rest = unexplained(drawn); rest < maxUnexplained) {
@@ -467,13 +515,24 @@ struct Judge {
             int shut = 0;
             for (size_t k = 0; k < f.loopFrom; k++)
                 shut += wanted(f.stops[k]) && std::find(w.back.stops.begin(), w.back.stops.end(), f.stops[k]) == w.back.stops.end();
-            if (shut) add(Verdict::Unsure, f.stops[f.loopFrom], "from here Tab goes round in a loop that never returns to " + std::to_string(shut) + " earlier controls", shut);
+            if (shut) add(Verdict::Unsure, f.stops[f.loopFrom], "from here Tab goes round in a loop that never returns to " + std::to_string(shut) + (shut == 1 ? " earlier control" : " earlier controls"), shut);
         }
+        const size_t from = out.findings.size();
         judgeMissed(missed);
-        if (w.late || w.strange) {
-            stop("some controls got focus that were missing from the list, so more may be missing");
-            out.complete = false;
+        if (!w.late && !w.strange && out.focused) return;
+        // The walk says nothing about the controls it left out, so one line has to do for all of them.
+        int left = 0;
+        std::vector<std::string> names;
+        for (size_t k = from; k < out.findings.size();) {
+            const Finding& doubt = out.findings[k];
+            if (doubt.verdict != Verdict::Unsure) { k++; continue; }
+            left += doubt.count;
+            names.push_back(doubt.what);
+            out.findings.erase(out.findings.begin() + long(k));
         }
+        if (!w.late && !w.strange) return;
+        stop("some controls got focus that were missing from the list, so more may be missing" + (left ? ". Tab left out " + std::to_string(left) + (left == 1 ? " control: " : " controls: ") + few(names) : std::string()));
+        out.complete = false;
     }
 
     // The buttons of a calculator are pressed with the keys that are printed on them.
@@ -485,6 +544,14 @@ struct Judge {
             std::erase_if(list, [&, p = p](int i) { const bool in = all[size_t(i)].parent == p && all[size_t(i)].type == Type::Button; if (in) pad.push_back(i); return in; });
             if (!pad.empty()) add(Verdict::Unsure, pad.front(), "Tab leaves out this and " + std::to_string(pad.size() - 1) + " more buttons next to the digits 0 to 9; keys like these can usually be typed", int(pad.size()));
         }
+    }
+
+    // Close and Float in the title of a docked panel, and the tabs of panels that lie on top of each other.
+    static bool docking(const Element& e) { return e.className.find("DockWidgetTitle") != std::string::npos || e.className == "QMainWindowTabBar"; }
+    void docks(std::vector<int>& list) {
+        std::vector<int> found;
+        std::erase_if(list, [&](int i) { const bool in = docking(all[size_t(i)]); if (in) found.push_back(i); return in; });
+        together(found, "Tab did not stop here; Qt adds this to a docked panel by itself, and the menu usually has an entry for the panel", "are left out by Tab. Qt adds them to docked panels by itself, and the menu usually has an entry for each panel");
     }
 
     // The entries of a menu that the program draws by itself, as far as they can be seen without opening it.
@@ -512,6 +579,18 @@ struct Judge {
             if (e.type == Type::Button && e.framework == "Qt" && e.className.find("ToolButton") != std::string::npos && worded(e.name)) return int(i);
         }
         return -1;
+    }
+
+    // UI Automation lists a dialog under the window it belongs to. Tab does not go from one to the other.
+    void ownedWindows(std::vector<int>& missed) {
+        for (size_t w = 1; w < all.size(); w++) {
+            if (all[w].type != Type::Window || all[w].parent != 0 || web(all[w]) || gotFocus(int(w))) continue;
+            // Docked panels of Qt call themselves windows too, but they have no title bar of Windows.
+            if (std::none_of(all.begin() + long(w), all.end(), [&](const Element& e) { return e.type == Type::TitleBar && e.parent == int(w); })) continue;
+            const int inside = int(std::erase_if(missed, [&](int i) { return isInside(r, i, int(w)); }));
+            out.controls -= inside;
+            if (inside) add(Verdict::Unsure, int(w), "it is a window of its own in front of this one and was not walked. " + std::to_string(inside) + (inside == 1 ? " control is" : " controls are") + " in it", inside);
+        }
     }
 
     void judgeMissed(const std::vector<int>& missed) {
@@ -543,6 +622,7 @@ struct Judge {
         }
         std::sort(single.begin(), single.end());
         numberPads(single);
+        docks(single);
 
         std::vector<int> kept;
         std::map<int, int> folded;
@@ -599,7 +679,6 @@ struct Judge {
         if (holder(e.type)) return say(Verdict::Unsure, "Tab did not stop here; lists and tab strips often have another way in");
         if (e.readOnly) return say(Verdict::Unsure, "Tab did not stop here, but it is a box that only shows text");
         if (blank(e.name)) return say(Verdict::Unsure, "Tab did not stop here; without a name it may be part of something else");
-        if (e.className.find("DockWidgetTitle") != std::string::npos) return say(Verdict::Unsure, "Tab did not stop here; panel buttons usually have a menu entry too");
         int inside = 0;
         // A combo box holds its own box and arrow.
         for (size_t j = 1; j < all.size() && e.type != Type::ComboBox; j++) inside += int(j) != i && isInside(r, int(j), i) && all[j].clickable && !blank(all[j].name) && all[j].type != Type::Image;
@@ -634,13 +713,7 @@ static bool random(const std::string& s) {
 std::string describe(const Element& e) {
     std::string s(typeName(e.type));
     if (!blank(e.name)) {
-        std::string n = e.name;
-        if (n.size() > 80) {
-            size_t cut = 77;
-            while (cut > 0 && (static_cast<unsigned char>(n[cut]) & 0xC0) == 0x80) cut--;
-            n = n.substr(0, cut) + "...";
-        }
-        return s + " \"" + n + "\"";
+        return s + " \"" + cut(e.name) + "\"";
     }
     // Some toolkits make the window handle or an address the id of a control without a name, and that is another number in every run.
     const bool digits = e.automationId.find_first_not_of("-0123456789") == std::string::npos;
