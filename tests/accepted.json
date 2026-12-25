@@ -1,0 +1,6 @@
+{"format": 1, "accepted": [
+  {"verdict": "unreachable",
+   "what": "Button \"Reset\"",
+   "where": "Window \"Export\" > Group \"Format\"",
+   "reason": "Ctrl+R does the same"}
+]}

@@ -666,3 +666,65 @@ TEST("boxes that Tab leaves out") {
     int help = w.dead(Type::Button, "?");
     CHECK(is(w.run(), help, Verdict::Unsure));
 }
+
+TEST("the menu has the same command") {
+    using P = std::pair<Verdict, std::string>;
+    auto look = [](const char* name, const char* id, const char* framework = "Win32", const char* window = "Main") {
+        FakeWindow w;
+        w.r.className = window;
+        w.r.menu = {{"File > Open...", "Open...", "Alt+F O", "Ctrl+O", 101}, {"Edit > Reset", "Reset", "Alt+E R", "", 102}, {"View > entry 1", "", "", "", 103}};
+        w.stop(Type::Button, "OK");
+        w.stop(Type::Button, "Cancel");
+        int b = w.add(Type::Button, name);
+        w[b].tabStop = false;
+        w[b].automationId = id;
+        w[b].framework = framework;
+        Report r = w.run();
+        return r.findings.empty() ? P{Verdict::Trap, ""} : P{r.findings[0].verdict, r.findings[0].why};
+    };
+    CHECK(look("Open a file", "101") == P(Verdict::OtherKey, "Tab does not stop here; the menu entry \"File > Open...\" (Alt+F O, or Ctrl+O) sends the same command"));
+    CHECK(look("", "102").first == Verdict::OtherKey);
+    CHECK(look("Anything", "103").first == Verdict::OtherKey);
+    // One number can mean two things when the names have nothing in common.
+    CHECK(look("Delete", "102").first == Verdict::Unreachable);
+    CHECK(look("Reset", "7").first == Verdict::Unsure);
+    CHECK(look("Reset (all)", "7").first == Verdict::Unsure);
+    CHECK(look("Reset", "102", "WinForm").first == Verdict::Unsure);
+    CHECK(look("Reset", "102", "Win32", "TMainForm").first == Verdict::Unsure);
+    CHECK(look("Delete", "7").first == Verdict::Unreachable);
+}
+
+TEST("a toolbar that Tab does not enter") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int bar = w.dead(Type::ToolBar, "Standard");
+    int open = w.dead(Type::Button, "Open", bar), save = w.dead(Type::Button, "Save (Ctrl+S)", bar);
+    for (int i : {open, save}) w[i].framework = "Win32";
+    w[open].automationId = "Item 101";
+    Report r = w.run();
+    CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::Unsure && r.findings[0].why.find("No other key and no menu entry was found for Button \"Open\"") != std::string::npos);
+    w.r.menu = {{"File > Open...", "Open...", "Alt+F O", "", 101}};
+    r = w.run();
+    CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::OtherKey && r.findings[0].count == 2);
+    CHECK(r.findings[0].why == "Tab does not enter this group; everything in it has another key, for example the menu entry \"File > Open...\" (Alt+F O)");
+    // The same word alone is no proof.
+    w.r.menu[0].id = 5;
+    r = w.run();
+    CHECK(r.findings[0].verdict == Verdict::Unsure && r.findings[0].why.find("same names") != std::string::npos);
+    w[bar].tabStop = false;
+    w[1].down = bar;
+    r = w.run();
+    CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::ArrowKeys);
+}
+
+TEST("a menu entry that only UI Automation knows") {
+    FakeWindow w;
+    int menu = w.dead(Type::MenuBar, "Menu");
+    w.dead(Type::MenuItem, "Reset...", menu);
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    w.dead(Type::Button, "Reset");
+    Report r = w.run();
+    CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::Unsure);
+}

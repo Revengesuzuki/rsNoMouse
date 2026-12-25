@@ -9,10 +9,12 @@
 // "planted hang" stops answering after a second.
 // "planted greeting" shows a small window first and closes it while its list is being read.
 // "planted menu" has a menu that Alt+F opens.
+// "planted commands" has buttons and toolbars without a Tab stop, some of them with a menu entry for the same command.
 #ifndef UNICODE
 #define UNICODE
 #endif
 #include <windows.h>
+#include <commctrl.h>
 #include <cwchar>
 
 static WNDPROC edit;
@@ -79,6 +81,35 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     auto add = [&](const wchar_t* kind, const wchar_t* text, DWORD style, int x, int y, int w = 140, int h = 26) {
         return CreateWindowW(kind, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, top, nullptr, app, nullptr);
     };
+    const bool commands = wcsstr(args, L"commands");
+    if (commands) {
+        HMENU bar = CreateMenu(), menu = CreatePopupMenu(), more = CreatePopupMenu();
+        AppendMenuW(menu, MF_STRING, 71, L"&Reset\tCtrl+R");
+        AppendMenuW(menu, MF_STRING, 72, L"&Same words...");
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(more, MF_STRING, 73, L"&Cut");
+        AppendMenuW(more, MF_STRING, 74, L"C&opy");
+        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(more), L"&More");
+        AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(menu), L"&Edit");
+        SetMenu(top, bar);
+        SetWindowLongPtrW(add(L"BUTTON", L"Reset all", WS_GROUP, 10, 45), GWLP_ID, 71);
+        SetWindowLongPtrW(add(L"BUTTON", L"Same words", WS_GROUP, 10, 150), GWLP_ID, 90);
+        auto bar2 = [&](int y, int first, const wchar_t* a, int second, const wchar_t* b) {
+            HWND t = add(TOOLBARCLASSNAMEW, L"", WS_GROUP | CCS_NOPARENTALIGN | CCS_NORESIZE | CCS_NODIVIDER | TBSTYLE_LIST | TBSTYLE_FLAT, 200, y, 280, 30);
+            TBBUTTON buttons[2]{};
+            for (int i = 0; i < 2; i++) {
+                buttons[i].iBitmap = I_IMAGENONE;
+                buttons[i].idCommand = i ? second : first;
+                buttons[i].fsState = TBSTATE_ENABLED;
+                buttons[i].fsStyle = BTNS_BUTTON | BTNS_AUTOSIZE | BTNS_SHOWTEXT;
+                buttons[i].iString = reinterpret_cast<INT_PTR>(i ? b : a);
+            }
+            SendMessageW(t, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);
+            SendMessageW(t, TB_ADDBUTTONSW, 2, reinterpret_cast<LPARAM>(buttons));
+        };
+        bar2(180, 73, L"Cut", 74, L"Copy");
+        bar2(220, 73, L"Cut", 75, L"Paste");
+    }
     if (wcsstr(args, L"menu")) {
         HMENU bar = CreateMenu(), file = CreatePopupMenu();
         AppendMenuW(file, MF_STRING, 1, L"&Settings...");
@@ -86,7 +117,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(file), L"&File");
         SetMenu(top, bar);
     }
-    bool good = wcsstr(args, L"good") || wcsstr(args, L"greeting") || wcsstr(args, L"menu");
+    bool good = wcsstr(args, L"good") || wcsstr(args, L"greeting") || wcsstr(args, L"menu") || commands;
     HWND first = add(L"BUTTON", L"Reachable", WS_TABSTOP, 10, 10);
     add(L"BUTTON", L"&Printed key", 0, 10, 80);
     add(L"BUTTON", L"Switched off", WS_TABSTOP | WS_DISABLED, 10, 115);
@@ -118,7 +149,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         SetParent(page, host);
         SetWindowPos(page, HWND_TOP, 0, 0, 150, 200, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     }
-    add(L"BUTTON", L"Last", WS_TABSTOP, 10, 310);
+    add(L"BUTTON", L"Last", WS_TABSTOP | WS_GROUP, 10, 310);
     SetFocus(first);
     if (wcsstr(args, L"hang")) SetTimer(top, 1, 1000, nullptr);
     MSG m;
