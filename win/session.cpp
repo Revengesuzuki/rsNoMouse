@@ -214,6 +214,16 @@ private:
 
     // Another window came to the front. Notices go away by themselves, the rest is told to wait. Once.
     bool recall(HWND other) {
+        if (IsIconic(window_)) {
+            // The keys the user named may mean something else here. Then the walk goes on without them.
+            ShowWindowAsync(window_, SW_RESTORE);
+            Sleep(500);
+            if (IsIconic(window_) || !screen::bringToFront(window_)) return false;
+            const bool ours = !r_.steps.empty() && (r_.steps.back().key == Key::Leave || (r_.steps.size() > 1 && r_.steps[r_.steps.size() - 2].key == Key::Leave));
+            r_.notes.push_back(ours ? r_.leave + " minimized the window, so the walk started again without it." : "The window was minimized, so it was restored and the walk started again.");
+            if (ours) r_.leave.clear();
+            return true;
+        }
         const std::string who = screen::titleOf(other);
         for (int i = 0; i < 30 && GetForegroundWindow() != window_; i++) { screen::alive(); Sleep(100); }
         if (!IsWindow(window_) || !IsWindowVisible(window_)) {
