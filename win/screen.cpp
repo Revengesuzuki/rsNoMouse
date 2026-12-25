@@ -240,6 +240,9 @@ void matchToolbars(std::vector<Node>& nodes, const std::vector<Entry>& menu) {
     }
 }
 
+// UIA_FullDescriptionPropertyId, which older SDKs do not know. Qt puts the tooltip here and leaves the help text empty.
+static constexpr PROPERTYID fullDescription = 30159;
+
 // The older of the two clients. The newer one calls a box with several lines a document,
 // and all our rules were measured with this one.
 bool Tree::open(std::string& error) {
@@ -250,6 +253,7 @@ bool Tree::open(std::string& error) {
                          UIA_IsOffscreenPropertyId, UIA_IsKeyboardFocusablePropertyId, UIA_NativeWindowHandlePropertyId, UIA_IsControlElementPropertyId, UIA_IsInvokePatternAvailablePropertyId,
                          UIA_IsValuePatternAvailablePropertyId, UIA_ValueIsReadOnlyPropertyId})
         wants_->AddProperty(p);
+    wants_->AddProperty(fullDescription);
     return true;
 }
 
@@ -284,6 +288,14 @@ Node Tree::describe(IUIAutomationElement* e, int parent) {
     hr = e->get_CachedAccessKey(&b); n.accessKey = take(hr, b); b = nullptr;
     hr = e->get_CachedAcceleratorKey(&b); n.shortcut = take(hr, b); b = nullptr;
     hr = e->get_CachedHelpText(&b); n.help = take(hr, b);
+    VARIANT more;
+    VariantInit(&more);
+    if (SUCCEEDED(e->GetCachedPropertyValue(fullDescription, &more)) && more.vt == VT_BSTR && more.bstrVal) {
+        const std::wstring text(more.bstrVal, SysStringLen(more.bstrVal));
+        if (n.help.empty()) n.help = text;
+        else if (!text.empty() && text != n.help) n.help += L"\n" + text;
+    }
+    VariantClear(&more);
     e->get_CachedControlType(&n.type);
     e->get_CachedBoundingRectangle(&n.rect);
     BOOL f = TRUE;
@@ -460,6 +472,13 @@ bool Tree::read(HWND w, std::vector<Node>& out) {
     return !cut_;
 }
 
+// Qt before 5.12 writes the key behind the name, and that key is "Enter" for the button that has the focus.
+static std::wstring withoutKey(const Node& n) {
+    for (const std::wstring& key : {n.accessKey, std::wstring(L"Enter")})
+        if (!key.empty() && n.name.size() > key.size() + 1 && n.name.ends_with(L" " + key)) return n.name.substr(0, n.name.size() - key.size() - 1);
+    return n.name;
+}
+
 int Tree::focused(std::vector<Node>& list) {
     Com<IUIAutomationElement> focus;
     if (FAILED(ui_->GetFocusedElementBuildCache(wants_.p, focus.put())) || !focus) return -1;
@@ -471,9 +490,10 @@ int Tree::focused(std::vector<Node>& list) {
     // Some toolkits give an element a new id every time somebody asks. Then its looks have to do.
     if (Node n = describe(focus.p, 0); true) {
         int same = -1, moved = -1, count = 0;
+        const std::wstring name = withoutKey(n);
         for (size_t i = 1; i < list.size(); i++) {
             const Node& o = list[i];
-            if (o.type != n.type || o.name != n.name || o.className != n.className || o.automationId != n.automationId) continue;
+            if (o.type != n.type || withoutKey(o) != name || o.className != n.className || o.automationId != n.automationId) continue;
             if (EqualRect(&o.rect, &n.rect)) same = int(i);
             // The same thing after the page has scrolled.
             if (!n.name.empty() && o.rect.right - o.rect.left == n.rect.right - n.rect.left && o.rect.bottom - o.rect.top == n.rect.bottom - n.rect.top) { moved = int(i); count++; }
