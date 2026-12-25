@@ -4,7 +4,7 @@ Unplug the mouse and open your own program. Can you still press every button?
 
 People who cannot use a mouse find out on the first day. The developer usually does not, because the button works fine when clicked. rsNoMouse does the unplugged round for you: it starts a Windows program, presses Tab until it comes back to where it began, does the same with Shift+Tab, and compares the controls that got focus with all the controls in the window.
 
-> **State:** work in progress, no release yet. The numbers below are from 25 December 2026.
+> **State:** 0.1.0, an early version. The numbers below are from 25 December 2026.
 
 ## What it prints
 
@@ -39,6 +39,24 @@ rsnomouse --open "ctrl+f" -- build\MyApp.exe
 
 The second line walks whatever window Ctrl+F opens. `--record`, `--json` and `--github` are described in `rsnomouse --help`.
 
+## In GitHub Actions
+
+```yaml
+jobs:
+  keyboard:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build && cmake --build build --config Release
+      - uses: Revengesuzuki/rsNoMouse@v0.1.0
+        with:
+          program: build\Release\MyApp.exe
+```
+
+The step fails when a fault is found, writes each one as an annotation and puts the report on the summary page. It also fails when the window could not be checked; `unchecked: warn` turns that into a pass. `open`, `wait` and `arguments` (one per line) do what they do on the command line. The outputs are `result` (0, 1 or 2) and `report`, the path of the JSON file.
+
+The Action has been tried from inside this repository only. It builds rsNoMouse from source on the first use in a job. It needs a runner with a desktop, such as GitHub's `windows-latest`.
+
 ## When it dares to say "unreachable"
 
 It wants two pieces of evidence: Tab went all the way round in both directions without stopping there, and the control itself reports that it cannot take the focus. With only one of the two the result is `unsure`, which is listed but does not fail your build.
@@ -46,7 +64,7 @@ It wants two pieces of evidence: Tab went all the way round in both directions w
 | Result | Exit code |
 |---|---|
 | `unreachable`, `trap`, `no name` | 1 |
-| `not checked`: the focus could not be read, a menu was open, another window came up, the program shows no controls | 2 |
+| `not checked`: Tab moved the focus nowhere we could see, a menu was open, another window came up, the program shows no controls | 2 |
 | `unsure`, `other key` (access key or shortcut declared), `arrow keys` (inside a toolbar, list or tab strip) | 0 |
 
 Exit code 0 means no fault was found. It does not mean that the window is accessible, and an unreachable button may still have a menu entry the tool did not see.
@@ -65,16 +83,23 @@ Moving the focus is not free of effects, so use test data.
 
 A window with planted faults is part of the tests. All of them are found and nothing else is reported.
 
-On 27 real programs with 32 windows it said "unreachable" four times. The source code confirms all four. They come from a single program, though, so this says little about the rate of wrong alarms. The rules were also shaped by 17 of those programs; the other ten had never been seen and got no "unreachable" at all. Eight of the 32 windows could not be checked, or only in part. A larger trial is planned for January.
+On real programs it was tried in two groups.
 
-`no name` was reported 19 times. Four of those looked wrong afterwards: three links with a text inside, and a box outside the visible window. Both rules have changed since. The one for links was not measured again.
+- 27 programs picked by hand, 32 windows. It said "unreachable" four times, and the source code confirms all four. They come from a single program. 17 of the 27 also shaped the rules. `no name` came 19 times and four of those were wrong: three links with a text inside and a box outside the visible window. Both rules have changed, and the same windows were walked again to check.
+- 32 programs drawn at random from a public package list, before any of them was looked at. 24 of them came up with a window and gave a result within a minute. It said "unreachable" not once. Two buttons without a name are confirmed in the source code. One "trap" is not: it was an area that draws its own controls, where focus may move without anyone being told. Such areas are only `unsure` now.
+
+So nobody can tell yet how often "unreachable" is wrong. Four cases from one program are too few to say.
+
+What the draw did show is how much stays open: of the 24 windows, 11 were checked to the end and 13 were not, mostly because the program draws everything itself and shows no controls to Windows. One of the 11 was only an error message, because GitHub's machine has no graphics card.
 
 ## Where it does not work
 
 - Only Windows programs. On Linux and macOS the tool can replay a saved walk, nothing more.
 - Not tried: Windows on ARM, Windows 10, high contrast, several screens, right-to-left windows.
-- Programs that draw everything themselves show no controls. One GTK program ended this way, as `not checked`.
+- Programs that draw everything themselves show no controls and end as `not checked`.
+- Some option pages are missing from the list Windows gives out. For ordinary Win32 and WinForms windows rsNoMouse finds them another way and says how many it added.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.
+- A walk that takes longer than 90 seconds, or a program that hangs, ends as `not checked`.
 - It never presses a button, so it cannot see focus that gets lost after one.
 - One window per run.
 

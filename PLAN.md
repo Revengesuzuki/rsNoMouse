@@ -29,7 +29,7 @@ Missing names are already covered by axe-windows, so that check stays small here
 | Verdict | Meaning | Exit code |
 |---|---|---|
 | unreachable | Tab and Shift+Tab finished a full round and never got there, and the control says it cannot take focus | 1 |
-| trap | Tab, Shift+Tab and Ctrl+Tab all leave focus in place while other controls wait, and Tab typed nothing | 1 |
+| trap | Tab, Shift+Tab and Ctrl+Tab all leave focus in place while other controls wait, Tab typed nothing, and the place is a known kind of control | 1 |
 | no name | got focus, but has an empty name and no help text or text inside | 1 |
 | unsure | only one piece of evidence, or a likely other way | 0, listed |
 | other key | not reached by Tab, but an access key or shortcut is declared; the key was not tried | 0, listed |
@@ -50,6 +50,8 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 8. Nested clickable elements count once.
 9. A control that got focus but was missing from the list means the list is incomplete. Read again once; if it happens again, nothing is "unreachable" any more.
 10. A shortcut written in the name or tooltip, such as "(Alt+Left)", makes it "other key".
+11. Visible child windows that UI Automation leaves out are added to the list. Only under a window, pane, group or tab, because child windows of anything else are its parts, and only for Win32 and WinForms. One that lies under another counts as off screen.
+12. A stuck Tab on a plain pane is "unsure". The pane may draw its own controls and move between them unseen.
 
 ## Safety
 
@@ -70,8 +72,8 @@ C++20 and CMake, no third-party libraries.
 
 ## Dates
 
-- Done on 25 December: `core`, recordings, planted-fault window, the Windows side, two field runs.
-- 10 January: 0.1.0 with the Action. If wrong alarms are still well above 1 in 10 by then, the README says so.
+- Done on 25 December: `core`, recordings, planted-fault window, the Windows side, the Action, field runs with 59 programs, 0.1.0.
+- 10 January: if wrong alarms are well above 1 in 10 by then, the README says so.
 - 20 January: accepted-findings file, a picture that marks each finding, field test on at least 20 programs with every finding checked by hand.
 - From 21 January: checks and fixes only. Final version ready on 23 January, last day 25 January.
 
@@ -81,9 +83,20 @@ Target for the field test: at most 1 wrong alarm in 10 "unreachable" verdicts. I
 
 Web pages, macOS, Linux, trying the arrow keys by default, pressing the buttons it finds. Focus that is lost after a button is pressed cannot be found, because the tool never presses one.
 
+## What the later runs showed, 25 December
+
+- Option pages that were created as their own window and moved into a dialog later are missing from the UI Automation list. The planted window has such a page now: three elements were missing and came back through the child windows. On the real options dialog that had failed before, 28 came back and all 19 controls got focus.
+- The change for links with a text inside holds on Windows: three wrong "no name" became "unsure", the fourth, a box without a name, stayed.
+- For the draw, a public package list was cut to open-source programs that unpack without an installer (1018) and shuffled with the seed 20261225. Browsers, Java bundles, network clients and very large downloads were struck by hand before the first run, then the first 32 were taken.
+- Of the 32, two could not be downloaded, two were not done after a minute and four showed no window. The two slow ones are not hanging: the watch for hangs, which was added afterwards, did not go off. Why they are slow is open.
+- Windows has a newer UI Automation client (CUIAutomation8) with time limits for each call. It calls a box with several lines a document instead of an edit box, which broke two planted tests. The older client stays, and a watch of our own ends a walk when the program is silent for 20 seconds.
+- A plain window that never handles Tab now says so: "Tab does not bring the focus to any control". It stays "not checked".
+- The program list goes in at dispatch time and is not kept here.
+
 ## Next
 
-1. Some option pages are missing from the UI Automation list although their controls get focus. Add the Win32 child windows to the list.
-2. Measure the "no name" rule again after the change for links with a text inside.
-3. The GitHub Action.
-4. More programs for the field test, chosen before looking at the results.
+1. "Unreachable" needs more cases. Walk option dialogs and other second windows with `--open`, they hold more ordinary buttons than start windows do.
+2. Accepted-findings file, so a known finding does not fail the build again.
+3. A picture that marks each finding.
+4. Find out why two programs need more than a minute.
+5. Try the Action from another repository once this one is public.
