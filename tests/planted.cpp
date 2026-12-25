@@ -3,6 +3,7 @@
 // "planted editor" a box that types it, "planted good" leaves the faults out.
 // "planted page" adds an option page that was made as its own window and moved in later.
 // UI Automation leaves such a page out of its list (seen on Windows Server 2025).
+// "planted hang" stops answering after a second.
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -20,6 +21,7 @@ static LRESULT CALLBACK typing(HWND h, UINT m, WPARAM w, LPARAM l) {
     return CallWindowProcW(edit, h, m, w, l);
 }
 static LRESULT CALLBACK window(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_TIMER) Sleep(INFINITE);
     if (m == WM_DESTROY && !(GetWindowLongPtrW(h, GWL_STYLE) & WS_CHILD)) { PostQuitMessage(0); return 0; }
     return DefWindowProcW(h, m, w, l);
 }
@@ -66,6 +68,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     }
     add(L"BUTTON", L"Last", WS_TABSTOP, 10, 310);
     SetFocus(first);
+    if (wcsstr(args, L"hang")) SetTimer(top, 1, 1000, nullptr);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) if (!IsDialogMessageW(top, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
     return 0;
