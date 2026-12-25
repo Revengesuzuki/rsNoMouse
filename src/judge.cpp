@@ -9,7 +9,11 @@ namespace nomouse {
 namespace {
 
 bool web(const Element& e) { return e.framework == "Chrome" || e.framework == "Gecko"; }
+bool worded(const std::string& s) { for (char c : s) if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) return true; return false; }
 bool blank(const std::string& s) { return s.find_first_not_of(" \t\r\n") == std::string::npos; }
+
+// Delphi names its classes TSomething, and the windows of Lazarus are just called "Window".
+bool pascal(const std::string& c) { return c == "Window" || (c.size() > 1 && c[0] == 'T' && c[1] >= 'A' && c[1] <= 'Z'); }
 
 // Same words, whatever the case, spacing or access key mark.
 std::string plain(const std::string& s) {
@@ -97,8 +101,7 @@ struct Judge {
     int command(int i) const {
         const Element& e = all[i];
         // WinForms, Delphi and Lazarus hand out numbers of their own to controls and menus alike.
-        const std::string& c = r.className;
-        if (all[0].framework == "WinForm" || c == "Window" || (c.size() > 1 && c[0] == 'T' && c[1] >= 'A' && c[1] <= 'Z')) return 0;
+        if (all[0].framework == "WinForm" || pascal(r.className)) return 0;
         if (e.command) return e.command;
         const std::string& id = e.automationId;                      // for a control right in the window, its number there
         if (e.parent != 0 || e.framework != "Win32" || id.empty() || id.size() > 6 || id.find_first_not_of("0123456789") != std::string::npos) return 0;
@@ -244,6 +247,12 @@ struct Judge {
             others = !w.reached[i] && wanted(int(i)) && !isInside(r, int(i), at) && !isInside(r, at, int(i)) && above(int(i), {Type::ToolBar, Type::ListItem, Type::TreeItem, Type::DataItem}) < 0 &&
                      (all[i].tabStop ? *all[i].tabStop : all[i].focusable);
         if (!others) return false;                                   // the only stop in the window
+        // From cell to cell and never out of the table.
+        const int table = above(at, {Type::Table, Type::DataGrid, Type::List, Type::Tree});
+        if (table > 0 && w.back.end == End::Stuck && w.back.stuckOn != at && isInside(r, w.back.stuckOn, table)) {
+            add(Verdict::Unsure, table, "Tab and Shift+Tab go from cell to cell and end at the last and the first one, and Ctrl+Tab does not leave it either");
+            return true;
+        }
         if (w.back.end != End::Stuck || w.back.stuckOn != at) {
             add(Verdict::Unsure, at, "Tab and Ctrl+Tab do not leave it, Shift+Tab does");
             return true;
@@ -309,13 +318,13 @@ struct Judge {
     }
 
     // Of the 40 pixel squares with something drawn in them, the share in percent that no element touches.
-    // -1 without a picture.
-    int unexplained() const {
+    // -1 without a picture. Some controls count as known although they draw themselves.
+    int unexplained(const std::vector<int>& drawn = {}) const {
         constexpr int side = 5;
         const Picture& p = r.picture;
         int busy = 0, left = 0;
         std::vector<Rect> known;
-        for (size_t i = 1; i < all.size(); i++) if (explains(int(i))) known.push_back(all[i].rect);
+        for (size_t i = 1; i < all.size(); i++) if (explains(int(i)) || std::find(drawn.begin(), drawn.end(), int(i)) != drawn.end()) known.push_back(all[i].rect);
         for (int y = 0; y < p.rows; y += side) for (int x = 0; x < p.cols; x += side) {
             int cells = 0;
             for (int j = y; j < std::min(y + side, p.rows); j++) for (int i = x; i < std::min(x + side, p.cols); i++) cells += p.busy[size_t(j) * size_t(p.cols) + size_t(i)];
@@ -333,6 +342,26 @@ struct Judge {
             left += std::none_of(known.begin(), known.end(), [&](const Rect& k) { return k.touches(s); });
         }
         return busy < 10 ? -1 : left * 100 / busy;
+    }
+
+    // Areas that draw themselves and are a Tab stop like any other control: a list, a map, a page of text.
+    // With no two controls next to them the area may be the whole program.
+    std::vector<int> drawnStops() const {
+        std::vector<int> found;
+        for (size_t i = 1; i < all.size(); i++) {
+            const Type t = all[i].type;
+            if (!out.walk.reached[i] || explains(int(i)) || (t != Type::Pane && t != Type::Group && t != Type::Custom)) continue;
+            int beside = 0;
+            bool holds = false;
+            for (size_t j = 1; j < all.size() && !holds; j++) {
+                if (j == i) continue;
+                const bool in = isInside(r, int(j), int(i));
+                holds = in && (out.walk.reached[j] || wanted(int(j)));
+                beside += !in && wanted(int(j)) && gotFocus(int(j));
+            }
+            if (!holds && beside >= 2) found.push_back(int(i));
+        }
+        return found;
     }
 
     // The dialog of a web page that held every stop, -1 without one. Child windows of a Win32 program are something else.
@@ -357,6 +386,8 @@ struct Judge {
     std::string noFocus() const {
         const Step& s = r.steps.back();
         if (s.strange) return "the focus is on something outside the list";
+        const size_t seen = out.walk.forward.stops.size();
+        if (seen && (s.uia == 0 || s.win32 == 0)) return "after " + std::to_string(seen) + (seen == 1 ? " control" : " controls") + " the focus went to something that Windows only knows as the window itself, and " + std::to_string(out.walk.lost) + " more keys did not lead out of it";
         if (s.uia == 0 || (s.uia < 0 && s.win32 == 0)) return "Tab does not bring the focus to any control, it stays on the window itself";
         return "the focus could not be read";
     }
@@ -378,7 +409,7 @@ struct Judge {
         auto ended = [](const Pass& p) { return p.end == End::Round || p.end == End::Stuck; };
         const Pass& last = ended(w.forward) ? w.back : w.forward;
         switch (last.end) {
-            case End::Running: stop(cutText()); break;
+            case End::Running: stop(r.cut.empty() && w.lost >= 3 ? noFocus() : cutText()); break;     // saved by a version that gave up earlier
             case End::NoFocus: stop(noFocus()); break;
             case End::Menu: stop("a menu was open and kept the keyboard"); break;
             case End::Away: stop("another window came to the front, so the walk stopped"); break;
@@ -417,6 +448,13 @@ struct Judge {
             return;
         }
         if (out.complete && out.focused == 0) stop((w.forward.end == End::Stuck ? "Tab stays on " + describe(all[size_t(w.forward.stuckOn)]) + ", and" : std::string("Tab went round, but")) + " not one of the " + std::to_string(out.controls) + " controls got the focus" + (w.forward.end == End::Stuck ? leaveHint() : ""));
+        if (out.complete && open < 0 && out.unexplained >= maxUnexplained) {
+            const std::vector<int> drawn = drawnStops();
+            if (const int rest = unexplained(drawn); rest < maxUnexplained) {
+                out.unexplained = rest;
+                for (int i : drawn) add(Verdict::Unsure, i, "Tab stops here, but Windows does not know what is drawn inside. Check that the arrow keys reach everything in it");
+            }
+        }
         // What the program draws by itself may hold controls that nobody told us about.
         if (open < 0 && out.unexplained >= maxUnexplained) stop(std::to_string(out.unexplained) + "% of what the window shows belongs to no control Windows knows of. If there are controls in it, they were not checked" + (blocked ? "" : pictureText()));
         if (!out.complete) {
@@ -462,6 +500,18 @@ struct Judge {
             if (n++ < 3) names += (names.empty() ? "" : ", ") + e.name;
         }
         return n > 3 ? names + " and " + std::to_string(n - 3) + " more" : names;
+    }
+
+    // A button that Tab reaches and that opens a menu, -1 without one. Nothing says what is in the menu.
+    int menuButton() const {
+        for (size_t i = 1; i < all.size(); i++) {
+            const Element& e = all[i];
+            if (!out.walk.reached[i] || !e.enabled || web(e)) continue;
+            if (e.type == Type::SplitButton || (e.popup && (e.type == Type::Button || e.type == Type::MenuItem))) return int(i);
+            // Qt keeps to itself that a button has a menu. It is the tool buttons with a word on them that usually do.
+            if (e.type == Type::Button && e.framework == "Qt" && e.className.find("ToolButton") != std::string::npos && worded(e.name)) return int(i);
+        }
+        return -1;
     }
 
     void judgeMissed(const std::vector<int>& missed) {
@@ -560,6 +610,10 @@ struct Judge {
         for (size_t j = 1; j < all.size(); j++)
             if (int(j) != i && w.reached[j] && plain(all[j].name) == plain(e.name)) return say(Verdict::Unsure, "Tab did not stop here, but it did at another control with the same name");
         if (const std::string names = drawnMenu(); !names.empty()) return say(Verdict::Unsure, "Tab did not stop here, but the window has a menu (" + names + ") whose entries could not be read, and one of them may do the same");
+        // Boxes to tick and to fill in are seldom repeated in a menu, commands often are.
+        if (const int by = e.type == Type::Button || e.type == Type::SplitButton || e.type == Type::Hyperlink ? menuButton() : -1; by > 0)
+            return say(Verdict::Unsure, "Tab did not stop here, but it does at " + describe(all[size_t(by)]) + (all[size_t(by)].framework == "Qt" ? ", which may open a menu" : ", which opens a menu") + " with the same command. Its entries could not be read");
+        if (w.unseen) return say(Verdict::Unsure, "Tab did not stop here, but it also went to something that Windows only knows as the window itself, and that may be this");
         say(Verdict::Unreachable, walkText() + " without stopping here, and " + self);
     }
 };
@@ -590,7 +644,7 @@ std::string describe(const Element& e) {
     }
     // Some toolkits make the window handle or an address the id of a control without a name, and that is another number in every run.
     const bool digits = e.automationId.find_first_not_of("-0123456789") == std::string::npos;
-    const bool handle = digits && (e.framework == "WinForm" || e.automationId.size() > 5 || e.automationId[0] == '-');
+    const bool handle = digits && (e.framework == "WinForm" || pascal(e.className) || e.automationId.size() > 5 || e.automationId[0] == '-');
     if (!e.automationId.empty() && !handle && !random(e.automationId)) return s + " without a name, id " + e.automationId;
     // Web pages give a whole list of classes, and the later ones only say how it looks.
     if (!e.className.empty() && !random(e.className)) return s + " without a name, class " + (web(e) ? e.className.substr(0, e.className.find(' ')) : e.className);

@@ -22,7 +22,9 @@ Walk follow(const Recording& r) {
     Walk w;
     w.reached.assign(r.elements.size(), false);
     int here = focusOf(r, r.start);
-    int same = 0, lost = 0;
+    int same = 0;
+    int& lost = w.lost;
+    bool any = false;                                                // a key has brought the focus to a control
     size_t used = 0;
 
     auto look = [&](const Step& s) {
@@ -50,10 +52,12 @@ Walk follow(const Recording& r) {
             if (s.drawn) (*s.drawn ? w.drawn : w.still)++;
             if (f < 0) {
                 if (now != key) now = key;
-                if (++lost >= 3) { p.end = End::NoFocus; return true; }
+                if (&p == &w.forward && !s.strange && (s.uia == 0 || s.win32 == 0)) w.unseen++;
+                if (++lost >= (any ? maxUnseen : 3)) { p.end = End::NoFocus; return true; }
                 continue;
             }
             lost = 0;
+            any = true;
             if (f == here) {
                 if (now == key) {
                     if (s.typed) (*s.typed ? w.typed : w.silent)++;
