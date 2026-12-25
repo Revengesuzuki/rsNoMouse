@@ -32,8 +32,8 @@ Missing names are already covered by axe-windows, so that check stays small here
 | trap | Tab, Shift+Tab and Ctrl+Tab all leave focus in place while other controls wait, Tab typed nothing, and the place is a known kind of control | 1 |
 | no name | got focus, but has an empty name and no help text or text inside | 1 |
 | unsure | only one piece of evidence, or a likely other way | 0, listed |
-| other key | not reached by Tab, but an access key or shortcut is declared; the key was not tried | 0, listed |
-| arrow keys | member of a toolbar, tab strip, list or radio group; arrows were not tried | 0, listed |
+| other key | not reached by Tab, but an access key or shortcut is declared, or Enter or Esc does it in a dialog; the key was not tried | 0, listed |
+| arrow keys | member of a toolbar, tab strip, list, radio group or dialog group; arrows were not tried | 0, listed |
 | not checked | menu open, focus lost, empty tree, program running as administrator, step limit | 2 |
 
 A run with any "not checked" window never prints that it passed. If a run has both, 1 wins and the unchecked part is still listed.
@@ -54,10 +54,17 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 12. A stuck Tab on a plain pane is "unsure". The pane may draw its own controls and move between them unseen.
 13. If Tab leaves the focus in place, types nothing and changes the picture, the area seems to move the focus itself. It gets up to 30 Tabs to let the focus out.
 14. The window is cut into squares of 40 pixels. If at least half of the squares with something drawn in them touch no known control, the window is "not checked". Containers such as panes do not count as known.
-15. A round in which none of the controls got the focus is "not checked".
+15. A round in which none of the controls got the focus is "not checked", and nothing in it is "unreachable".
 16. A key is held for 60 ms.
 17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element.
-18. Parts of Windows' own file dialog are "unsure" at most.
+18. Parts of Windows' own file dialog are "unsure" at most, and so is a "?" button.
+19. The arrow keys of a dialog go round inside a group, Tab stop or not, until a control keeps them for itself. A control on that way is "arrow keys". WinForms, Delphi and Lazarus know no groups there and go through everything with the same parent.
+20. In a Windows dialog, Enter presses the default button and Esc the one with the id of "Cancel". Both are "other key".
+21. A label with an access key counts for any control behind it, not only for boxes. The "access key" Down that Qt gives every combo box does not count.
+22. A nameless box inside a box that has a name is "unsure", and so is a nameless control that was missing from the list.
+23. A box that only shows text is "unsure" at most.
+24. If the first window is gone before its list was read, the tool looks for the window once more. With `--open` it does not.
+25. If the opening keys end in a menu, the report says so and no key is sent.
 
 ## Safety
 
@@ -78,7 +85,7 @@ C++20 and CMake, no third-party libraries.
 
 ## Dates
 
-- Done on 25 December: `core`, recordings, planted-fault window, the Windows side, the Action, field runs with 59 programs, 0.1.0.
+- Done on 25 December: `core`, recordings, planted-fault window, the Windows side, the Action, field runs, 0.1.0 and 0.2.0.
 - 10 January: if wrong alarms are well above 1 in 10 by then, the README says so.
 - 20 January: accepted-findings file, a picture that marks each finding, field test on at least 20 programs with every finding checked by hand.
 - From 21 January: checks and fixes only. Final version ready on 23 January, last day 25 January.
@@ -112,18 +119,30 @@ All eleven Windows tests pass on `main`.
 
 - 67 programs with a classic menu, 16 minutes on Windows. 38 showed no menu with access keys to UI Automation, 13 had no window in front and 8 no suitable entry. The keys were tried on the other 8, and 5 of those opened a dialog, 7 dialogs in all.
 - "Unreachable" did not come up. All runs so far: 5 times, 4 right and 1 wrong. The wrong one was a button in Windows' own file dialog, before rule 18.
-- That is still too little for a rate, so there is no 0.2.0 yet.
 - Both Flutter programs were walked to the end: 19 of 19 and 53 of 55 controls got focus. In the second one some controls came up late, so it stays "not checked".
 - Rule 16 is proven by the planted box. The program that led to it could not be walked again: its first window was gone before the list was read.
-- The "no name" results of this run have not been looked up in the source code.
-- `README.md` still describes 0.1.0. Update it together with 0.2.0.
+
+## Dialog templates, 25 December, evening
+
+The first idea was to sort the templates (RT_DIALOG) out of program files. 892 packages of a public list were unpacked on Linux, 209 of them had dialogs, 11187 dialogs in all. Only 29 leave a named button or a box without a Tab stop: the resource compiler sets WS_TABSTOP by itself, so somebody has to take it away on purpose. A search in public source code for exactly that gave 24 programs instead. One dialog of each was compiled and shown, and 8 more where the arrow keys should do the job.
+
+- The big finding was about our own rules. In a Windows dialog the arrow keys go round inside a group whether a control has a Tab stop or not. 0.1.0 would have called all of those "unreachable". Rules 19 and 20 are the answer.
+- `tests/dialogs.cpp` shows a template, tries the arrow keys from every Tab stop and writes down where they lead. In the first run our reading of the groups was wrong in four dialogs: Windows also starts from a control without a Tab stop if it has the focus, and a first group without WS_GROUP is one group with the last. After the change the nine dialogs that were shown again all agreed.
+- "Unreachable" came up for 70 controls in 16 dialogs. Looked up in the source code: 55 right in 12 dialogs, 8 wrong in 2 (media keys, the Up key), 7 in 2 dialogs not looked up.
+- 11 programs were started whose XAML or dialog takes a button out of the Tab order. One "unreachable", and it was wrong: a "?" button with a key of its own. Two showed no window, and for three others the walk could not be finished.
+- "No name" of the settings run: 7 right, 2 wrong. Rule 22 is the answer. In the last run 2 of 2 right.
+- All runs with real programs so far: "unreachable" 6 times, 4 right and 2 wrong.
+
+Decisions:
+
+- 0.2.0 comes out, because there are more than 20 confirmed cases from more than 5 programs. The rate is 8 wrong of 63, above the goal of 1 in 10. The README prints it and says that the dialogs are no random sample.
+- The arrow keys, Enter and Esc are still not sent. The styles tell where they lead.
+- The 7 open controls stay open. Looking them up would not change the picture.
 
 ## Next
 
-1. More cases of "unreachable" without starting programs. The dialog templates (RT_DIALOG) lie in the program files. Sort them on Linux: which ones hold a visible, enabled button or box without WS_TABSTOP and without an access key? Then show these templates on Windows from a small test program and walk them. One run can hold hundreds of real dialogs. What the program changes at run time is lost, so look up the source code for a sample. Say in the README that these are templates.
-2. When the first window is gone before the list is read, look for the window again, once.
-3. `--open` with a menu that only opens and picks nothing: the walk ends as "the keyboard stayed inside a menu". Say that the opening keys led to no dialog.
-4. 0.2.0 when there are at least 20 cases of "unreachable" from at least 5 programs, all looked up.
-5. Accepted-findings file, so a known finding does not fail the build again.
-6. A picture that marks each finding.
-7. Try the Action from another repository once this one is public.
+1. Accepted-findings file, so a known finding does not fail the build again. This is also the way out when a program has a key of its own.
+2. A picture that marks each finding.
+3. Programs with a menu bar: could the menu entries be read without opening them, to find another way to the same command?
+4. The four confirmed cases in real programs come from one program built with web technology. Walk more of that kind.
+5. Try the Action from another repository once this one is public.

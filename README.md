@@ -4,7 +4,7 @@ Unplug the mouse and open your own program. Can you still press every button?
 
 People who cannot use a mouse find out on the first day. The developer usually does not, because the button works fine when clicked. rsNoMouse does the unplugged round for you: it starts a Windows program, presses Tab until it comes back to where it began, does the same with Shift+Tab, and compares the controls that got focus with all the controls in the window.
 
-> **State:** 0.1.0, an early version. The numbers below are from 25 December 2026.
+> **State:** 0.2.0, an early version. The numbers below are from 25 December 2026.
 
 ## What it prints
 
@@ -37,7 +37,7 @@ rsnomouse -- build\MyApp.exe
 rsnomouse --open "ctrl+f" -- build\MyApp.exe
 ```
 
-The second line walks whatever window Ctrl+F opens. `--record`, `--json` and `--github` are described in `rsnomouse --help`.
+The second line walks whatever window Ctrl+F opens. If the keys open a menu, add the letter of an entry, as in `--open "alt+t o"`. `--record`, `--json` and `--github` are described in `rsnomouse --help`.
 
 ## In GitHub Actions
 
@@ -48,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build && cmake --build build --config Release
-      - uses: Revengesuzuki/rsNoMouse@v0.1.0
+      - uses: Revengesuzuki/rsNoMouse@v0.2.0
         with:
           program: build\Release\MyApp.exe
 ```
@@ -61,11 +61,13 @@ The Action has been tried from inside this repository only. It builds rsNoMouse 
 
 It wants two pieces of evidence: Tab went all the way round in both directions without stopping there, and the control itself reports that it cannot take the focus. With only one of the two the result is `unsure`, which is listed but does not fail your build.
 
+Tab is not the only key in a Windows dialog. The arrow keys go round inside a group of controls, Tab stop or not, Enter presses the default button and Esc the one for "Cancel". rsNoMouse sends none of these. It reads the styles of the controls, works out where the keys would lead, and lists such a control as `arrow keys` or `other key` instead.
+
 | Result | Exit code |
 |---|---|
 | `unreachable`, `trap`, `no name` | 1 |
 | `not checked`: Tab moved the focus nowhere we could see, a menu was open, another window came up, the program shows no controls | 2 |
-| `unsure`, `other key` (access key or shortcut declared), `arrow keys` (inside a toolbar, list or tab strip) | 0 |
+| `unsure`, `other key` (access key or shortcut declared), `arrow keys` (inside a toolbar, list, tab strip or a group in a dialog) | 0 |
 
 Exit code 0 means no fault was found. It does not mean that the window is accessible, and an unreachable button may still have a menu entry the tool did not see.
 
@@ -83,14 +85,26 @@ Moving the focus is not free of effects, so use test data.
 
 A window with planted faults is part of the tests. All of them are found and nothing else is reported.
 
-On real programs it was tried in two groups.
+### Programs
 
-- 27 programs picked by hand, 32 windows. It said "unreachable" four times, and the source code confirms all four. They come from a single program. 17 of the 27 also shaped the rules. `no name` came 19 times and four of those were wrong: three links with a text inside and a box outside the visible window. Both rules have changed, and the same windows were walked again to check.
-- 32 programs drawn at random from a public package list, before any of them was looked at. 24 of them came up with a window and gave a result within a minute. It said "unreachable" not once. Two buttons without a name are confirmed in the source code. One "trap" is not: it was an area that draws its own controls, where focus may move without anyone being told. Such areas are only `unsure` now.
+Four groups of programs were started and walked. The first 27 were picked by hand, 32 were drawn at random from a public package list, 67 have a classic menu that could lead to a settings dialog, and 11 were picked because their source code takes a button out of the Tab order.
 
-So nobody can tell yet how often "unreachable" is wrong. Four cases from one program are too few to say.
+`unreachable` came up six times. Four are right, all in one program. Two were wrong: a button in Windows' own file dialog, and a "?" button in a program that has a key of its own for it. Both kinds are `unsure` now.
 
-What the draw did show is how much stays open: of the 24 windows, 11 were checked to the end and 13 were not, mostly because the program draws everything itself and shows no controls to Windows. One of the 11 was only an error message, because GitHub's machine has no graphics card.
+`no name` was looked up in the source code for the last two groups. Nine boxes and buttons really have no name, two were wrong: the inner part of a box whose name sits one level up, and a control that had been missing from the list. Both are `unsure` now.
+
+In the random draw, 24 windows gave a result and 13 of them could not be checked to the end, mostly because the program draws everything itself and shows no controls to Windows.
+
+### Dialogs without their program
+
+Six findings are too few to say anything, so 31 dialogs were taken from the source code of open-source programs and shown by a small test program. Most of them were chosen because a control in them has no Tab stop, so this is no random sample. It tells how often such a control has another key after all.
+
+- The arrow keys were tried for real in every dialog, and rsNoMouse was right about where they lead in all of them. Version 0.1.0 knew nothing about these keys and would have called many of those controls unreachable.
+- `unreachable` came up for 70 controls in 16 dialogs, each from a different program. The source code confirms 55 of them in 12 dialogs. In 2 dialogs, 8 controls have another way: one program listens to the media keys of the keyboard, the other uses the Up key itself. The last 7, in 2 dialogs, were not looked up.
+
+So about one in eight was wrong, for a reason that cannot be seen from outside: a program can handle any key itself and tell nobody. The goal was one in ten. If a finding is about a command that has a key in your program, it is not a fault.
+
+What a program changes while it runs does not show in such a dialog. One of these programs, for example, switches its buttons off until something plays.
 
 ## Where it does not work
 
@@ -100,6 +114,7 @@ What the draw did show is how much stays open: of the 24 windows, 11 were checke
 - Some option pages are missing from the list Windows gives out. For ordinary Win32 and WinForms windows rsNoMouse finds them another way and says how many it added.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.
 - A walk that takes longer than 90 seconds, or a program that hangs, ends as `not checked`.
+- A key that the program handles by itself is invisible to the tool, see above.
 - It never presses a button, so it cannot see focus that gets lost after one.
 - One window per run.
 
