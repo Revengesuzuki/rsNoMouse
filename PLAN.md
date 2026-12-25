@@ -52,6 +52,12 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 10. A shortcut written in the name or tooltip, such as "(Alt+Left)", makes it "other key".
 11. Visible child windows that UI Automation leaves out are added to the list. Only under a window, pane, group or tab, because child windows of anything else are its parts, and only for Win32 and WinForms. One that lies under another counts as off screen.
 12. A stuck Tab on a plain pane is "unsure". The pane may draw its own controls and move between them unseen.
+13. If Tab leaves the focus in place, types nothing and changes the picture, the area seems to move the focus itself. It gets up to 30 Tabs to let the focus out.
+14. The window is cut into squares of 40 pixels. If at least half of the squares with something drawn in them touch no known control, the window is "not checked". Containers such as panes do not count as known.
+15. A round in which none of the controls got the focus is "not checked".
+16. A key is held for 60 ms.
+17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element.
+18. Parts of Windows' own file dialog are "unsure" at most.
 
 ## Safety
 
@@ -93,10 +99,16 @@ Web pages, macOS, Linux, trying the arrow keys by default, pressing the buttons 
 - A plain window that never handles Tab now says so: "Tab does not bring the focus to any control". It stays "not checked".
 - The program list goes in at dispatch time and is not kept here.
 
+## The two loose ends of 0.1.0
+
+- The slow programs were both made with Flutter. They were not slow (half a second per key), the walk had no end: every question about the focus came back with a new id, so each stop looked like a new control. One recording had 1297 of them. Rule 17 is the answer.
+- The "trap" that the source code did not confirm was our own fault. The program checks whether Tab is still down when it gets to the key, and we let go of it in the same instant. No finger is that fast. Rule 16 is the answer, and the planted window has such a box now.
+
+Decisions: the 50% in rule 14 comes from 14 recorded windows. The ones with ordinary controls had 0 to 26%, the ones that draw everything had 100%.
+
 ## Next
 
-1. "Unreachable" needs more cases. Walk option dialogs and other second windows with `--open`, they hold more ordinary buttons than start windows do.
+1. "Unreachable" needs more cases. The draw goes on where the first one stopped. A program is taken when its files show a classic menu; 67 of the next 330 do. `tests/menukeys.cpp` reads the menus and gives the keys for the settings, the search and one more dialog, `tests/field.ps1` walks them. Every "unreachable" is then looked up in the source code.
 2. Accepted-findings file, so a known finding does not fail the build again.
 3. A picture that marks each finding.
-4. Find out why two programs need more than a minute.
-5. Try the Action from another repository once this one is public.
+4. Try the Action from another repository once this one is public.
