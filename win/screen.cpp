@@ -6,6 +6,7 @@
 #include "screen.h"
 
 #include <atomic>
+#include <cstdlib>
 
 namespace screen {
 
@@ -95,6 +96,47 @@ bool bringToFront(HWND w) {
         Sleep(100);
     }
     return GetForegroundWindow() == w;
+}
+
+Shot shoot(HWND w) {
+    Shot s;
+    RECT c;
+    POINT at{0, 0};
+    if (!GetClientRect(w, &c) || !ClientToScreen(w, &at) || c.right <= 0 || c.bottom <= 0) return s;
+    HDC screen = GetDC(nullptr), memory = CreateCompatibleDC(screen);
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof info.bmiHeader;
+    info.bmiHeader.biWidth = c.right;
+    info.bmiHeader.biHeight = -c.bottom;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    void* bits = nullptr;
+    HBITMAP map = CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (map) {
+        HGDIOBJ old = SelectObject(memory, map);
+        if (BitBlt(memory, 0, 0, c.right, c.bottom, screen, at.x, at.y, SRCCOPY)) {
+            GdiFlush();
+            s = {int(at.x), int(at.y), int(c.right), int(c.bottom), {}};
+            s.pixels.assign(static_cast<DWORD*>(bits), static_cast<DWORD*>(bits) + size_t(c.right) * size_t(c.bottom));
+        }
+        SelectObject(memory, old);
+        DeleteObject(map);
+    }
+    DeleteDC(memory);
+    ReleaseDC(nullptr, screen);
+    return s;
+}
+
+int differences(const Shot& a, const Shot& b) {
+    if (a.w != b.w || a.h != b.h || a.pixels.empty()) return -1;
+    int n = 0;
+    for (size_t i = 0; i < a.pixels.size(); i++) {
+        DWORD p = a.pixels[i], q = b.pixels[i];
+        bool apart = false;
+        for (int k = 0; k < 24; k += 8) apart |= std::abs(int(p >> k & 255) - int(q >> k & 255)) > 16;
+        n += apart;
+    }
+    return n;
 }
 
 void press(const std::vector<WORD>& keys) {

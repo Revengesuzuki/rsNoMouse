@@ -88,6 +88,7 @@ public:
         std::string error;
         if (!tree_.open(error)) return error;
         if (std::string e = findWindow(waitMs); !e.empty()) return e;
+        const HWND first = window_;
         for (const Chord& c : open) {
             if (!program_.owns(GetForegroundWindow())) return "the program lost the front before the opening keys were sent";
             std::vector<WORD> v;
@@ -99,25 +100,36 @@ public:
             Sleep(500);
             window_ = GetForegroundWindow();
             if (!program_.owns(window_)) return "another program came to the front after the opening keys";
+            r_.sameWindow = window_ == first;
         }
         if (screen::elevatedAbove(window_)) return "the program runs with higher rights, Windows does not pass our keys to it";
         if (std::string e = readTree(); !e.empty()) return e;
 
         bool again = false;
         const ULONGLONG end = GetTickCount64() + 90000;
+        // A window that changes by itself tells us nothing when it changes after a key.
+        screen::Shot before = screen::shoot(window_);
+        Sleep(700);
+        const int moving = screen::differences(before, screen::shoot(window_));
+        const bool quiet = moving >= 0 && moving < enough;
+        fillPicture(before);
         r_.start = look(Key::None);
         for (;;) {
             Key k = follow(r_).next;
             screen::alive();
             if (k == Key::None) return "";
-            if (GetTickCount64() > end) return "the walk did not end within 90 seconds";
+            if (GetTickCount64() > end) { r_.cut = "the walk took longer than 90 seconds"; return ""; }
             // The only place where a walk key is sent, right after making sure who gets it.
             if (GetForegroundWindow() != window_) { Step s; s.key = k; s.away = true; r_.steps.push_back(s); continue; }
-            auto before = tree_.focusedTextLength();
+            auto length = tree_.focusedTextLength();
+            if (quiet) before = screen::shoot(window_);
+            const ULONGLONG sent = GetTickCount64();
             int from = r_.steps.empty() ? r_.start.uia : r_.steps.back().uia;
             screen::press(codes(k));
             Step s = settle(k);
-            if (!s.away && s.uia == from && before) if (auto after = tree_.focusedTextLength()) s.typed = *after - *before;
+            s.ms = int(GetTickCount64() - sent);
+            if (!s.away && s.uia == from && length) if (auto after = tree_.focusedTextLength()) s.typed = *after - *length;
+            if (!s.away && s.uia == from && quiet) if (int d = screen::differences(before, screen::shoot(window_)); d >= 0) s.drawn = d >= enough;
             r_.steps.push_back(s);
             // Some pages are filled in only when they are used. Read again and start over, once.
             if (!again && r_.elements.back().late) {
@@ -130,6 +142,22 @@ public:
     }
 
 private:
+    static constexpr int enough = 40;            // pixels, more than a blinking text cursor
+
+    void fillPicture(const screen::Shot& s) {
+        Picture& p = r_.picture;
+        constexpr int c = Picture::cell;
+        p = {s.x, s.y, s.w / c, s.h / c, {}};
+        for (int row = 0; row < p.rows; row++) for (int col = 0; col < p.cols; col++) {
+            int low[3] = {255, 255, 255}, high[3] = {0, 0, 0};
+            for (int y = 0; y < c; y++) for (int x = 0; x < c; x++) {
+                DWORD v = s.pixels[size_t(row * c + y) * size_t(s.w) + size_t(col * c + x)];
+                for (int k = 0; k < 3; k++) { int b = int(v >> (8 * k) & 255); low[k] = std::min(low[k], b); high[k] = std::max(high[k], b); }
+            }
+            p.busy.push_back(high[0] - low[0] > 24 || high[1] - low[1] > 24 || high[2] - low[2] > 24);
+        }
+    }
+
     std::string findWindow(int waitMs) {
         ULONGLONG until = GetTickCount64() + ULONGLONG(waitMs);
         // Splash screens come and go, so the whole time is used.
@@ -144,7 +172,7 @@ private:
 
     std::string readTree() {
         std::vector<screen::Node> first;
-        const char* slow = "the window has too many elements to read in time";
+        const char* slow = "reading the list of controls took longer than 15 seconds";
         if (!tree_.read(window_, first) && !first.empty()) return slow;
         // Chromium builds its tree only after somebody asked for it.
         Sleep(2500);

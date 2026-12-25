@@ -46,6 +46,14 @@ private:
 void alive();
 ULONGLONG quietFor();
 
+// The inside of a window as it is on the screen.
+struct Shot {
+    int x = 0, y = 0, w = 0, h = 0;
+    std::vector<DWORD> pixels;
+};
+Shot shoot(HWND w);
+int differences(const Shot& a, const Shot& b);   // pixels that differ clearly, -1 when the sizes do
+
 bool elevatedAbove(HWND w);          // runs with higher rights than we do, so it ignores our keys
 bool bringToFront(HWND w);
 void press(const std::vector<WORD>& keys);
