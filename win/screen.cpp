@@ -5,6 +5,7 @@
 #include <initguid.h>
 #include "screen.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cwctype>
@@ -158,6 +159,47 @@ void press(const std::vector<WORD>& keys) {
     in.clear();
     for (auto k = keys.rbegin(); k != keys.rend(); ++k) one(*k, true);
     SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
+}
+
+static void readMenu(HMENU menu, const std::wstring& path, const std::wstring& keys, int depth, std::vector<Entry>& out) {
+    struct Line { std::wstring name, shortcut; wchar_t letter; UINT state; };
+    std::vector<Line> lines;
+    std::map<wchar_t, int> uses;
+    const int count = std::min(GetMenuItemCount(menu), 500);
+    for (int i = 0; i < count; i++) {
+        wchar_t text[512] = L"";
+        GetMenuStringW(menu, UINT(i), text, 512, MF_BYPOSITION);
+        Line l{L"", L"", 0, GetMenuState(menu, UINT(i), MF_BYPOSITION)};
+        for (const wchar_t* c = text; *c; c++) {
+            if (*c == L'\t') { l.shortcut = c + 1; break; }
+            if (*c == L'&' && c[1]) { c++; if (*c != L'&' && !l.letter) l.letter = wchar_t(std::towupper(*c)); }
+            l.name += *c;
+        }
+        if (l.letter) uses[l.letter]++;
+        lines.push_back(std::move(l));
+    }
+    for (int i = 0; i < count && out.size() < 3000; i++) {
+        const Line& l = lines[size_t(i)];
+        HMENU below = GetSubMenu(menu, i);
+        // The bitmaps that a maximized child window puts into the bar have no text either.
+        if ((!below && (l.state & MF_SEPARATOR)) || (l.name.empty() && depth == 0)) continue;
+        Entry e;
+        e.name = l.name;
+        e.path = path + (path.empty() ? L"" : L" > ") + (l.name.empty() ? L"entry " + std::to_wstring(i + 1) : l.name);
+        // Two entries with one letter take turns, so the letter alone does not choose.
+        if (l.letter && uses[l.letter] == 1 && (depth == 0 || !keys.empty())) e.keys = depth == 0 ? std::wstring(L"Alt+") + l.letter : keys + L" " + l.letter;
+        if (below) { if (depth < 6) readMenu(below, e.path, e.keys, depth + 1, out); continue; }
+        e.shortcut = l.shortcut;
+        const UINT id = GetMenuItemID(menu, i);
+        e.id = id < 0x10000 ? int(id) : 0;
+        out.push_back(std::move(e));
+    }
+}
+
+std::vector<Entry> menuOf(HWND w) {
+    std::vector<Entry> out;
+    if (HMENU bar = (GetWindowLongPtrW(w, GWL_STYLE) & WS_CHILD) ? nullptr : GetMenu(w)) readMenu(bar, L"", L"", 0, out);
+    return out;
 }
 
 // The older of the two clients. The newer one calls a box with several lines a document,

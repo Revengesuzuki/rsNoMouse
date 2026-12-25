@@ -58,6 +58,14 @@ bool elevatedAbove(HWND w);          // runs with higher rights than we do, so i
 bool bringToFront(HWND w);
 void press(const std::vector<WORD>& keys);
 
+// The entries of the menu bar with everything below them. Windows keeps this list, so nothing is opened
+// and the program is not asked. What it fills in only when a menu opens is missing.
+struct Entry {
+    std::wstring path, name, keys, shortcut;
+    int id = 0;
+};
+std::vector<Entry> menuOf(HWND w);
+
 struct Node {
     int parent = -1;
     CONTROLTYPEID type = 0;
