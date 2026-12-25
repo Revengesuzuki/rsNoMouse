@@ -282,7 +282,10 @@ Node Tree::describe(IUIAutomationElement* e, int parent) {
     UIA_HWND h = nullptr;
     if (SUCCEEDED(e->get_CachedNativeWindowHandle(&h)) && h) {
         n.window = static_cast<HWND>(h);
-        if (parent >= 0) n.tabStop = (GetWindowLongPtrW(n.window, GWL_STYLE) & WS_TABSTOP) != 0;
+        const LONG_PTR style = GetWindowLongPtrW(n.window, GWL_STYLE);
+        if (parent >= 0) n.tabStop = (style & WS_TABSTOP) != 0;
+        // A picture that tells its window about clicks is often used as a button.
+        if (n.type == UIA_ImageControlTypeId && n.className == L"Static" && (style & SS_NOTIFY)) n.clickable = true;
     }
     return n;
 }
