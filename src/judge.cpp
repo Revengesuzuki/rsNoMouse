@@ -255,6 +255,10 @@ struct Judge {
             case Type::Pane: case Type::Window: case Type::Group: case Type::Custom: case Type::Document: case Type::Unknown:
                 add(Verdict::Unsure, at, tried + ". It is no known kind of control" + seen);
                 return true;
+            case Type::Table: case Type::DataGrid: case Type::List: case Type::Tree:
+                if (w.drawn <= w.still) break;
+                add(Verdict::Unsure, at, tried + ". Its picture changes with Tab, so Tab may go from one cell to the next and get out after the last one");
+                return true;
             default: break;
         }
         if (w.silent > 0 && w.typed == 0) add(Verdict::Trap, at, tried + ", and Tab did not type anything either");
