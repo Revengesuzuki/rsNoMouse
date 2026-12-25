@@ -47,6 +47,8 @@ Step step(const Json& j, int count) {
     s.away = flag(j, "away", false);
     s.strange = flag(j, "strange", false);
     if (j.find("typed")) s.typed = number(j, "typed", 0);
+    if (j.find("drawn")) s.drawn = flag(j, "drawn", false);
+    s.ms = number(j, "ms", 0);
     return s;
 }
 
@@ -69,7 +71,36 @@ std::string stepJson(const Step& s) {
     w.flag("away", s.away, false);
     w.flag("strange", s.strange, false);
     if (s.typed) w.raw("typed", std::to_string(*s.typed));
+    if (s.drawn) w.raw("drawn", *s.drawn ? "true" : "false");
+    w.number("ms", s.ms, 0);
     return w.end();
+}
+
+// Four cells per hex digit, rows one after the other.
+std::string pictureJson(const Picture& p) {
+    Writer w;
+    w.rect("at", {p.x, p.y, p.cols, p.rows});
+    std::string bits;
+    for (size_t i = 0; i < p.busy.size(); i += 4) {
+        int v = 0;
+        for (size_t k = 0; k < 4; k++) v = v * 2 + (i + k < p.busy.size() && p.busy[i + k]);
+        bits += "0123456789abcdef"[v];
+    }
+    w.text("busy", bits);
+    return w.end();
+}
+Picture picture(const Json& j) {
+    Rect at = rect(j, "at");
+    std::string bits = text(j, "busy");
+    if (at.w < 0 || at.h < 0 || at.w > 4000 || at.h > 4000 || bits.size() != (size_t(at.w) * size_t(at.h) + 3) / 4) throw std::runtime_error("recording: the picture has the wrong size");
+    Picture p{at.x, at.y, at.w, at.h, std::vector<bool>(size_t(at.w) * size_t(at.h))};
+    for (size_t i = 0; i < p.busy.size(); i++) {
+        char c = bits[i / 4];
+        int v = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (v < 0) throw std::runtime_error("recording: the picture is not in hex");
+        p.busy[i] = (v >> (3 - i % 4)) & 1;
+    }
+    return p;
 }
 
 }
@@ -93,6 +124,9 @@ Recording readRecording(std::string_view json) {
     r.title = text(j, "title");
     r.className = text(j, "class");
     r.problem = text(j, "problem");
+    r.cut = text(j, "cut");
+    r.sameWindow = flag(j, "sameWindow", false);
+    if (auto p = j.find("picture")) r.picture = picture(*p);
     r.window = rect(j, "window");
     if (auto list = j.find("elements")) for (const Json& e : list->items) {
         Element x;
@@ -129,6 +163,9 @@ std::string writeRecording(const Recording& r) {
     w.text("title", r.title);
     w.text("class", r.className);
     w.text("problem", r.problem);
+    w.text("cut", r.cut);
+    w.flag("sameWindow", r.sameWindow, false);
+    if (!r.picture.busy.empty()) w.raw("picture", pictureJson(r.picture));
     w.rect("window", r.window);
     std::string list = "[";
     for (const Element& e : r.elements) {

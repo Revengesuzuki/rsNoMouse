@@ -52,6 +52,15 @@ struct Step {
     bool away = false;               // another window came to the front
     bool strange = false;            // focus is on something missing from the element list
     std::optional<int> typed;        // change in the length of the focused text
+    std::optional<bool> drawn;       // focus stayed where it was: did the picture of the window change?
+    int ms = 0;                      // from the key to a settled answer
+};
+
+// Which cells of the window have something drawn in them, row by row.
+struct Picture {
+    static constexpr int cell = 8;   // pixels
+    int x = 0, y = 0, cols = 0, rows = 0;
+    std::vector<bool> busy;
 };
 
 struct Recording {
@@ -60,6 +69,9 @@ struct Recording {
     std::vector<Element> elements;   // parents come before their children, 0 is the window
     Step start;                      // focus before the first key
     std::vector<Step> steps;
+    Picture picture;                 // empty when it could not be taken
+    bool sameWindow = false;         // the opening keys brought up no new window
+    std::string cut;                 // why the recorder ended the walk early
     std::string problem;             // set when the recorder could not work at all
 };
 

@@ -36,6 +36,7 @@ std::string textReport(const Recording& r, const Report& rep) {
     std::string s = r.title.empty() ? clean(r.program) + "\n" : "window \"" + clean(r.title) + "\"\n";
     if (r.problem.empty()) s += "Tab: " + pass(rep.walk.forward) + ". Shift+Tab: " + pass(rep.walk.back) + ".\n";
     if (int added = addedCount(r)) s += std::to_string(added) + (added == 1 ? " element was" : " elements were") + " missing from UI Automation's list and came from the child windows.\n";
+    if (r.sameWindow) s += "The opening keys brought up no new window, so this is the one from the start.\n";
     bool quiet = false;
     std::map<std::string, int> same;
     for (const Finding& f : rep.findings) if (f.verdict == Verdict::Unsure) same[f.why]++;
@@ -72,7 +73,7 @@ std::string textReport(const Recording& r, const Report& rep) {
 
 std::string jsonReport(const Recording& r, const Report& rep) {
     std::string s = "{\"program\":" + quoteJson(r.program) + ",\"window\":" + quoteJson(r.title) + ",\"exit\":" + std::to_string(rep.exitCode()) +
-        ",\"controls\":" + std::to_string(rep.controls) + ",\"focused\":" + std::to_string(rep.focused) + ",\"added\":" + std::to_string(addedCount(r)) + ",\"findings\":[";
+        ",\"controls\":" + std::to_string(rep.controls) + ",\"focused\":" + std::to_string(rep.focused) + ",\"added\":" + std::to_string(addedCount(r)) + ",\"unexplained\":" + std::to_string(rep.unexplained) + ",\"findings\":[";
     bool first = true;
     for (const Finding& f : rep.findings) {
         s += first ? "\n " : ",\n ";

@@ -46,6 +46,7 @@ Walk follow(const Recording& r) {
             if (s.away) { p.end = End::Away; return true; }
             if (s.menu) { p.end = End::Menu; return true; }
             int f = look(s);
+            if (s.drawn) (*s.drawn ? w.drawn : w.still)++;
             if (f < 0) {
                 if (now != key) now = key;
                 if (++lost >= 3) { p.end = End::NoFocus; return true; }
@@ -56,7 +57,9 @@ Walk follow(const Recording& r) {
                 if (now == key) {
                     if (s.typed) (*s.typed ? w.typed : w.silent)++;
                     if (std::find(p.stops.begin(), p.stops.end(), f) == p.stops.end()) p.stops.push_back(f);
-                    if (++same < 2) continue;
+                    // Tab changes the picture and types nothing: the area moves the focus between its own parts.
+                    bool inside = s.drawn.value_or(false) && s.typed.value_or(1) == 0;
+                    if (++same < (inside ? maxInside : 2)) continue;
                     if (&p == &w.back && w.forward.end == End::Stuck && w.forward.stuckOn == f) { p.end = End::Stuck; p.stuckOn = f; return true; }
                     now = Key::CtrlTab;
                 } else { p.end = End::Stuck; p.stuckOn = f; return true; }

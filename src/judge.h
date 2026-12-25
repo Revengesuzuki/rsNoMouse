@@ -17,6 +17,9 @@ enum class Verdict {
 std::string_view verdictName(Verdict v);
 inline bool isFault(Verdict v) { return v == Verdict::Unreachable || v == Verdict::Trap || v == Verdict::NoName; }
 
+// From here on a window counts as not fully checked.
+constexpr int maxUnexplained = 50;
+
 struct Finding {
     Verdict verdict;
     int element = -1;
@@ -31,6 +34,7 @@ struct Report {
     Walk walk;
     int controls = 0;                    // interactive controls that were judged
     int focused = 0;                     // of those, how many got focus
+    int unexplained = -1;                // percent of the drawn window that no element accounts for, -1 unknown
     bool complete = false;               // both directions finished and could be read
     int count(Verdict v) const;
     // 1 a fault was found, 2 nothing found but something could not be checked, 0 otherwise

@@ -23,9 +23,12 @@ struct Walk {
     bool conflict = false;           // UI Automation and Win32 named unrelated controls
     int typed = 0;                   // Tab presses that changed the text of the control we got stuck on
     int silent = 0;                  // Tab presses there that did not
+    int drawn = 0;                   // Tab presses that left the focus in place but changed the picture
+    int still = 0;                   // Tab presses that changed neither
 };
 
 constexpr int maxSteps = 600;
+constexpr int maxInside = 30;        // Tab presses in an area that seems to move the focus itself
 
 // Replays the steps so far. The recorder asks it for the next key, the judge for the outcome.
 Walk follow(const Recording& r);

@@ -161,9 +161,10 @@ struct Judge {
         }
         const char* tried = "Tab, Shift+Tab and Ctrl+Tab all leave the focus here";
         // One window can draw many controls and move between them without telling anyone.
+        const char* seen = w.drawn > w.still ? ", and its picture changes with Tab, so the focus seems to move inside" : ", so the focus may move inside unseen";
         switch (all[at].type) {
             case Type::Pane: case Type::Window: case Type::Group: case Type::Custom: case Type::Document: case Type::Unknown:
-                add(Verdict::Unsure, at, std::string(tried) + ". It is no known kind of control, so the focus may move inside it unseen");
+                add(Verdict::Unsure, at, std::string(tried) + ". It is no known kind of control" + seen);
                 return true;
             default: break;
         }
@@ -171,6 +172,54 @@ struct Judge {
         else if (w.typed > 0) add(Verdict::Unsure, at, std::string(tried) + ". It is an editor that uses Tab; check that people are told how to leave");
         else add(Verdict::Unsure, at, std::string(tried) + ". Whether Tab typed something could not be read");
         return true;
+    }
+
+    // Nothing to walk. All that is left is what Tab did to the picture.
+    std::string pictureText() const {
+        const Walk& w = out.walk;
+        int keys = w.drawn + w.still;
+        if (keys == 0) return "";
+        if (w.drawn > w.still) return ". Its picture changed after " + std::to_string(w.drawn) + " of " + std::to_string(keys) + " Tabs, so it seems to handle Tab itself";
+        if (w.drawn == 0) return ". Nothing on the screen changed after Tab either";
+        return "";
+    }
+
+    std::string cutText() const {
+        if (r.cut.empty()) return "the recording ends before the walk does";
+        int sum = 0;
+        for (const Step& s : r.steps) sum += s.ms;
+        size_t n = r.steps.size();
+        std::string t = r.cut + ". " + std::to_string(n) + (n == 1 ? " key" : " keys") + " went out until then";
+        if (n) { int tenths = int(sum / int(n) / 100); t += ", each took " + std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " seconds to settle"; }
+        return t;
+    }
+
+    // Containers say nothing about what is drawn in them.
+    bool explains(int i) const {
+        const Element& e = all[i];
+        if (e.offscreen) return false;
+        switch (e.type) {
+            case Type::Window: case Type::Pane: case Type::Group: case Type::Tab: case Type::Unknown: return false;
+            case Type::Custom: case Type::Document: case Type::TabItem:
+                for (size_t j = size_t(i) + 1; j < all.size(); j++) if (all[j].parent == i) return false;
+                return e.type != Type::Custom || !blank(e.name);
+            default: return true;
+        }
+    }
+
+    // Share of the drawn cells, in percent, that no element accounts for. -1 without a picture.
+    int unexplained() const {
+        const Picture& p = r.picture;
+        int busy = 0, left = 0;
+        std::vector<Rect> known;
+        for (size_t i = 1; i < all.size(); i++) if (explains(int(i))) known.push_back(all[i].rect);
+        for (int y = 0; y < p.rows; y++) for (int x = 0; x < p.cols; x++) {
+            if (!p.busy[size_t(y) * size_t(p.cols) + size_t(x)]) continue;
+            busy++;
+            Rect c{p.x + x * Picture::cell, p.y + y * Picture::cell, Picture::cell, Picture::cell};
+            left += std::none_of(known.begin(), known.end(), [&](const Rect& k) { return k.touches(c); });
+        }
+        return busy < 40 ? -1 : left * 100 / busy;
     }
 
     std::string noFocus() const {
@@ -195,7 +244,7 @@ struct Judge {
         auto ended = [](const Pass& p) { return p.end == End::Round || p.end == End::Stuck; };
         const Pass& last = ended(w.forward) ? w.back : w.forward;
         switch (last.end) {
-            case End::Running: stop("the recording ends before the walk does"); break;
+            case End::Running: stop(cutText()); break;
             case End::NoFocus: stop(noFocus()); break;
             case End::Menu: stop("a menu was open and kept the keyboard"); break;
             case End::Away: stop("another window came to the front, so the walk stopped"); break;
@@ -203,6 +252,7 @@ struct Judge {
             default: out.complete = true;
         }
         names();
+        out.unexplained = unexplained();
         bool blocked = out.complete && stuck();
         if (blocked) out.complete = false;
 
@@ -216,9 +266,11 @@ struct Judge {
             out.complete = false;
             // Without controls it says little that the focus was not on one.
             if (last.end == End::NoFocus) std::erase_if(out.findings, [](const Finding& f) { return f.verdict == Verdict::NotChecked; });
-            if (!out.count(Verdict::NotChecked)) stop("the program shows no controls to UI Automation");
+            if (!out.count(Verdict::NotChecked)) stop("the program shows no controls to UI Automation" + pictureText());
             return;
         }
+        // What the program draws by itself may hold controls that nobody told us about.
+        if (out.unexplained >= maxUnexplained) stop(std::to_string(out.unexplained) + "% of what the window shows belongs to no control Windows knows of. If there are controls in it, they were not checked" + (blocked ? "" : pictureText()));
         if (!out.complete) {
             if (blocked && !missed.empty()) add(Verdict::NotChecked, -1, "the walk could not get past that control; " + std::to_string(missed.size()) + " controls were not seen", int(missed.size()));
             return;
