@@ -106,9 +106,24 @@ Web pages, macOS, Linux, trying the arrow keys by default, pressing the buttons 
 
 Decisions: the 50% in rule 14 comes from 14 recorded windows. The ones with ordinary controls had 0 to 26%, the ones that draw everything had 100%.
 
+## Settings dialogs, 25 December
+
+All eleven Windows tests pass on `main`.
+
+- 67 programs with a classic menu, 16 minutes on Windows. 38 showed no menu with access keys to UI Automation, 13 had no window in front and 8 no suitable entry. The keys were tried on the other 8, and 5 of those opened a dialog, 7 dialogs in all.
+- "Unreachable" did not come up. All runs so far: 5 times, 4 right and 1 wrong. The wrong one was a button in Windows' own file dialog, before rule 18.
+- That is still too little for a rate, so there is no 0.2.0 yet.
+- Both Flutter programs were walked to the end: 19 of 19 and 53 of 55 controls got focus. In the second one some controls came up late, so it stays "not checked".
+- Rule 16 is proven by the planted box. The program that led to it could not be walked again: its first window was gone before the list was read.
+- The "no name" results of this run have not been looked up in the source code.
+- `README.md` still describes 0.1.0. Update it together with 0.2.0.
+
 ## Next
 
-1. "Unreachable" needs more cases. The draw goes on where the first one stopped. A program is taken when its files show a classic menu; 67 of the next 330 do. `tests/menukeys.cpp` reads the menus and gives the keys for the settings, the search and one more dialog, `tests/field.ps1` walks them. Every "unreachable" is then looked up in the source code.
-2. Accepted-findings file, so a known finding does not fail the build again.
-3. A picture that marks each finding.
-4. Try the Action from another repository once this one is public.
+1. More cases of "unreachable" without starting programs. The dialog templates (RT_DIALOG) lie in the program files. Sort them on Linux: which ones hold a visible, enabled button or box without WS_TABSTOP and without an access key? Then show these templates on Windows from a small test program and walk them. One run can hold hundreds of real dialogs. What the program changes at run time is lost, so look up the source code for a sample. Say in the README that these are templates.
+2. When the first window is gone before the list is read, look for the window again, once.
+3. `--open` with a menu that only opens and picks nothing: the walk ends as "the keyboard stayed inside a menu". Say that the opening keys led to no dialog.
+4. 0.2.0 when there are at least 20 cases of "unreachable" from at least 5 programs, all looked up.
+5. Accepted-findings file, so a known finding does not fail the build again.
+6. A picture that marks each finding.
+7. Try the Action from another repository once this one is public.
