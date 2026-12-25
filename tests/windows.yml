@@ -1,0 +1,54 @@
+name: windows
+on:
+  workflow_dispatch:
+    inputs:
+      subjects:
+        description: Programs to walk after the tests, as JSON
+        default: ''
+      action:
+        description: Also try the GitHub Action
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: windows-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build
+      - run: cmake --build build --config Release -j
+      - id: tests
+        run: ctest --test-dir build -C Release -V
+      - run: Copy-Item build/Release/rsnomouse.exe, LICENSE, NOTICE (New-Item -ItemType Directory out)
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rsnomouse-windows-x64
+          path: out
+          retention-days: 3
+      - id: faults
+        if: ${{ !cancelled() && inputs.action }}
+        continue-on-error: true
+        uses: ./
+        with:
+          program: build/Release/planted.exe
+          arguments: faults
+      - id: good
+        if: ${{ !cancelled() && inputs.action }}
+        continue-on-error: true
+        uses: ./
+        with:
+          program: build/Release/planted.exe
+          arguments: good
+      - if: ${{ !cancelled() && inputs.action }}
+        env:
+          SEEN: ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }} ${{ steps.good.outcome }} ${{ steps.good.outputs.result }}
+        run: |
+          "the action gave: $env:SEEN"
+          if ($env:SEEN -ne 'failure 1 success 0') { exit 1 }
+        shell: pwsh
+      - if: ${{ !cancelled() && inputs.subjects != '' && steps.tests.outcome != 'skipped' }}
+        run: ./tests/field.ps1 build/Release/rsnomouse.exe
+        shell: pwsh
