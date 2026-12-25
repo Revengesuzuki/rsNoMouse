@@ -663,4 +663,6 @@ TEST("boxes that Tab leaves out") {
     Report r = w.run();
     CHECK(is(r, combo, Verdict::Unreachable));
     CHECK(is(r, shown, Verdict::Unsure));
+    int help = w.dead(Type::Button, "?");
+    CHECK(is(w.run(), help, Verdict::Unsure));
 }

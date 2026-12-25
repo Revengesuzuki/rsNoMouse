@@ -112,7 +112,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         HWND host = add(L"rsPlanted", L"", 0, 350, 10, 150, 200);
         SetWindowLongPtrW(host, GWL_EXSTYLE, WS_EX_CONTROLPARENT);
         HWND page = CreateWindowExW(WS_EX_CONTROLPARENT, L"rsPlanted", L"General", WS_POPUP | WS_CAPTION, 0, 0, 150, 200, top, nullptr, app, nullptr);
-        CreateWindowW(L"BUTTON", L"Page tick", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, 5, 5, 130, 26, page, nullptr, app, nullptr);
+        CreateWindowW(L"BUTTON", L"Page tick", WS_CHILD | WS_VISIBLE | WS_GROUP | WS_TABSTOP | BS_AUTOCHECKBOX, 5, 5, 130, 26, page, nullptr, app, nullptr);
         CreateWindowW(L"BUTTON", L"Forgotten on page", WS_CHILD | WS_VISIBLE | WS_GROUP, 5, 40, 130, 26, page, nullptr, app, nullptr);
         SetWindowLongPtrW(page, GWL_STYLE, WS_CHILD);
         SetParent(page, host);
