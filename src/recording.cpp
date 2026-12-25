@@ -151,6 +151,7 @@ Recording readRecording(std::string_view json) {
         x.down = number(e, "down", -1);
         x.up = number(e, "up", -1);
         x.readOnly = flag(e, "readOnly", false);
+        x.command = number(e, "command", 0);
         r.elements.push_back(std::move(x));
     }
     if (auto list = j.find("menu")) for (const Json& e : list->items) r.menu.push_back({text(e, "path"), text(e, "name"), text(e, "keys"), text(e, "shortcut"), number(e, "id", 0)});
@@ -195,6 +196,7 @@ std::string writeRecording(const Recording& r) {
         x.number("down", e.down, -1);
         x.number("up", e.up, -1);
         x.flag("readOnly", e.readOnly, false);
+        x.number("command", e.command, 0);
         list += (list.size() > 1 ? ",\n " : "\n ") + x.end();
     }
     w.raw("elements", list + "]");

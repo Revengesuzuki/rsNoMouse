@@ -39,6 +39,7 @@ struct Element {
     std::optional<bool> tabStop;     // WS_TABSTOP, only for controls with their own window
     int down = -1, up = -1;          // where these arrow keys lead from here in a dialog
     bool readOnly = false;           // an edit box that only shows text
+    int command = 0;                 // a toolbar button sends the menu command with this number
 };
 
 // The only keys the walk can send. Enter, Space and Esc have no value here on purpose,

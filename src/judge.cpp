@@ -98,13 +98,11 @@ struct Judge {
         const Element& e = all[i];
         // WinForms, Delphi and Lazarus hand out numbers of their own to controls and menus alike.
         const std::string& c = r.className;
-        const bool tool = e.automationId.compare(0, 5, "Item ") == 0 && e.parent > 0;
-        if ((tool ? all[size_t(e.parent)] : e).framework != "Win32" || c == "Window" || (c.size() > 1 && c[0] == 'T' && c[1] >= 'A' && c[1] <= 'Z')) return 0;
-        std::string_view id = e.automationId;
-        if (tool) id.remove_prefix(5);                               // a button of a toolbar
-        else if (e.parent != 0) return 0;                            // its number goes to another window
-        if (id.empty() || id.size() > 6 || id.find_first_not_of("0123456789") != std::string_view::npos) return 0;
-        return std::stoi(std::string(id));
+        if (all[0].framework == "WinForm" || c == "Window" || (c.size() > 1 && c[0] == 'T' && c[1] >= 'A' && c[1] <= 'Z')) return 0;
+        if (e.command) return e.command;
+        const std::string& id = e.automationId;                      // for a control right in the window, its number there
+        if (e.parent != 0 || e.framework != "Win32" || id.empty() || id.size() > 6 || id.find_first_not_of("0123456789") != std::string::npos) return 0;
+        return std::stoi(id);
     }
     struct InMenu { const MenuEntry* entry = nullptr; bool sure = false; };
     // Sure means that the entry sends the same command and that the names do not speak against it.
@@ -394,7 +392,7 @@ struct Judge {
             if (!out.count(Verdict::NotChecked)) stop("the program shows no controls to UI Automation" + pictureText());
             return;
         }
-        if (out.complete && out.focused == 0) stop("Tab went round, but not one of the " + std::to_string(out.controls) + " controls got the focus");
+        if (out.complete && out.focused == 0) stop((w.forward.end == End::Stuck ? "Tab stays on " + describe(all[size_t(w.forward.stuckOn)]) + ", and" : std::string("Tab went round, but")) + " not one of the " + std::to_string(out.controls) + " controls got the focus");
         // What the program draws by itself may hold controls that nobody told us about.
         if (open < 0 && out.unexplained >= maxUnexplained) stop(std::to_string(out.unexplained) + "% of what the window shows belongs to no control Windows knows of. If there are controls in it, they were not checked" + (blocked ? "" : pictureText()));
         if (!out.complete) {
@@ -527,8 +525,9 @@ std::string describe(const Element& e) {
         }
         return s + " \"" + n + "\"";
     }
-    // WinForms makes the window handle the id of a control without a name, and that is another number in every run.
-    bool handle = e.framework == "WinForm" && e.automationId.find_first_not_of("0123456789") == std::string::npos;
+    // Some toolkits make the window handle or an address the id of a control without a name, and that is another number in every run.
+    const bool digits = e.automationId.find_first_not_of("-0123456789") == std::string::npos;
+    const bool handle = digits && (e.framework == "WinForm" || e.automationId.size() > 5 || e.automationId[0] == '-');
     if (!e.automationId.empty() && !handle) return s + " without a name, id " + e.automationId;
     // Web pages give a whole list of classes, and the later ones only say how it looks.
     if (!e.className.empty()) return s + " without a name, class " + (web(e) ? e.className.substr(0, e.className.find(' ')) : e.className);
