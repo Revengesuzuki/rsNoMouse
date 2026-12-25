@@ -167,7 +167,8 @@ bool Tree::open(std::string& error) {
     if (FAILED(hr) || FAILED(ui_->CreateCacheRequest(wants_.put())) || FAILED(ui_->get_ControlViewWalker(walker_.put()))) { error = "UI Automation is not available"; return false; }
     for (PROPERTYID p : {UIA_RuntimeIdPropertyId, UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_ClassNamePropertyId, UIA_AutomationIdPropertyId, UIA_FrameworkIdPropertyId,
                          UIA_AccessKeyPropertyId, UIA_AcceleratorKeyPropertyId, UIA_HelpTextPropertyId, UIA_BoundingRectanglePropertyId, UIA_IsEnabledPropertyId,
-                         UIA_IsOffscreenPropertyId, UIA_IsKeyboardFocusablePropertyId, UIA_NativeWindowHandlePropertyId, UIA_IsControlElementPropertyId, UIA_IsInvokePatternAvailablePropertyId})
+                         UIA_IsOffscreenPropertyId, UIA_IsKeyboardFocusablePropertyId, UIA_NativeWindowHandlePropertyId, UIA_IsControlElementPropertyId, UIA_IsInvokePatternAvailablePropertyId,
+                         UIA_IsValuePatternAvailablePropertyId, UIA_ValueIsReadOnlyPropertyId})
         wants_->AddProperty(p);
     return true;
 }
@@ -209,10 +210,15 @@ Node Tree::describe(IUIAutomationElement* e, int parent) {
     if (SUCCEEDED(e->get_CachedIsEnabled(&f))) n.enabled = f;
     if (SUCCEEDED(e->get_CachedIsOffscreen(&f))) n.offscreen = f;
     if (SUCCEEDED(e->get_CachedIsKeyboardFocusable(&f))) n.focusable = f;
-    VARIANT v;
-    VariantInit(&v);
-    if (SUCCEEDED(e->GetCachedPropertyValue(UIA_IsInvokePatternAvailablePropertyId, &v)) && v.vt == VT_BOOL) n.clickable = v.boolVal != VARIANT_FALSE;
-    VariantClear(&v);
+    auto says = [&](PROPERTYID p) {
+        VARIANT v;
+        VariantInit(&v);
+        bool yes = SUCCEEDED(e->GetCachedPropertyValue(p, &v)) && v.vt == VT_BOOL && v.boolVal != VARIANT_FALSE;
+        VariantClear(&v);
+        return yes;
+    };
+    n.clickable = says(UIA_IsInvokePatternAvailablePropertyId);
+    n.readOnly = n.type == UIA_EditControlTypeId && says(UIA_IsValuePatternAvailablePropertyId) && says(UIA_ValueIsReadOnlyPropertyId);
     UIA_HWND h = nullptr;
     if (SUCCEEDED(e->get_CachedNativeWindowHandle(&h)) && h) {
         n.window = static_cast<HWND>(h);
@@ -304,26 +310,31 @@ void Tree::addDialogKeys(HWND top, std::vector<Node>& out) {
     // WinForms, Delphi and Lazarus go through everything with the same parent and know no groups.
     const std::wstring& name = out[0].className;
     const bool groups = out[0].framework != L"WinForm" && name != L"Window" && !(name.size() > 1 && name[0] == L'T' && iswupper(name[1]));
-    struct Item { int at; bool stop, walks; };
+    struct Item { int at; bool walks; };
     for (HWND parent : parents) {
         std::vector<std::vector<Item>> all(1);
+        bool open = true;                                    // the first control starts no group of its own
         int count = 0;
         for (HWND w = GetWindow(parent, GW_CHILD); w && count < 500; w = GetWindow(w, GW_HWNDNEXT), count++) {
             LONG_PTR style = GetWindowLongPtrW(w, GWL_STYLE);
-            if (groups && (style & WS_GROUP)) all.emplace_back();
+            if (groups && (style & WS_GROUP)) { if (count == 0) open = false; else all.emplace_back(); }
             if (!(style & WS_VISIBLE) || (style & WS_DISABLED)) continue;
             DWORD_PTR code = ask(w, WM_GETDLGCODE);
-            if (code & DLGC_STATIC) continue;
             auto it = known.find(w);
-            all.back().push_back({it == known.end() ? -1 : it->second, (style & WS_TABSTOP) != 0, (code & (DLGC_WANTARROWS | DLGC_WANTALLKEYS)) == 0});
+            if ((code & DLGC_STATIC) || it == known.end()) continue;
+            // An edit box or a list keeps the arrow keys for itself.
+            all.back().push_back({it->second, (code & (DLGC_WANTARROWS | DLGC_WANTALLKEYS)) == 0});
         }
-        for (const auto& group : all) for (size_t from = 0; from < group.size(); from++) {
-            if (!group[from].stop || !group[from].walks || group[from].at < 0) continue;
-            for (size_t step : {size_t(1), group.size() - 1})
-                for (size_t i = (from + step) % group.size(); i != from; i = (i + step) % group.size()) {
-                    if (!group[i].stop && group[i].at > 0 && out[size_t(group[i].at)].arrows < 0) out[size_t(group[i].at)].arrows = group[from].at;
-                    if (!group[i].walks) break;              // an edit box keeps the arrow keys
-                }
+        // Windows goes on from the last control to the first until it meets the start of a group.
+        if (open && all.size() > 1) {
+            all.back().insert(all.back().end(), all[0].begin(), all[0].end());
+            all.erase(all.begin());
+        }
+        for (const auto& group : all) for (size_t i = 0; group.size() > 1 && i < group.size(); i++) {
+            if (!group[i].walks) continue;
+            Node& n = out[size_t(group[i].at)];
+            n.down = group[(i + 1) % group.size()].at;
+            n.up = group[(i + group.size() - 1) % group.size()].at;
         }
     }
     if (name != L"#32770") return;

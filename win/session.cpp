@@ -219,7 +219,9 @@ private:
         e.focusable = n.focusable;
         e.clickable = n.clickable;
         e.added = n.added;
-        e.arrows = n.arrows;
+        e.down = n.down;
+        e.up = n.up;
+        e.readOnly = n.readOnly;
         // Only toolkits that use Win32 dialogs look at the style.
         if (e.framework == "Win32" || e.framework == "WinForm") e.tabStop = n.tabStop;
         return e;

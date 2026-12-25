@@ -66,7 +66,8 @@ struct Node {
     bool enabled = true, offscreen = false, focusable = false, clickable = false;
     bool added = false;              // UI Automation left it out, the list of child windows had it
     std::optional<bool> tabStop;
-    int arrows = -1;                 // the arrow keys lead here from this one
+    int down = -1, up = -1;          // where these arrow keys lead in a dialog
+    bool readOnly = false;
     HWND window = nullptr;
 };
 
