@@ -64,7 +64,6 @@ struct Entry {
     std::wstring path, name, keys, shortcut;
     int id = 0;
 };
-std::vector<Entry> menuOf(HWND w);
 
 struct Node {
     int parent = -1;
@@ -76,8 +75,14 @@ struct Node {
     std::optional<bool> tabStop;
     int down = -1, up = -1;          // where these arrow keys lead in a dialog
     bool readOnly = false;
+    int place = 0;                   // buttons of a Win32 toolbar: which one it is, from 1
+    int command = 0;                 // and the menu entry that sends the same command, by its number
     HWND window = nullptr;
 };
+
+std::vector<Entry> menuOf(HWND w);
+// Asks every toolbar for the commands of the menu.
+void matchToolbars(std::vector<Node>& nodes, const std::vector<Entry>& menu);
 
 class Tree {
 public:

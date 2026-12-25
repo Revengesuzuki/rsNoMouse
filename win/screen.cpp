@@ -5,6 +5,8 @@
 #include <initguid.h>
 #include "screen.h"
 
+#include <commctrl.h>
+
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
@@ -202,6 +204,22 @@ std::vector<Entry> menuOf(HWND w) {
     return out;
 }
 
+void matchToolbars(std::vector<Node>& nodes, const std::vector<Entry>& menu) {
+    for (size_t bar = 0; bar < nodes.size(); bar++) {
+        if (nodes[bar].className != L"ToolbarWindow32" || !nodes[bar].window) continue;
+        std::map<int, Node*> places;
+        for (size_t i = bar + 1; i < nodes.size(); i++) if (nodes[i].parent == int(bar) && nodes[i].place > 0) places.emplace(nodes[i].place, &nodes[i]);
+        if (places.empty()) continue;
+        for (const Entry& e : menu) {
+            if (!e.id) continue;
+            alive();
+            DWORD_PTR at = 0;
+            if (!SendMessageTimeoutW(nodes[bar].window, TB_COMMANDTOINDEX, WPARAM(e.id), 0, SMTO_ABORTIFHUNG, 500, &at)) break;
+            if (auto it = places.find(int(at) + 1); int(at) >= 0 && it != places.end()) it->second->command = e.id;
+        }
+    }
+}
+
 // The older of the two clients. The newer one calls a box with several lines a document,
 // and all our rules were measured with this one.
 bool Tree::open(std::string& error) {
@@ -276,6 +294,12 @@ void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node
     if (onlyNew && index_.count(key)) return;
     Node n = describe(e, parent);
     n.added = onlyNew;
+    if (parent >= 0 && out[size_t(parent)].className == L"ToolbarWindow32") {
+        VARIANT v;
+        VariantInit(&v);
+        if (SUCCEEDED(e->GetCurrentPropertyValue(UIA_LegacyIAccessibleChildIdPropertyId, &v)) && v.vt == VT_I4) n.place = v.lVal;
+        VariantClear(&v);
+    }
     int me = int(out.size());
     if (!key.empty()) index_.emplace(std::move(key), me);
     out.push_back(std::move(n));
