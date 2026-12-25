@@ -215,6 +215,9 @@ TEST("controls that show up late") {
     CHECK(!about(r, a) && !about(r, b));
     CHECK(is(r, c, Verdict::Unsure));
     CHECK(r.exitCode() == 2);
+    // Something without a size was left out because nobody can see it, so the list is not worse for it.
+    w[b].rect = {0, 0, 0, 0};
+    CHECK(is(w.run(), c, Verdict::Unreachable));
 }
 
 TEST("nameless control outside the window") {
