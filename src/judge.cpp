@@ -267,7 +267,7 @@ struct Judge {
     std::string leaveHint() const {
         if (!r.leave.empty()) return "";
         const std::string& c = all[size_t(out.walk.forward.stuckOn)].className;
-        if (c.find("cm-content") != std::string::npos || c.find("inputarea") != std::string::npos) return ". It looks like an editor that lets Tab go after Ctrl+M: try --leave ctrl+m";
+        if (c.find("cm-content") != std::string::npos || c.find("inputarea") != std::string::npos) return ". Editors of this kind let Tab go after Ctrl+M, unless the program uses that key itself: try --leave ctrl+m";
         return ". If a key leads out of it, name it with --leave";
     }
 
