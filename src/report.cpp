@@ -13,6 +13,11 @@ std::string clean(std::string s) {
     for (char& c : s) if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) c = ' ';
     return s;
 }
+int addedCount(const Recording& r) {
+    int n = 0;
+    for (const Element& e : r.elements) n += e.added;
+    return n;
+}
 std::string pass(const Pass& p) {
     std::string n = std::to_string(p.stops.size()) + (p.stops.size() == 1 ? " stop" : " stops");
     switch (p.end) {
@@ -28,9 +33,7 @@ std::string pass(const Pass& p) {
 std::string textReport(const Recording& r, const Report& rep) {
     std::string s = r.title.empty() ? clean(r.program) + "\n" : "window \"" + clean(r.title) + "\"\n";
     if (r.problem.empty()) s += "Tab: " + pass(rep.walk.forward) + ". Shift+Tab: " + pass(rep.walk.back) + ".\n";
-    int added = 0;
-    for (const Element& e : r.elements) added += e.added;
-    if (added) s += std::to_string(added) + (added == 1 ? " element was" : " elements were") + " missing from UI Automation's list and came from the child windows.\n";
+    if (int added = addedCount(r)) s += std::to_string(added) + (added == 1 ? " element was" : " elements were") + " missing from UI Automation's list and came from the child windows.\n";
     bool quiet = false;
     for (const Finding& f : rep.findings) {
         std::string v(verdictName(f.verdict));
@@ -58,7 +61,7 @@ std::string textReport(const Recording& r, const Report& rep) {
 
 std::string jsonReport(const Recording& r, const Report& rep) {
     std::string s = "{\"program\":" + quoteJson(r.program) + ",\"window\":" + quoteJson(r.title) + ",\"exit\":" + std::to_string(rep.exitCode()) +
-        ",\"controls\":" + std::to_string(rep.controls) + ",\"focused\":" + std::to_string(rep.focused) + ",\"findings\":[";
+        ",\"controls\":" + std::to_string(rep.controls) + ",\"focused\":" + std::to_string(rep.focused) + ",\"added\":" + std::to_string(addedCount(r)) + ",\"findings\":[";
     bool first = true;
     for (const Finding& f : rep.findings) {
         s += first ? "\n " : ",\n ";
