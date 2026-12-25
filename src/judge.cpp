@@ -119,6 +119,11 @@ struct Judge {
         return "Tab made a full round (" + one(out.walk.forward) + ") and so did Shift+Tab (" + one(out.walk.back) + ")";
     }
 
+    int textInside(int i) const {
+        for (size_t j = size_t(i) + 1; j < all.size(); j++) if (all[j].type == Type::Text && !blank(all[j].name) && isInside(r, int(j), i)) return int(j);
+        return -1;
+    }
+
     void names() {
         for (size_t i = 1; i < all.size(); i++) {
             const Element& e = all[i];
@@ -131,6 +136,7 @@ struct Judge {
             }
             // Hidden panels keep their old place. A name matters less than how the focus got there.
             if (r.window.w > 0 && !r.window.touches(e.rect)) add(Verdict::Unsure, int(i), "it got focus although its place is outside the window, and it has no name");
+            else if (int t = textInside(int(i)); control && t > 0) add(Verdict::Unsure, int(i), "it got focus and has no name of its own, but the text \"" + all[t].name + "\" is inside it");
             else if (!control) {
                 if (holder(e.type) || e.type == Type::Custom) add(Verdict::Unsure, int(i), "it got focus and has no name, but a screen reader may read what is inside");
             } else if (!blank(e.help)) add(Verdict::Unsure, int(i), "it got focus and has no name, only the help text \"" + e.help + "\"");
@@ -146,7 +152,7 @@ struct Judge {
         bool others = false;
         for (int s : w.forward.stops) others |= s != at;
         for (size_t i = 1; i < all.size() && !others; i++)
-            others = !w.reached[i] && wanted(int(i)) && !isInside(r, int(i), at) && !isInside(r, at, int(i)) && above(int(i), {Type::ToolBar}) < 0 &&
+            others = !w.reached[i] && wanted(int(i)) && !isInside(r, int(i), at) && !isInside(r, at, int(i)) && above(int(i), {Type::ToolBar, Type::ListItem, Type::TreeItem, Type::DataItem}) < 0 &&
                      (all[i].tabStop ? *all[i].tabStop : all[i].focusable);
         if (!others) return false;                                   // the only stop in the window
         if (w.back.end != End::Stuck || w.back.stuckOn != at) {
