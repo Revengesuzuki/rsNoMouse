@@ -62,6 +62,7 @@ TEST("a recording survives writing and reading") {
     w[a].tabStop = true;
     w[a].help = "h";
     w[a].framework = "Win32";
+    w[a].added = true;
     w.stop(Type::Edit, "x");
     w.run();
     std::string once = writeRecording(w.r);
@@ -79,6 +80,9 @@ TEST("reports") {
     CHECK(t.find('\x1B') == std::string::npos);
     CHECK(t.find("1 unreachable, 0 trap, 0 without a name") != std::string::npos);
     CHECK(t.find("WS_TABSTOP") != std::string::npos);
+    CHECK(t.find("child windows") == std::string::npos);
+    w[b].added = true;
+    CHECK(textReport(w.r, r).find("1 element was missing") != std::string::npos);
     CHECK(g.find("::error title=rsNoMouse%3A unreachable::Button \"50%25") == 0);
     CHECK(parseJson(jsonReport(w.r, r)).find("exit")->number == 1);
 

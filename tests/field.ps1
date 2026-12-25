@@ -25,10 +25,10 @@ foreach ($s in $subjects.s) {
   $id = 'P{0:d2}' -f $i
   $exe = Get-ChildItem (Folder $s.u) -Recurse -Filter $s.x -ErrorAction Ignore | Sort-Object { $_.FullName -notmatch 'x64' } | Select-Object -First 1
   if (-not $exe) { Say "## $id not found"; continue }
-  $line = "--wait $($s.w) --json r.json"
+  $line = "--wait $($s.w) --json r.json --record w.json"
   if ($s.k -and $s.k -ne '-') { $line += " --open `"$($s.k)`"" }
   $line += " -- `"$($exe.FullName)`" $($s.a)"
-  Remove-Item r.json, r.txt -ErrorAction Ignore
+  Remove-Item r.json, w.json, r.txt -ErrorAction Ignore
   $p = Start-Process $tool $line -RedirectStandardOutput r.txt -PassThru
   $null = $p.Handle
   if (-not $p.WaitForExit(120000)) { $p.Kill(); Say "## $id timeout"; continue }
@@ -36,6 +36,8 @@ foreach ($s in $subjects.s) {
   $mask = [regex]::Escape($s.m) + '|' + [regex]::Escape($exe.BaseName)
   $text = (Get-Content r.txt -Encoding utf8) -replace '^window ".*"', 'window' -replace 'Window "[^"]*"', 'Window' -replace $mask, '(app)'
   Say (($text | Where-Object { $_.Trim() } | Select-Object -First 90) -join "`n")
+  $added = (Get-Content w.json -Raw -ErrorAction Ignore | ConvertFrom-Json).elements | Where-Object added | Group-Object type | ForEach-Object { "$($_.Name) $($_.Count)" }
+  if ($added) { Say "added: $($added -join ', ')" }
   foreach ($f in (Get-Content r.json -Raw -ErrorAction Ignore | ConvertFrom-Json).findings) { $total[$f.verdict]++ }
 }
 Say "## all windows"
