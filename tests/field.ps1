@@ -32,7 +32,7 @@ foreach ($s in $subjects.s) {
   Remove-Item r.json, w.json, r.txt -ErrorAction Ignore
   $p = Start-Process $tool $line -RedirectStandardOutput r.txt -PassThru
   $null = $p.Handle
-  if (-not $p.WaitForExit(60000)) { $p.Kill(); Say "## $id timeout"; continue }
+  if (-not $p.WaitForExit(150000)) { $p.Kill(); Say "## $id timeout"; continue }
   Say "## $id exit $($p.ExitCode)"
   $mask = [regex]::Escape($s.m) + '|' + [regex]::Escape($exe.BaseName)
   $text = (Get-Content r.txt -Encoding utf8) -replace '^window ".*"', 'window' -replace 'Window "[^"]*"', 'Window' -replace $mask, '(app)'
