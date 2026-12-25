@@ -57,11 +57,11 @@ if(WIN32)
     target_link_options(dialogs PRIVATE -municode -static)
   endif()
   add_executable(planted WIN32 tests/planted.cpp)
-  target_link_libraries(planted PRIVATE comctl32)
+  target_link_libraries(planted PRIVATE comctl32 ole32 oleacc)
   if(MINGW)
     target_link_options(planted PRIVATE -municode -static)
   endif()
-  foreach(mode good faults page trap editor held canvas painting hang greeting menu commands welcome loading visitor asleep keeper)
+  foreach(mode good faults page trap editor held canvas painting hang greeting menu commands welcome loading visitor asleep keeper described)
     add_test(NAME planted-${mode} COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DPLANTED=$<TARGET_FILE:planted>
       -DMODE=${mode} -P ${CMAKE_SOURCE_DIR}/tests/planted.cmake)
     # The window needs the keyboard for itself.
