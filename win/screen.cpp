@@ -151,6 +151,10 @@ void press(const std::vector<WORD>& keys) {
         in.push_back(i);
     };
     for (WORD k : keys) one(k, false);
+    SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
+    // Some programs ask whether the key is still down when they get to it. A finger takes this long too.
+    Sleep(60);
+    in.clear();
     for (auto k = keys.rbegin(); k != keys.rend(); ++k) one(*k, true);
     SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
 }
@@ -301,6 +305,19 @@ int Tree::focused(std::vector<Node>& list) {
     UIA_HWND own = nullptr;
     if (SUCCEEDED(focus->get_CachedNativeWindowHandle(&own)) && own)
         for (size_t i = 0; i < list.size(); i++) if (list[i].window == static_cast<HWND>(own)) return int(i);
+    // Some toolkits give an element a new id every time somebody asks. Then its looks have to do.
+    if (Node n = describe(focus.p, 0); true) {
+        int same = -1, moved = -1, count = 0;
+        for (size_t i = 1; i < list.size(); i++) {
+            const Node& o = list[i];
+            if (o.type != n.type || o.name != n.name || o.className != n.className || o.automationId != n.automationId) continue;
+            if (EqualRect(&o.rect, &n.rect)) same = int(i);
+            // The same thing after the page has scrolled.
+            if (!n.name.empty() && o.rect.right - o.rect.left == n.rect.right - n.rect.left && o.rect.bottom - o.rect.top == n.rect.bottom - n.rect.top) { moved = int(i); count++; }
+        }
+        if (same >= 0) return same;
+        if (count == 1) return moved;
+    }
     Com<IUIAutomationElement> e;
     walker_->GetParentElement(focus.p, e.put());
     for (int up = 0; e && up < 60; up++) {
