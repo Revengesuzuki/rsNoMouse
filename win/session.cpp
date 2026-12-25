@@ -55,13 +55,12 @@ WORD code(const std::string& k) {
     return WORD(k[0] >= 'a' ? k[0] - 32 : k[0]);
 }
 
-// The walk can only ask for these four.
+// The walk can only ask for these three.
 std::vector<WORD> codes(Key k) {
     switch (k) {
         case Key::Tab: return {VK_TAB};
         case Key::ShiftTab: return {VK_SHIFT, VK_TAB};
         case Key::CtrlTab: return {VK_CONTROL, VK_TAB};
-        case Key::F6: return {VK_F6};
         default: return {};
     }
 }
@@ -99,6 +98,7 @@ public:
         if (screen::elevatedAbove(window_)) return "the program runs with higher rights, Windows does not pass our keys to it";
         if (std::string e = readTree(); !e.empty()) return e;
 
+        bool again = false;
         r_.start = look(Key::None);
         for (;;) {
             Key k = follow(r_).next;
@@ -106,11 +106,18 @@ public:
             // The only place where a walk key is sent, right after making sure who gets it.
             if (GetForegroundWindow() != window_) { Step s; s.key = k; s.away = true; r_.steps.push_back(s); continue; }
             auto before = tree_.focusedTextLength();
-            int from = tree_.focused();
+            int from = r_.steps.empty() ? r_.start.uia : r_.steps.back().uia;
             screen::press(codes(k));
             Step s = settle(k);
             if (!s.away && s.uia == from && before) if (auto after = tree_.focusedTextLength()) s.typed = *after - *before;
             r_.steps.push_back(s);
+            // Some pages are filled in only when they are used. Read again and start over, once.
+            if (!again && r_.elements.back().late) {
+                again = true;
+                r_.steps.clear();
+                if (std::string e = readTree(); !e.empty()) return e;
+                r_.start = look(Key::None);
+            }
         }
     }
 
@@ -143,27 +150,30 @@ private:
         RECT w;
         GetWindowRect(window_, &w);
         r_.window = box(w);
-        for (const screen::Node& n : nodes_) {
-            Element e;
-            e.parent = n.parent;
-            e.type = typeOf(n.type);
-            e.name = toUtf8(n.name.c_str());
-            e.className = toUtf8(n.className.c_str());
-            e.automationId = toUtf8(n.automationId.c_str());
-            e.framework = toUtf8(n.framework.c_str());
-            e.accessKey = toUtf8(n.accessKey.c_str());
-            e.shortcut = toUtf8(n.shortcut.c_str());
-            e.help = toUtf8(n.help.c_str());
-            e.rect = box(n.rect);
-            e.enabled = n.enabled;
-            e.offscreen = n.offscreen;
-            e.focusable = n.focusable;
-            e.clickable = n.clickable;
-            // Only toolkits that use Win32 dialogs look at the style.
-            if (e.framework == "Win32" || e.framework == "WinForm") e.tabStop = n.tabStop;
-            r_.elements.push_back(std::move(e));
-        }
+        r_.elements.clear();
+        for (const screen::Node& n : nodes_) r_.elements.push_back(element(n));
         return "";
+    }
+
+    static Element element(const screen::Node& n) {
+        Element e;
+        e.parent = n.parent;
+        e.type = typeOf(n.type);
+        e.name = toUtf8(n.name.c_str());
+        e.className = toUtf8(n.className.c_str());
+        e.automationId = toUtf8(n.automationId.c_str());
+        e.framework = toUtf8(n.framework.c_str());
+        e.accessKey = toUtf8(n.accessKey.c_str());
+        e.shortcut = toUtf8(n.shortcut.c_str());
+        e.help = toUtf8(n.help.c_str());
+        e.rect = box(n.rect);
+        e.enabled = n.enabled;
+        e.offscreen = n.offscreen;
+        e.focusable = n.focusable;
+        e.clickable = n.clickable;
+        // Only toolkits that use Win32 dialogs look at the style.
+        if (e.framework == "Win32" || e.framework == "WinForm") e.tabStop = n.tabStop;
+        return e;
     }
 
     static Rect box(const RECT& r) { return {int(r.left), int(r.top), int(r.right - r.left), int(r.bottom - r.top)}; }
@@ -171,7 +181,9 @@ private:
     Step look(Key k) {
         Step s;
         s.key = k;
-        int f = tree_.focused();
+        size_t known = nodes_.size();
+        int f = tree_.focused(nodes_);
+        if (nodes_.size() > known) { r_.elements.push_back(element(nodes_.back())); r_.elements.back().late = true; }
         s.uia = f >= 0 ? f : -1;
         s.strange = f == -2;
         GUITHREADINFO g{};

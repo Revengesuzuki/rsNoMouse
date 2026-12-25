@@ -60,12 +60,14 @@ public:
     bool open(std::string& error);
     // Reads everything under the window. Returns false when it had to stop early.
     bool read(HWND w, std::vector<Node>& out);
-    // Index of the focused element in the last read, or of its closest listed parent.
-    // -1: UI Automation says nothing. -2: focus is outside the list.
-    int focused();
+    // Index of the focused element. One that the last read had missed is added to the list,
+    // except items of lists and the like, which stand for their owner.
+    // -1: UI Automation says nothing. -2: focus is outside the window.
+    int focused(std::vector<Node>& list);
     std::optional<int> focusedTextLength();
 private:
     std::vector<int> id(IUIAutomationElement* e);
+    Node describe(IUIAutomationElement* e, int parent);
     void walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out);
     Com<IUIAutomation> ui_;
     Com<IUIAutomationCacheRequest> wants_;

@@ -135,8 +135,7 @@ static std::wstring take(HRESULT hr, BSTR b) {
     return s;
 }
 
-void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out) {
-    if (out.size() >= 5000 || depth > 60 || GetTickCount64() > deadline_) { cut_ = true; return; }
+Node Tree::describe(IUIAutomationElement* e, int parent) {
     Node n;
     n.parent = parent;
     BSTR b = nullptr;
@@ -163,6 +162,12 @@ void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node
         n.window = static_cast<HWND>(h);
         if (parent >= 0) n.tabStop = (GetWindowLongPtrW(n.window, GWL_STYLE) & WS_TABSTOP) != 0;
     }
+    return n;
+}
+
+void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out) {
+    if (out.size() >= 5000 || depth > 60 || GetTickCount64() > deadline_) { cut_ = true; return; }
+    Node n = describe(e, parent);
     int me = int(out.size());
     if (auto key = id(e); !key.empty()) index_.emplace(std::move(key), me);
     out.push_back(std::move(n));
@@ -190,13 +195,23 @@ bool Tree::read(HWND w, std::vector<Node>& out) {
     return !cut_;
 }
 
-int Tree::focused() {
+int Tree::focused(std::vector<Node>& list) {
+    Com<IUIAutomationElement> focus;
+    if (FAILED(ui_->GetFocusedElementBuildCache(wants_.p, focus.put())) || !focus) return -1;
+    auto key = id(focus.p);
+    if (auto it = index_.find(key); it != index_.end()) return it->second;
     Com<IUIAutomationElement> e;
-    if (FAILED(ui_->GetFocusedElement(e.put())) || !e) return -1;
+    walker_->GetParentElement(focus.p, e.put());
     for (int up = 0; e && up < 60; up++) {
         auto it = index_.find(id(e.p));
-        // Reaching the window itself only means that the real element is not in the list.
-        if (it != index_.end()) return it->second > 0 || up == 0 ? it->second : -2;
+        if (it != index_.end()) {
+            CONTROLTYPEID t = list[size_t(it->second)].type;
+            if (t == UIA_ListControlTypeId || t == UIA_TreeControlTypeId || t == UIA_TreeItemControlTypeId || t == UIA_DataGridControlTypeId || t == UIA_TableControlTypeId ||
+                t == UIA_ComboBoxControlTypeId || t == UIA_EditControlTypeId) return it->second;
+            list.push_back(describe(focus.p, it->second));
+            if (!key.empty()) index_.emplace(std::move(key), int(list.size()) - 1);
+            return int(list.size()) - 1;
+        }
         Com<IUIAutomationElement> parent;
         walker_->GetParentElement(e.p, parent.put());
         e = std::move(parent);
