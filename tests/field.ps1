@@ -15,6 +15,7 @@ $subjects.s.u | Sort-Object -Unique | ForEach-Object -ThrottleLimit 6 -Parallel 
   $d = Folder $_
   curl.exe -sSL --max-time 240 -o "$d.bin" $_ 2>$null
   7z x -y "-o$d" "$d.bin" *> $null
+  Get-ChildItem $d -Recurse -Filter app-64.7z -ErrorAction Ignore | ForEach-Object { 7z x -y "-o$d" $_.FullName *> $null }
   Remove-Item "$d.bin" -ErrorAction Ignore
 }
 
@@ -31,7 +32,7 @@ foreach ($s in $subjects.s) {
   Remove-Item r.json, w.json, r.txt -ErrorAction Ignore
   $p = Start-Process $tool $line -RedirectStandardOutput r.txt -PassThru
   $null = $p.Handle
-  if (-not $p.WaitForExit(120000)) { $p.Kill(); Say "## $id timeout"; continue }
+  if (-not $p.WaitForExit(60000)) { $p.Kill(); Say "## $id timeout"; continue }
   Say "## $id exit $($p.ExitCode)"
   $mask = [regex]::Escape($s.m) + '|' + [regex]::Escape($exe.BaseName)
   $text = (Get-Content r.txt -Encoding utf8) -replace '^window ".*"', 'window' -replace 'Window "[^"]*"', 'Window' -replace $mask, '(app)'
