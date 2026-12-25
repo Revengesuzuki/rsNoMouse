@@ -21,6 +21,14 @@ jobs:
       - run: cmake --build build --config Release -j
       - id: tests
         run: ctest --test-dir build -C Release -V
+      - if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: planted
+          path: |
+            build/*.png
+            build/*.json
+          retention-days: 1
       - run: Copy-Item build/Release/rsnomouse.exe, LICENSE, NOTICE (New-Item -ItemType Directory out)
         shell: pwsh
       - uses: actions/upload-artifact@v6
@@ -43,11 +51,33 @@ jobs:
           program: build/Release/planted.exe
           arguments: good
       - if: ${{ !cancelled() && inputs.action }}
+        run: |
+          build/Release/rsnomouse.exe --replay build/faults.json --accept-new known.json
+          exit $LASTEXITCODE
+        shell: pwsh
+      - id: known
+        if: ${{ !cancelled() && inputs.action }}
+        continue-on-error: true
+        uses: ./
+        with:
+          program: build/Release/planted.exe
+          arguments: faults
+          accept: known.json
+      - id: typo
+        if: ${{ !cancelled() && inputs.action }}
+        continue-on-error: true
+        uses: ./
+        with:
+          program: build/Release/planted.exe
+          accept: missing.json
+          unchecked: warn
+      - if: ${{ !cancelled() && inputs.action }}
         env:
-          SEEN: ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }} ${{ steps.good.outcome }} ${{ steps.good.outputs.result }}
+          SEEN: ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }} ${{ steps.good.outcome }} ${{ steps.good.outputs.result }} ${{ steps.known.outcome }} ${{ steps.known.outputs.result }} ${{ steps.typo.outcome }} ${{ steps.typo.outputs.result }}
+          PICTURE: ${{ steps.faults.outputs.picture }}
         run: |
           "the action gave: $env:SEEN"
-          if ($env:SEEN -ne 'failure 1 success 0') { exit 1 }
+          if ($env:SEEN -ne 'failure 1 success 0 success 0 failure 3' -or -not (Test-Path $env:PICTURE)) { exit 1 }
         shell: pwsh
       - if: ${{ !cancelled() && inputs.subjects != '' && steps.tests.outcome != 'skipped' }}
         run: ./tests/field.ps1 build/Release/rsnomouse.exe build/Release/menukeys.exe build/Release/dialogs.exe
