@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifndef UNICODE
+#define UNICODE
+#endif
+#include "screen.h"
+#include "session.h"
+
+#include "../src/walk.h"
+
+namespace nomouse {
+
+std::string toUtf8(const wchar_t* s) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, s, -1, nullptr, 0, nullptr, nullptr);
+    std::string out(size_t(n > 0 ? n - 1 : 0), '\0');
+    if (n > 1) WideCharToMultiByte(CP_UTF8, 0, s, -1, out.data(), n, nullptr, nullptr);
+    return out;
+}
+std::wstring toWide(const std::string& s) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
+    std::wstring out(size_t(n > 0 ? n - 1 : 0), L'\0');
+    if (n > 1) MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), n);
+    return out;
+}
+void prepareConsole() {
+    SetConsoleOutputCP(CP_UTF8);
+    SetProcessDPIAware();            // or the rectangles of the program would be scaled
+}
+
+namespace {
+
+// Quotes one argument the way CommandLineToArgvW reads it back.
+std::wstring quoted(const std::wstring& a) {
+    if (!a.empty() && a.find_first_of(L" \t\"") == std::wstring::npos) return a;
+    std::wstring out = L"\"";
+    size_t slashes = 0;
+    for (wchar_t c : a) {
+        if (c == L'\\') { slashes++; continue; }
+        out.append(c == L'"' ? slashes * 2 + 1 : slashes, L'\\');
+        slashes = 0;
+        out += c;
+    }
+    return out.append(slashes * 2, L'\\') + L"\"";
+}
+
+WORD code(const std::string& k) {
+    if (k == "ctrl") return VK_CONTROL;
+    if (k == "alt") return VK_MENU;
+    if (k == "shift") return VK_SHIFT;
+    if (k == "left") return VK_LEFT;
+    if (k == "right") return VK_RIGHT;
+    if (k == "up") return VK_UP;
+    if (k == "down") return VK_DOWN;
+    if (k == ",") return VK_OEM_COMMA;
+    if (k.size() > 1) return WORD(VK_F1 + std::stoi(k.substr(1)) - 1);
+    return WORD(k[0] >= 'a' ? k[0] - 32 : k[0]);
+}
+
+// The walk can only ask for these four.
+std::vector<WORD> codes(Key k) {
+    switch (k) {
+        case Key::Tab: return {VK_TAB};
+        case Key::ShiftTab: return {VK_SHIFT, VK_TAB};
+        case Key::CtrlTab: return {VK_CONTROL, VK_TAB};
+        case Key::F6: return {VK_F6};
+        default: return {};
+    }
+}
+
+Type typeOf(CONTROLTYPEID id) {
+    static constexpr Type order[] = {
+        Type::Button, Type::Unknown, Type::CheckBox, Type::ComboBox, Type::Edit, Type::Hyperlink, Type::Image, Type::ListItem, Type::List, Type::Menu, Type::MenuBar,
+        Type::MenuItem, Type::ProgressBar, Type::RadioButton, Type::ScrollBar, Type::Slider, Type::Spinner, Type::StatusBar, Type::Tab, Type::TabItem, Type::Text, Type::ToolBar,
+        Type::ToolTip, Type::Tree, Type::TreeItem, Type::Custom, Type::Group, Type::Thumb, Type::DataGrid, Type::DataItem, Type::Document, Type::SplitButton, Type::Window,
+        Type::Pane, Type::Header, Type::HeaderItem, Type::Table, Type::TitleBar, Type::Separator};
+    int i = id - UIA_ButtonControlTypeId;
+    return i >= 0 && i < int(std::size(order)) ? order[i] : Type::Unknown;
+}
+
+class Walker {
+public:
+    Walker(Recording& r, screen::Program& p) : r_(r), program_(p) {}
+
+    std::string go(const std::vector<Chord>& open, int waitMs) {
+        std::string error;
+        if (!tree_.open(error)) return error;
+        if (std::string e = findWindow(waitMs); !e.empty()) return e;
+        for (const Chord& c : open) {
+            if (!program_.owns(GetForegroundWindow())) return "the program lost the front before the opening keys were sent";
+            std::vector<WORD> v;
+            for (const std::string& k : c.keys) v.push_back(code(k));
+            screen::press(v);
+            Sleep(700);
+        }
+        if (!open.empty()) {
+            Sleep(500);
+            window_ = GetForegroundWindow();
+            if (!program_.owns(window_)) return "another program came to the front after the opening keys";
+        }
+        if (screen::elevatedAbove(window_)) return "the program runs with higher rights, Windows does not pass our keys to it";
+        if (std::string e = readTree(); !e.empty()) return e;
+
+        r_.start = look(Key::None);
+        for (;;) {
+            Key k = follow(r_).next;
+            if (k == Key::None) return "";
+            // The only place where a walk key is sent, right after making sure who gets it.
+            if (GetForegroundWindow() != window_) { Step s; s.key = k; s.away = true; r_.steps.push_back(s); continue; }
+            auto before = tree_.focusedTextLength();
+            int from = tree_.focused();
+            screen::press(codes(k));
+            Step s = settle(k);
+            if (!s.away && s.uia == from && before) if (auto after = tree_.focusedTextLength()) s.typed = *after - *before;
+            r_.steps.push_back(s);
+        }
+    }
+
+private:
+    std::string findWindow(int waitMs) {
+        ULONGLONG until = GetTickCount64() + ULONGLONG(waitMs);
+        // Splash screens come and go, so the whole time is used.
+        while (GetTickCount64() < until) Sleep(100);
+        for (int i = 0; i < 50 && !(window_ = program_.mainWindow()); i++) Sleep(200);
+        if (!window_) return "the program did not show a window";
+        HWND front = GetForegroundWindow();
+        if (program_.owns(front)) { window_ = front; return ""; }
+        if (!screen::bringToFront(window_)) return "the window did not come to the front";
+        return "";
+    }
+
+    std::string readTree() {
+        std::vector<screen::Node> first;
+        tree_.read(window_, first);
+        // Chromium builds its tree only after somebody asked for it.
+        Sleep(2500);
+        bool whole = tree_.read(window_, nodes_);
+        if (nodes_.empty()) return "the window could not be read";
+        if (!whole) return "the window has too many elements to read in time";
+        wchar_t text[512] = L"";
+        GetWindowTextW(window_, text, 512);
+        r_.title = toUtf8(text);
+        GetClassNameW(window_, text, 512);
+        r_.className = toUtf8(text);
+        RECT w;
+        GetWindowRect(window_, &w);
+        r_.window = box(w);
+        for (const screen::Node& n : nodes_) {
+            Element e;
+            e.parent = n.parent;
+            e.type = typeOf(n.type);
+            e.name = toUtf8(n.name.c_str());
+            e.className = toUtf8(n.className.c_str());
+            e.automationId = toUtf8(n.automationId.c_str());
+            e.framework = toUtf8(n.framework.c_str());
+            e.accessKey = toUtf8(n.accessKey.c_str());
+            e.shortcut = toUtf8(n.shortcut.c_str());
+            e.help = toUtf8(n.help.c_str());
+            e.rect = box(n.rect);
+            e.enabled = n.enabled;
+            e.offscreen = n.offscreen;
+            e.focusable = n.focusable;
+            e.clickable = n.clickable;
+            // Only toolkits that use Win32 dialogs look at the style.
+            if (e.framework == "Win32" || e.framework == "WinForm") e.tabStop = n.tabStop;
+            r_.elements.push_back(std::move(e));
+        }
+        return "";
+    }
+
+    static Rect box(const RECT& r) { return {int(r.left), int(r.top), int(r.right - r.left), int(r.bottom - r.top)}; }
+
+    Step look(Key k) {
+        Step s;
+        s.key = k;
+        int f = tree_.focused();
+        s.uia = f >= 0 ? f : -1;
+        s.strange = f == -2;
+        GUITHREADINFO g{};
+        g.cbSize = sizeof g;
+        if (GetGUIThreadInfo(GetWindowThreadProcessId(window_, nullptr), &g)) {
+            s.menu = (g.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE)) != 0;
+            for (size_t i = 0; g.hwndFocus && i < nodes_.size(); i++) if (nodes_[i].window == g.hwndFocus) { s.win32 = int(i); break; }
+        }
+        return s;
+    }
+
+    // Focus moves a moment after the key. Wait until two looks agree.
+    Step settle(Key k) {
+        Sleep(60);
+        Step s;
+        for (int i = 0; i < 8; i++) {
+            if (GetForegroundWindow() != window_) { s = {}; s.key = k; s.away = true; return s; }
+            Step now = look(k);
+            if (i > 0 && now.uia == s.uia && now.win32 == s.win32 && (now.uia >= 0 || now.win32 > 0 || i > 4)) return now;
+            s = now;
+            Sleep(40);
+        }
+        return s;
+    }
+
+    Recording& r_;
+    screen::Program& program_;
+    screen::Tree tree_;
+    std::vector<screen::Node> nodes_;
+    HWND window_ = nullptr;
+};
+
+}
+
+Recording recordProgram(const std::vector<std::string>& command, const std::vector<Chord>& open, int waitMs) {
+    Recording r;
+    std::wstring line;
+    for (const std::string& a : command) line += (line.empty() ? L"" : L" ") + quoted(toWide(a));
+    size_t slash = command[0].find_last_of("/\\");
+    r.program = slash == std::string::npos ? command[0] : command[0].substr(slash + 1);
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    {
+        screen::Program program;
+        if (program.start(line, r.problem)) {
+            Walker w(r, program);
+            r.problem = w.go(open, waitMs);
+        }
+    }
+    CoUninitialize();
+    return r;
+}
+
+}

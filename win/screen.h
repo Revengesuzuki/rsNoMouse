@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Window, tree and key helpers. Nothing in here knows about walks or verdicts.
+#pragma once
+#include <windows.h>
+
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <uiautomation.h>
+
+namespace screen {
+
+template <class T> struct Com {
+    T* p = nullptr;
+    Com() = default;
+    explicit Com(T* raw) : p(raw) {}
+    Com(const Com&) = delete;
+    Com& operator=(const Com&) = delete;
+    Com(Com&& o) noexcept : p(o.p) { o.p = nullptr; }
+    Com& operator=(Com&& o) noexcept { std::swap(p, o.p); return *this; }
+    ~Com() { if (p) p->Release(); }
+    T** put() { if (p) { p->Release(); p = nullptr; } return &p; }
+    T* operator->() const { return p; }
+    explicit operator bool() const { return p != nullptr; }
+};
+
+// A program we started, with its children. A job object makes sure they all end with us.
+class Program {
+public:
+    Program() = default;
+    ~Program();
+    Program(const Program&) = delete;
+    Program& operator=(const Program&) = delete;
+    bool start(const std::wstring& commandLine, std::string& error);
+    bool owns(HWND w);
+    HWND mainWindow();
+private:
+    HANDLE job_ = nullptr, process_ = nullptr;
+};
+
+bool elevatedAbove(HWND w);          // runs with higher rights than we do, so it ignores our keys
+bool bringToFront(HWND w);
+void press(const std::vector<WORD>& keys);
+
+struct Node {
+    int parent = -1;
+    CONTROLTYPEID type = 0;
+    std::wstring name, className, automationId, framework, accessKey, shortcut, help;
+    RECT rect{};
+    bool enabled = true, offscreen = false, focusable = false, clickable = false;
+    std::optional<bool> tabStop;
+    HWND window = nullptr;
+};
+
+class Tree {
+public:
+    bool open(std::string& error);
+    // Reads everything under the window. Returns false when it had to stop early.
+    bool read(HWND w, std::vector<Node>& out);
+    // Index of the focused element in the last read, or of its closest listed parent.
+    // -1: UI Automation says nothing. -2: focus is outside the list.
+    int focused();
+    std::optional<int> focusedTextLength();
+private:
+    std::vector<int> id(IUIAutomationElement* e);
+    void walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out);
+    Com<IUIAutomation> ui_;
+    Com<IUIAutomationCacheRequest> wants_;
+    Com<IUIAutomationTreeWalker> walker_;
+    std::map<std::vector<int>, int> index_;
+    ULONGLONG deadline_ = 0;
+    bool cut_ = false;
+};
+
+}

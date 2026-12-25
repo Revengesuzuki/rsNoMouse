@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifndef UNICODE
+#define UNICODE
+#endif
+#include <initguid.h>
+#include "screen.h"
+
+namespace screen {
+
+Program::~Program() {
+    if (job_) { TerminateJobObject(job_, 0); CloseHandle(job_); }
+    if (process_) CloseHandle(process_);
+}
+
+bool Program::start(const std::wstring& commandLine, std::string& error) {
+    job_ = CreateJobObjectW(nullptr, nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
+    limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!job_ || !SetInformationJobObject(job_, JobObjectExtendedLimitInformation, &limit, sizeof limit)) { error = "could not prepare a job for the program"; return false; }
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    std::wstring line = commandLine;
+    if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) {
+        DWORD e = GetLastError();
+        error = e == ERROR_ELEVATION_REQUIRED ? "the program asks for administrator rights" : "the program did not start (Windows error " + std::to_string(e) + ")";
+        return false;
+    }
+    process_ = pi.hProcess;
+    bool inside = AssignProcessToJobObject(job_, pi.hProcess);
+    if (!inside) { TerminateProcess(pi.hProcess, 0); error = "could not put the program into a job"; }
+    else ResumeThread(pi.hThread);
+    CloseHandle(pi.hThread);
+    return inside;
+}
+
+bool Program::owns(HWND w) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    HANDLE h = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
+    if (!h) return false;
+    BOOL in = FALSE;
+    IsProcessInJob(h, job_, &in);
+    CloseHandle(h);
+    return in;
+}
+
+HWND Program::mainWindow() {
+    struct Search { Program* self; HWND best; long long area; } s{this, nullptr, 0};
+    EnumWindows([](HWND w, LPARAM p) -> BOOL {
+        auto& find = *reinterpret_cast<Search*>(p);
+        RECT r;
+        if (!IsWindowVisible(w) || IsIconic(w) || !GetWindowRect(w, &r) || !find.self->owns(w)) return TRUE;
+        long long area = (long long)(r.right - r.left) * (r.bottom - r.top);
+        if (area > find.area) { find.area = area; find.best = w; }
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&s));
+    return s.best;
+}
+
+static DWORD rights(HANDLE process) {
+    HANDLE token;
+    if (!OpenProcessToken(process, TOKEN_QUERY, &token)) return 0;
+    BYTE buffer[128];
+    DWORD size = 0, level = 0;
+    if (GetTokenInformation(token, TokenIntegrityLevel, buffer, sizeof buffer, &size)) {
+        PSID sid = reinterpret_cast<TOKEN_MANDATORY_LABEL*>(buffer)->Label.Sid;
+        level = *GetSidSubAuthority(sid, DWORD(*GetSidSubAuthorityCount(sid) - 1));
+    }
+    CloseHandle(token);
+    return level;
+}
+
+bool elevatedAbove(HWND w) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!h) return true;
+    DWORD theirs = rights(h);
+    CloseHandle(h);
+    return theirs > rights(GetCurrentProcess());
+}
+
+bool bringToFront(HWND w) {
+    for (int i = 0; i < 10; i++) {
+        if (GetForegroundWindow() == w) return true;
+        SetForegroundWindow(w);
+        Sleep(100);
+    }
+    return GetForegroundWindow() == w;
+}
+
+void press(const std::vector<WORD>& keys) {
+    std::vector<INPUT> in;
+    auto one = [&](WORD k, bool up) {
+        INPUT i{};
+        i.type = INPUT_KEYBOARD;
+        i.ki.wVk = k;
+        i.ki.wScan = WORD(MapVirtualKeyW(k, MAPVK_VK_TO_VSC));
+        bool extended = k == VK_LEFT || k == VK_RIGHT || k == VK_UP || k == VK_DOWN;
+        i.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
+        in.push_back(i);
+    };
+    for (WORD k : keys) one(k, false);
+    for (auto k = keys.rbegin(); k != keys.rend(); ++k) one(*k, true);
+    SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
+}
+
+bool Tree::open(std::string& error) {
+    HRESULT hr = CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_IUIAutomation, reinterpret_cast<void**>(ui_.put()));
+    if (FAILED(hr) || FAILED(ui_->CreateCacheRequest(wants_.put())) || FAILED(ui_->get_ControlViewWalker(walker_.put()))) { error = "UI Automation is not available"; return false; }
+    for (PROPERTYID p : {UIA_RuntimeIdPropertyId, UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_ClassNamePropertyId, UIA_AutomationIdPropertyId, UIA_FrameworkIdPropertyId,
+                         UIA_AccessKeyPropertyId, UIA_AcceleratorKeyPropertyId, UIA_HelpTextPropertyId, UIA_BoundingRectanglePropertyId, UIA_IsEnabledPropertyId,
+                         UIA_IsOffscreenPropertyId, UIA_IsKeyboardFocusablePropertyId, UIA_NativeWindowHandlePropertyId, UIA_IsInvokePatternAvailablePropertyId})
+        wants_->AddProperty(p);
+    return true;
+}
+
+std::vector<int> Tree::id(IUIAutomationElement* e) {
+    std::vector<int> out;
+    SAFEARRAY* a = nullptr;
+    if (FAILED(e->GetRuntimeId(&a)) || !a) return out;
+    LONG low = 0, high = -1;
+    SafeArrayGetLBound(a, 1, &low);
+    SafeArrayGetUBound(a, 1, &high);
+    for (LONG i = low; i <= high; i++) { int v = 0; SafeArrayGetElement(a, &i, &v); out.push_back(v); }
+    SafeArrayDestroy(a);
+    return out;
+}
+
+static std::wstring take(HRESULT hr, BSTR b) {
+    std::wstring s;
+    if (SUCCEEDED(hr) && b) s.assign(b, SysStringLen(b));
+    if (b) SysFreeString(b);
+    return s;
+}
+
+void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out) {
+    if (out.size() >= 5000 || depth > 60 || GetTickCount64() > deadline_) { cut_ = true; return; }
+    Node n;
+    n.parent = parent;
+    BSTR b = nullptr;
+    HRESULT hr;
+    hr = e->get_CachedName(&b); n.name = take(hr, b); b = nullptr;
+    hr = e->get_CachedClassName(&b); n.className = take(hr, b); b = nullptr;
+    hr = e->get_CachedAutomationId(&b); n.automationId = take(hr, b); b = nullptr;
+    hr = e->get_CachedFrameworkId(&b); n.framework = take(hr, b); b = nullptr;
+    hr = e->get_CachedAccessKey(&b); n.accessKey = take(hr, b); b = nullptr;
+    hr = e->get_CachedAcceleratorKey(&b); n.shortcut = take(hr, b); b = nullptr;
+    hr = e->get_CachedHelpText(&b); n.help = take(hr, b);
+    e->get_CachedControlType(&n.type);
+    e->get_CachedBoundingRectangle(&n.rect);
+    BOOL f = TRUE;
+    if (SUCCEEDED(e->get_CachedIsEnabled(&f))) n.enabled = f;
+    if (SUCCEEDED(e->get_CachedIsOffscreen(&f))) n.offscreen = f;
+    if (SUCCEEDED(e->get_CachedIsKeyboardFocusable(&f))) n.focusable = f;
+    VARIANT v;
+    VariantInit(&v);
+    if (SUCCEEDED(e->GetCachedPropertyValue(UIA_IsInvokePatternAvailablePropertyId, &v)) && v.vt == VT_BOOL) n.clickable = v.boolVal != VARIANT_FALSE;
+    VariantClear(&v);
+    UIA_HWND h = nullptr;
+    if (SUCCEEDED(e->get_CachedNativeWindowHandle(&h)) && h) {
+        n.window = static_cast<HWND>(h);
+        if (parent >= 0) n.tabStop = (GetWindowLongPtrW(n.window, GWL_STYLE) & WS_TABSTOP) != 0;
+    }
+    int me = int(out.size());
+    if (auto key = id(e); !key.empty()) index_.emplace(std::move(key), me);
+    out.push_back(std::move(n));
+
+    Com<IUIAutomationElement> child;
+    walker_->GetFirstChildElementBuildCache(e, wants_.p, child.put());
+    for (int i = 0; child; i++) {
+        if (i == 1000) { cut_ = true; break; }
+        walk(child.p, me, depth + 1, out);
+        if (cut_) break;
+        Com<IUIAutomationElement> next;
+        walker_->GetNextSiblingElementBuildCache(child.p, wants_.p, next.put());
+        child = std::move(next);
+    }
+}
+
+bool Tree::read(HWND w, std::vector<Node>& out) {
+    out.clear();
+    index_.clear();
+    cut_ = false;
+    deadline_ = GetTickCount64() + 30000;
+    Com<IUIAutomationElement> root;
+    if (FAILED(ui_->ElementFromHandleBuildCache(w, wants_.p, root.put())) || !root) return false;
+    walk(root.p, -1, 0, out);
+    return !cut_;
+}
+
+int Tree::focused() {
+    Com<IUIAutomationElement> e;
+    if (FAILED(ui_->GetFocusedElement(e.put())) || !e) return -1;
+    for (int up = 0; e && up < 60; up++) {
+        auto it = index_.find(id(e.p));
+        // Reaching the window itself only means that the real element is not in the list.
+        if (it != index_.end()) return it->second > 0 || up == 0 ? it->second : -2;
+        Com<IUIAutomationElement> parent;
+        walker_->GetParentElement(e.p, parent.put());
+        e = std::move(parent);
+    }
+    return -2;
+}
+
+std::optional<int> Tree::focusedTextLength() {
+    Com<IUIAutomationElement> e;
+    if (FAILED(ui_->GetFocusedElement(e.put())) || !e) return std::nullopt;
+    Com<IUIAutomationTextPattern> text;
+    if (SUCCEEDED(e->GetCurrentPatternAs(UIA_TextPatternId, IID_IUIAutomationTextPattern, reinterpret_cast<void**>(text.put()))) && text) {
+        Com<IUIAutomationTextRange> all;
+        BSTR b = nullptr;
+        if (SUCCEEDED(text->get_DocumentRange(all.put())) && all) { HRESULT hr = all->GetText(1000000, &b); if (SUCCEEDED(hr)) return int(take(hr, b).size()); }
+    }
+    Com<IUIAutomationValuePattern> value;
+    if (SUCCEEDED(e->GetCurrentPatternAs(UIA_ValuePatternId, IID_IUIAutomationValuePattern, reinterpret_cast<void**>(value.put()))) && value) {
+        BSTR b = nullptr;
+        HRESULT hr = value->get_CurrentValue(&b);
+        if (SUCCEEDED(hr)) return int(take(hr, b).size());
+    }
+    UIA_HWND h = nullptr;
+    e->get_CurrentNativeWindowHandle(&h);
+    DWORD_PTR n = 0;
+    if (h && SendMessageTimeoutW(static_cast<HWND>(h), WM_GETTEXTLENGTH, 0, 0, SMTO_ABORTIFHUNG, 500, &n)) return int(n);
+    return std::nullopt;
+}
+
+}
