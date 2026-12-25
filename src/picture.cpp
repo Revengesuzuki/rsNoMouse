@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 
 namespace nomouse {
 namespace {
@@ -120,6 +121,23 @@ bool hides(const Recording& r, const Rect& p) {
     });
 }
 
+}
+
+Picture busyCells(const Image& s) {
+    constexpr int c = Picture::cell;
+    Picture p{s.x, s.y, s.w / c, s.h / c, {}};
+    p.busy.reserve(size_t(p.cols) * size_t(p.rows));
+    auto apart = [](Colour a, Colour b) {
+        for (int k = 0; k < 24; k += 8) if (std::abs(int(a >> k & 255) - int(b >> k & 255)) > 24) return true;
+        return false;
+    };
+    for (int row = 0; row < p.rows; row++) for (int col = 0; col < p.cols; col++) {
+        auto at = [&](int x, int y) { return s.pixels[size_t(row * c + y) * size_t(s.w) + size_t(col * c + x)]; };
+        bool down = false, across = false;                           // does a column change on its way down, a row on its way across?
+        for (int y = 0; y < c; y++) for (int x = 0; x < c; x++) { down |= apart(at(x, y), at(x, 0)); across |= apart(at(x, y), at(0, y)); }
+        p.busy.push_back(down && across);
+    }
+    return p;
 }
 
 Image drawFindings(const Recording& r, Report& rep) {

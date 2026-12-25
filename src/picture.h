@@ -9,6 +9,9 @@ namespace nomouse {
 // Empty when the window is missing or absurdly large.
 Image drawFindings(const Recording& r, Report& rep);
 
+// Marks the cells with something in them. A straight line counts as nothing: borders and dividers are no controls.
+Picture busyCells(const Image& shot);
+
 std::string writePng(const Image& image);
 
 }
