@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "picture.h"
+
+#include <algorithm>
+#include <array>
+
+namespace nomouse {
+namespace {
+
+using Colour = std::uint32_t;
+
+struct Canvas {
+    Image& im;
+    void fill(const Rect& r, Colour c) {
+        for (int y = std::max(r.y, im.y); y < std::min(r.bottom(), im.y + im.h); y++)
+            for (int x = std::max(r.x, im.x); x < std::min(r.right(), im.x + im.w); x++) im.pixels[size_t(y - im.y) * size_t(im.w) + size_t(x - im.x)] = c;
+    }
+    // A frame of the given width inside the rectangle. With gaps, only every other piece of it is drawn.
+    void frame(const Rect& r, int width, Colour c, int gap = 0) {
+        for (int y = std::max(r.y, im.y); y < std::min(r.bottom(), im.y + im.h); y++)
+            for (int x = std::max(r.x, im.x); x < std::min(r.right(), im.x + im.w); x++) {
+                bool across = y < r.y + width || y >= r.bottom() - width, down = x < r.x + width || x >= r.right() - width;
+                if ((!across && !down) || (gap && (across ? x - r.x : y - r.y) / gap % 2)) continue;
+                im.pixels[size_t(y - im.y) * size_t(im.w) + size_t(x - im.x)] = c;
+            }
+    }
+    void digits(const std::string& s, int x, int y, Colour c) {
+        // Five by seven, one row per number, the highest of the five bits on the left.
+        static constexpr unsigned char font[10][7] = {
+            {14, 17, 19, 21, 25, 17, 14}, {4, 12, 4, 4, 4, 4, 14}, {14, 17, 1, 2, 4, 8, 31}, {31, 2, 4, 2, 1, 17, 14}, {2, 6, 10, 18, 31, 2, 2},
+            {31, 16, 30, 1, 1, 17, 14}, {6, 8, 16, 30, 17, 17, 14}, {31, 1, 2, 4, 8, 8, 8}, {14, 17, 17, 14, 17, 17, 14}, {14, 17, 17, 15, 1, 2, 12}};
+        for (char d : s) {
+            for (int row = 0; row < 7; row++) for (int col = 0; col < 5; col++)
+                if (font[d - '0'][row] >> (4 - col) & 1) fill({x + col * 2, y + row * 2, 2, 2}, c);
+            x += 12;
+        }
+    }
+};
+
+// Deflate with the fixed code table. Screens are mostly flat, so looking for one earlier match is enough.
+struct Deflater {
+    std::string out;
+    unsigned bits = 0;
+    int have = 0;
+    void put(unsigned value, int count) {
+        bits |= value << have;
+        for (have += count; have >= 8; have -= 8, bits >>= 8) out += char(bits & 255);
+    }
+    void code(unsigned value, int count) { unsigned turned = 0; for (int i = 0; i < count; i++) turned |= (value >> i & 1) << (count - 1 - i); put(turned, count); }
+    void symbol(int s) {
+        if (s < 144) code(unsigned(0x30 + s), 8);
+        else if (s < 256) code(unsigned(0x190 + s - 144), 9);
+        else if (s < 280) code(unsigned(s - 256), 7);
+        else code(unsigned(0xC0 + s - 280), 8);
+    }
+    // Lengths and distances share one scheme: a few codes without extra bits, then groups that double.
+    static std::array<int, 3> split(int v, int perGroup) {       // code, extra bits, their value
+        if (v < 2 * perGroup) return {v, 0, 0};
+        int extra = 0;
+        while ((v >> extra) >= 2 * perGroup) extra++;
+        return {extra * perGroup + (v >> extra), extra, v & ((1 << extra) - 1)};
+    }
+    void match(int length, int distance) {
+        auto [l, lx, lv] = split(length - 3, 4);
+        if (length == 258) { l = 28; lx = lv = 0; }
+        symbol(257 + l);
+        put(unsigned(lv), lx);
+        auto [d, dx, dv] = split(distance - 1, 2);
+        code(unsigned(d), 5);
+        put(unsigned(dv), dx);
+    }
+    void run(const std::string& in) {
+        put(1, 1);
+        put(1, 2);
+        std::vector<size_t> last(1 << 15, std::string::npos);
+        auto slot = [&](size_t i) { return (unsigned(static_cast<unsigned char>(in[i])) << 10 ^ unsigned(static_cast<unsigned char>(in[i + 1])) << 5 ^ unsigned(static_cast<unsigned char>(in[i + 2]))) & 0x7FFF; };
+        for (size_t i = 0; i < in.size();) {
+            size_t length = 0, from = 0;
+            if (i + 3 <= in.size()) {
+                size_t& s = last[slot(i)];
+                from = s;
+                s = i;
+                if (from != std::string::npos && i - from <= 32768) while (length < 258 && i + length < in.size() && in[from + length] == in[i + length]) length++;
+            }
+            if (length < 3) { symbol(static_cast<unsigned char>(in[i++])); continue; }
+            match(int(length), int(i - from));
+            i += length;
+        }
+        symbol(256);
+        if (have) put(0, 8 - have);
+    }
+};
+
+void number(std::string& s, unsigned v) { for (int i = 24; i >= 0; i -= 8) s += char(v >> i & 255); }
+
+void chunk(std::string& png, const std::string& kind, const std::string& data) {
+    number(png, unsigned(data.size()));
+    unsigned crc = ~0u;
+    for (const std::string* s : {&kind, &data}) for (char c : *s) {
+        crc ^= static_cast<unsigned char>(c);
+        for (int k = 0; k < 8; k++) crc = crc >> 1 ^ (crc & 1 ? 0xEDB88320u : 0);
+    }
+    png += kind + data;
+    number(png, ~crc);
+}
+
+void sketch(const Recording& r, Canvas c) {
+    c.fill(r.window, 0xFFFFFF);
+    const Picture& p = r.picture;
+    for (int y = 0; y < p.rows; y++) for (int x = 0; x < p.cols; x++)
+        if (p.busy[size_t(y) * size_t(p.cols) + size_t(x)]) c.fill({p.x + x * Picture::cell, p.y + y * Picture::cell, Picture::cell, Picture::cell}, 0xE4E8EE);
+    for (size_t i = 1; i < r.elements.size(); i++) if (!r.elements[i].offscreen) c.frame(r.elements[i].rect, 1, 0xA0A8B4);
+}
+
+}
+
+Image drawFindings(const Recording& r, Report& rep) {
+    Image im = r.shot;
+    if (im.pixels.empty()) {
+        const Rect& w = r.window;
+        if (w.w <= 0 || w.h <= 0 || w.w > 20000 || w.h > 20000 || (long long)w.w * w.h > 60000000) return {};
+        im = {w.x, w.y, w.w, w.h, std::vector<Colour>(size_t(w.w) * size_t(w.h))};
+        sketch(r, {im});
+    }
+    Canvas c{im};
+    const Rect whole{im.x, im.y, im.w, im.h};
+    struct Mark { Rect box; Colour colour; std::string number; };
+    std::vector<Mark> marks;
+    for (Finding& f : rep.findings) {
+        const bool doubt = f.verdict == Verdict::Unsure, known = f.verdict == Verdict::Accepted;
+        if (f.element < 0 || (!isFault(f.verdict) && !doubt && !known)) continue;
+        const Rect& e = r.elements[size_t(f.element)].rect;
+        if (e.w <= 0 || e.h <= 0 || !whole.touches(e)) continue;
+        // Cut to the picture, so that all four sides can be seen.
+        Rect box{std::max(e.x - 3, im.x), std::max(e.y - 3, im.y), 0, 0};
+        box.w = std::min(e.right() + 3, whole.right()) - box.x;
+        box.h = std::min(e.bottom() + 3, whole.bottom()) - box.y;
+        const Colour colour = known ? 0x5F6670 : doubt ? 0xB35900 : 0xC8102E;
+        // Three kinds of line, for people who cannot tell the colours apart.
+        c.frame(box, doubt || known ? 3 : 4, 0xFFFFFF);
+        c.frame(box, doubt || known ? 2 : 3, colour, known ? 2 : doubt ? 6 : 0);
+        f.mark = int(marks.size()) + 1;
+        marks.push_back({box, colour, std::to_string(f.mark)});
+    }
+    std::vector<Rect> taken;
+    for (const Mark& m : marks) {
+        const int w = int(m.number.size()) * 12 + 6, h = 20;
+        const Rect &b = m.box;
+        const Rect places[] = {{b.x, b.y - h, w, h}, {b.right() - w, b.y - h, w, h}, {b.x, b.bottom(), w, h}, {b.right() - w, b.bottom(), w, h}, {b.right(), b.y, w, h}, {b.x - w, b.y, w, h}, {b.x, b.y, w, h}};
+        const Rect* at = std::find_if(std::begin(places), std::end(places), [&](const Rect& p) {
+            return whole.holds(p) && std::none_of(taken.begin(), taken.end(), [&](const Rect& t) { return t.touches(p); });
+        });
+        if (at == std::end(places)) at--;
+        taken.push_back(*at);
+        c.fill(*at, m.colour);
+        c.digits(m.number, at->x + 4, at->y + 3, 0xFFFFFF);
+    }
+    return im;
+}
+
+std::string writePng(const Image& im) {
+    std::string raw;
+    raw.reserve(size_t(im.h) * (size_t(im.w) * 3 + 1));
+    for (size_t y = 0; y < size_t(im.h); y++) {
+        raw += char(y ? 2 : 0);                                      // each row as the difference to the one above
+        for (size_t x = 0; x < size_t(im.w); x++) {
+            const Colour now = im.pixels[y * size_t(im.w) + x], above = y ? im.pixels[(y - 1) * size_t(im.w) + x] : 0;
+            for (int k = 16; k >= 0; k -= 8) raw += char((now >> k & 255) - (above >> k & 255));
+        }
+    }
+    Deflater d;
+    d.out = "\x78\x01";
+    d.run(raw);
+    unsigned a = 1, b = 0;
+    for (char ch : raw) { a = (a + static_cast<unsigned char>(ch)) % 65521; b = (b + a) % 65521; }
+    number(d.out, b << 16 | a);
+
+    std::string png = "\x89PNG\r\n\x1A\n", head;
+    number(head, unsigned(im.w));
+    number(head, unsigned(im.h));
+    head += std::string("\x08\x02\0\0\0", 5);                        // eight bits each for red, green and blue
+    chunk(png, "IHDR", head);
+    chunk(png, "IDAT", d.out);
+    chunk(png, "IEND", "");
+    return png;
+}
+
+}

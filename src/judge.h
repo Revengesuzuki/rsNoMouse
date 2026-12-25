@@ -12,6 +12,7 @@ enum class Verdict {
     Unsure,          // only one of the two pieces of evidence, or a likely other way
     OtherKey,        // an access key or shortcut is declared; it was not tried
     ArrowKeys,       // inside a group that Tab enters once; arrows were not tried
+    Accepted,        // a fault that is on the list of accepted ones
     NotChecked       // the walk could not tell
 };
 std::string_view verdictName(Verdict v);
@@ -27,7 +28,12 @@ struct Finding {
     std::string what;                    // Button "Reset"
     std::string where;                   // Window "Settings" > Group "Colors"
     std::string why;
+    std::optional<Verdict> was = {};     // the verdict before it was accepted
+    std::string reason = {};             // and why somebody did
+    int mark = 0;                        // its number in the picture, 0 without one
 };
+void sortFindings(std::vector<Finding>& list);   // faults first
+std::string describe(const Element& e);          // Button "Reset"
 
 struct Report {
     std::vector<Finding> findings;       // faults first
@@ -35,6 +41,7 @@ struct Report {
     int controls = 0;                    // interactive controls that were judged
     int focused = 0;                     // of those, how many got focus
     int unexplained = -1;                // percent of the drawn window that no element accounts for, -1 unknown
+    std::vector<std::string> idle;       // accepted findings for this window that did not come up
     bool complete = false;               // both directions finished and could be read
     int count(Verdict v) const;
     // 1 a fault was found, 2 nothing found but something could not be checked, 0 otherwise
