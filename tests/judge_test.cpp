@@ -301,6 +301,20 @@ static void allDrawn(FakeWindow& w, int x, int y, int cols, int rows) {
     w.r.picture = {x, y, cols, rows, std::vector<bool>(size_t(cols) * size_t(rows), true)};
 }
 
+TEST("Tab that goes from cell to cell") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    int table = w.stop(Type::Table, "Files");
+    w.now = table;
+    w.swallows = {table};
+    CHECK(is(w.run(), table, Verdict::Trap));
+    // The picture says that something moves, and nobody walked to the last cell.
+    for (Step& s : w.r.steps) { s.drawn = true; s.typed.reset(); }
+    w.r.steps.back().drawn = false;
+    Report r = judge(w.r);
+    CHECK(r.exitCode() == 2 && r.count(Verdict::Trap) == 0);
+}
+
 TEST("a drawn area is walked until the focus comes out") {
     FakeWindow w;
     w.stop(Type::Button, "OK");
