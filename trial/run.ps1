@@ -24,23 +24,26 @@ function Probe($name, $wait, $keys, $exe, $rest, $mask) {
 Probe 'fixture' 1500 '-' "$pwd\fixture.exe" @()
 Probe 'fixture trap' 1500 '-' "$pwd\fixture.exe" @('trap')
 # The old Microsoft checker, on the same window.
-$acc = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter AccCheckConsole.exe -ErrorAction Ignore | Where-Object FullName -match 'x64' | Select-Object -Last 1
-$dir = Split-Path $acc.FullName
-$dlls = @(Get-ChildItem $dir -Filter *Verif*.dll | ForEach-Object { "`"$($_.FullName)`"" }) -join ' '
-function Acc($args1) {
-  $p = Start-Process $acc.FullName $args1 -WorkingDirectory $dir -RedirectStandardOutput "$pwd\acc.txt" -PassThru
+$accDirs = @(Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter AccCheckConsole.exe -ErrorAction Ignore | ForEach-Object { $_.DirectoryName })
+function Acc($dir, $line) {
+  $p = Start-Process "$dir\AccCheckConsole.exe" $line -WorkingDirectory $dir -RedirectStandardOutput "$pwd\acc.txt" -PassThru
   $null = $p.Handle
-  $r = if ($p.WaitForExit(60000)) { "exit=$($p.ExitCode)" } else { $p.Kill(); 'TIMEOUT' }
+  $script:accExit = if ($p.WaitForExit(60000)) { "exit=$($p.ExitCode)" } else { $p.Kill(); 'TIMEOUT' }
   $script:accText = @(Get-Content "$pwd\acc.txt" -ErrorAction Ignore)
-  $r
 }
-Say "## AccChecker files: $((Get-ChildItem $dir).Name -join ', ')"
-Say "# list $(Acc "-list $dlls")"; Say (($accText | Select-Object -First 60) -join "`n")
-foreach ($m in 'plain', 'trap') { foreach ($q in 'CheckTabbing', 'CheckTabbingUia') {
-  $f = Start-Process "$pwd\fixture.exe" $m -PassThru; Start-Sleep 2
-  Say "# $m $q $(Acc "-window `"rs fixture`" -enable $q $dlls")"; Say (($accText | Select-Object -First 90) -join "`n")
-  Stop-Process $f -ErrorAction Ignore
-} }
+$title = '-window "rs fixture"'
+foreach ($dir in $accDirs) {
+  $arch = Split-Path (Split-Path $dir) -Leaf
+  foreach ($v in 'VerificationRoutines.dll', 'UIAVerifications.dll') {
+    Acc $dir "-list $v"; Say "# $arch list $v $accExit"; Say (($accText | Select-Object -First 45) -join "`n")
+  }
+  foreach ($m in 'plain', 'trap') { foreach ($q in @('CheckTabbing', 'VerificationRoutines.dll'), @('CheckTabbingUia', 'UIAVerifications.dll')) {
+    $f = Start-Process "$pwd\fixture.exe" $m -PassThru; Start-Sleep 2
+    Acc $dir ($title + ' -enable ' + $q[0] + ' ' + $q[1])
+    Say "# $arch $m $($q[0]) $accExit"; Say (($accText | Where-Object { $_.Trim() } | Select-Object -First 70) -join "`n")
+    Stop-Process $f -ErrorAction Ignore
+  } }
+}
 New-Item -ItemType Directory s -Force | Out-Null
 $jobs = $in.s | Where-Object u | Sort-Object u -Unique | ForEach-Object -ThrottleLimit 6 -Parallel {
   $h = [BitConverter]::ToString([Security.Cryptography.MD5]::HashData([Text.Encoding]::UTF8.GetBytes($_.u))).Replace('-', '').Substring(0, 8)
@@ -58,8 +61,10 @@ foreach ($s in $in.s) {
   if (-not $x) { Say "## $id NOT FOUND"; continue }
   if ($s.c) {
     $f = Start-Process $x.FullName -WorkingDirectory $x.DirectoryName -PassThru; Start-Sleep ($s.w / 1000); $f.Refresh()
-    $r = Acc "-hwnd $($f.MainWindowHandle) -enable CheckTabbing $dlls"
-    Say "## $id old checker $r, missing: $(@($accText | Where-Object { $_ -match 'not in the tab order|MissingItem' }).Count), errors: $(@($accText | Where-Object { $_ -match '^\[Error' }).Count)"
+    foreach ($q in @('CheckTabbing', 'VerificationRoutines.dll'), @('CheckTabbingUia', 'UIAVerifications.dll')) {
+      Acc $accDirs[-1] ('-hwnd ' + $f.MainWindowHandle + ' -enable ' + $q[0] + ' ' + $q[1])
+      Say "## $id old checker $($q[0]) $accExit"; Say (($accText | Where-Object { $_ -match '^\[|Text:|count' } | Group-Object | ForEach-Object { "$($_.Count)x $($_.Name)" } | Select-Object -First 25) -join "`n")
+    }
     Stop-Process $f -ErrorAction Ignore
   }
   Probe $id $s.w $s.k $x.FullName @($s.a | Where-Object { $_ }) ([regex]::Escape($s.m) + '|' + [regex]::Escape($x.BaseName))
