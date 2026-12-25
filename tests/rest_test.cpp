@@ -32,10 +32,10 @@ TEST("keys that may open a window") {
 }
 
 TEST("the walk has no word for Enter or Space") {
-    for (auto t : {"Enter", "Space", "Esc", "Alt+F4", "tab"}) CHECK(throws([&] { keyFromName(t); }));
+    for (auto t : {"Enter", "Space", "Esc", "F6", "Alt+F4", "tab"}) CHECK(throws([&] { keyFromName(t); }));
     CHECK(throws([] { readRecording(R"({"format":1,"elements":[{"type":"Window"}],"steps":[{"key":"Enter"}]})"); }));
     // A recording whose keys are out of order was not made by the walk.
-    Recording r = readRecording(R"({"format":1,"elements":[{"type":"Window"},{"parent":0,"type":"Button"}],"steps":[{"key":"F6","uia":1}]})");
+    Recording r = readRecording(R"({"format":1,"elements":[{"type":"Window"},{"parent":0,"type":"Button"}],"steps":[{"key":"Ctrl+Tab","uia":1}]})");
     CHECK(throws([&] { judge(r); }));
 }
 
@@ -107,7 +107,7 @@ TEST("random windows") {
         std::shuffle(w.order.begin(), w.order.end(), rnd);
         if (pick(2)) w.now = pick(int(w.r.elements.size()));
         if (!w.order.empty() && pick(4) == 0) w.swallows.insert(w.order[size_t(pick(int(w.order.size())))]);
-        if (!w.order.empty() && pick(4) == 0) w.leaves[w.order[size_t(pick(int(w.order.size())))]] = pick(2) ? Key::CtrlTab : Key::F6;
+        if (!w.order.empty() && pick(4) == 0) w.leaves[w.order[size_t(pick(int(w.order.size())))]] = Key::CtrlTab;
         if (pick(8) == 0) w.menuAt = pick(20);
         if (pick(8) == 0) w.awayAt = pick(20);
         if (pick(8) == 0) w.strangeAt = pick(20);

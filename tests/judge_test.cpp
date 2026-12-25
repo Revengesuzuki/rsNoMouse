@@ -207,6 +207,24 @@ TEST("focus on something that is not in the list") {
     CHECK(is(w.run(), c, Verdict::Unsure));
 }
 
+TEST("controls that show up late") {
+    FakeWindow w;
+    int a = w.stop(Type::Button, "One"), b = w.stop(Type::Button, "Two"), c = w.dead(Type::Button, "Three");
+    w[b].late = true;
+    Report r = w.run();
+    CHECK(!about(r, a) && !about(r, b));
+    CHECK(is(r, c, Verdict::Unsure));
+    CHECK(r.exitCode() == 2);
+}
+
+TEST("nameless control outside the window") {
+    FakeWindow w;
+    int a = w.stop(Type::Edit, "");
+    w.stop(Type::Button, "OK");
+    w[a].rect = {-600, -500, 100, 50};
+    CHECK(is(w.run(), a, Verdict::Unsure));
+}
+
 TEST("an interrupted walk never blames a control") {
     for (int kind = 0; kind < 3; kind++) {
         FakeWindow w;
@@ -274,8 +292,9 @@ TEST("an editor that types a tab is not called a trap") {
     CHECK(r.exitCode() == 2);
 }
 
-TEST("Ctrl+Tab or F6 gets out of an editor") {
-    for (Key k : {Key::CtrlTab, Key::F6}) {
+TEST("Ctrl+Tab gets out of an editor") {
+    {
+        Key k = Key::CtrlTab;
         FakeWindow w;
         w.stop(Type::Button, "One");
         int box = w.stop(Type::Edit, "Notes");
