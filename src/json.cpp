@@ -101,6 +101,7 @@ struct Reader {
 }
 
 Json parseJson(std::string_view text) {
+    if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);       // some Windows editors put this in front
     Reader r{text};
     Json j = r.value();
     r.space();
