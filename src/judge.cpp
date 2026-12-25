@@ -434,6 +434,32 @@ struct Judge {
         }
     }
 
+    // The buttons of a calculator are pressed with the keys that are printed on them.
+    void numberPads(std::vector<int>& list) {
+        std::map<int, unsigned> digits;
+        for (size_t i = 1; i < all.size(); i++) if (all[i].type == Type::Button && all[i].name.size() == 1 && all[i].name[0] >= '0' && all[i].name[0] <= '9') digits[all[i].parent] |= 1u << (all[i].name[0] - '0');
+        for (auto& [p, seen] : digits) if (seen == 0x3FF) {
+            std::vector<int> pad;
+            std::erase_if(list, [&, p = p](int i) { const bool in = all[size_t(i)].parent == p && all[size_t(i)].type == Type::Button; if (in) pad.push_back(i); return in; });
+            if (!pad.empty()) add(Verdict::Unsure, pad.front(), "Tab leaves out this and " + std::to_string(pad.size() - 1) + " more buttons next to the digits 0 to 9; keys like these can usually be typed", int(pad.size()));
+        }
+    }
+
+    // The entries of a menu that the program draws by itself, as far as they can be seen without opening it.
+    std::string drawnMenu() const {
+        std::string names;
+        int n = 0;
+        if (!r.menu.empty()) return names;
+        for (size_t i = 1; i < all.size(); i++) {
+            const Element& e = all[i];
+            if (e.type != Type::MenuItem || e.offscreen || blank(e.name) || above(int(i), {Type::TitleBar}) >= 0) continue;
+            const Type t = all[size_t(std::max(e.parent, 0))].type;
+            if (t != Type::MenuBar && (t != Type::Menu || web(e))) continue;
+            if (n++ < 3) names += (names.empty() ? "" : ", ") + e.name;
+        }
+        return n > 3 ? names + " and " + std::to_string(n - 3) + " more" : names;
+    }
+
     void judgeMissed(const std::vector<int>& missed) {
         const Walk& w = out.walk;
         followArrows();
@@ -462,6 +488,7 @@ struct Judge {
             single.push_back(list.front());
         }
         std::sort(single.begin(), single.end());
+        numberPads(single);
 
         std::vector<int> kept;
         std::map<int, int> folded;
@@ -528,10 +555,22 @@ struct Judge {
             if (all[j].type == Type::MenuItem && all[j].enabled && bare(all[j].name) == bare(e.name)) return say(Verdict::Unsure, "Tab did not stop here, but a menu entry has the same name");
         for (size_t j = 1; j < all.size(); j++)
             if (int(j) != i && w.reached[j] && plain(all[j].name) == plain(e.name)) return say(Verdict::Unsure, "Tab did not stop here, but it did at another control with the same name");
+        if (const std::string names = drawnMenu(); !names.empty()) return say(Verdict::Unsure, "Tab did not stop here, but the window has a menu (" + names + ") whose entries could not be read, and one of them may do the same");
         say(Verdict::Unreachable, walkText() + " without stopping here, and " + self);
     }
 };
 
+}
+
+// "window-4e43b725-b440-46ab-..." is made up anew in every run.
+static bool random(const std::string& s) {
+    for (size_t i = 0, run = 0; i < s.size(); i++) {
+        const char c = s[i];
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) { run++; continue; }
+        if (c == '-' && run == 8 && i + 5 < s.size() && s[i + 5] == '-') return true;
+        run = 0;
+    }
+    return false;
 }
 
 std::string describe(const Element& e) {
@@ -548,9 +587,9 @@ std::string describe(const Element& e) {
     // Some toolkits make the window handle or an address the id of a control without a name, and that is another number in every run.
     const bool digits = e.automationId.find_first_not_of("-0123456789") == std::string::npos;
     const bool handle = digits && (e.framework == "WinForm" || e.automationId.size() > 5 || e.automationId[0] == '-');
-    if (!e.automationId.empty() && !handle) return s + " without a name, id " + e.automationId;
+    if (!e.automationId.empty() && !handle && !random(e.automationId)) return s + " without a name, id " + e.automationId;
     // Web pages give a whole list of classes, and the later ones only say how it looks.
-    if (!e.className.empty()) return s + " without a name, class " + (web(e) ? e.className.substr(0, e.className.find(' ')) : e.className);
+    if (!e.className.empty() && !random(e.className)) return s + " without a name, class " + (web(e) ? e.className.substr(0, e.className.find(' ')) : e.className);
     return s + " without a name";
 }
 
