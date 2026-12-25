@@ -699,10 +699,10 @@ TEST("a toolbar that Tab does not enter") {
     w.stop(Type::Button, "OK");
     w.stop(Type::Button, "Cancel");
     int bar = w.dead(Type::ToolBar, "Standard");
-    int open = w.dead(Type::Button, "Open", bar), save = w.dead(Type::Button, "Save (Ctrl+S)", bar);
-    for (int i : {open, save}) w[i].framework = "Win32";
+    int open = w.dead(Type::Button, "Open", bar);
+    w.dead(Type::Button, "Save (Ctrl+S)", bar);
     w[bar].framework = "Win32";
-    w[open].automationId = "Item 101";
+    w[open].command = 101;
     Report r = w.run();
     CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::Unsure && r.findings[0].why.find("No other key and no menu entry was found for Button \"Open\"") != std::string::npos);
     w.r.menu = {{"File > Open...", "Open...", "Alt+F O", "", 101}};

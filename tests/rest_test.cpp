@@ -65,6 +65,7 @@ TEST("a recording survives writing and reading") {
     w[a].help = "h";
     w[a].framework = "Win32";
     w[a].added = true;
+    w[a].command = 7;
     w.stop(Type::Edit, "x");
     w.r.picture = {-8, 4, 3, 3, {1, 0, 0, 1, 1, 0, 0, 0, 1}};
     w.r.menu = {{"File > Open...", "Open...", "Alt+F O", "Ctrl+O", 57601}, {"View > entry 3", "", "", "", 0}};
@@ -74,6 +75,7 @@ TEST("a recording survives writing and reading") {
     CHECK(w.r.picture.busy == std::vector<bool>({1, 0, 0, 1, 1, 0, 0, 0, 1}));
     CHECK(w.r.picture.x == -8 && w.r.cut == "slow" && w.r.sameWindow);
     CHECK(w.r.menu.size() == 2 && w.r.menu[0].id == 57601 && w.r.menu[0].keys == "Alt+F O" && w.r.menu[1].path == "View > entry 3");
+    CHECK(w[a].command == 7);
     std::string once = writeRecording(w.r);
     CHECK(writeRecording(readRecording(once)) == once);
 }
@@ -154,6 +156,13 @@ TEST("accepted findings") {
 
 TEST("a list of accepted findings holds in the next run") {
     // WinForms gives a control without a name its window handle as an id.
+    Element tab;
+    tab.type = Type::Tab;
+    tab.className = "Tabs";
+    tab.automationId = "-1171126280";
+    CHECK(describe(tab) == "Tab without a name, class Tabs");
+    tab.automationId = "1007";
+    CHECK(describe(tab) == "Tab without a name, id 1007");
     auto look = [](const char* handle) {
         FakeWindow w;
         w.stop(Type::Button, "OK");
