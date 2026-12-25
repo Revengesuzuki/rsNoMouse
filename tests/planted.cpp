@@ -110,7 +110,7 @@ public:
         VariantInit(out);
         auto yes = [&](bool v) { out->vt = VT_BOOL; out->boolVal = v ? VARIANT_TRUE : VARIANT_FALSE; };
         if (id == UIA_HasKeyboardFocusPropertyId) yes(part_ == 0 ? GetForegroundWindow() == window_ : lit + 1 == part_);
-        else if (id == UIA_IsKeyboardFocusablePropertyId) yes(true);
+        else if (id == UIA_IsKeyboardFocusablePropertyId || id == UIA_IsEnabledPropertyId) yes(true);
         else if (part_ && id == UIA_ControlTypePropertyId) { out->vt = VT_I4; out->lVal = UIA_ButtonControlTypeId; }
         else if (part_ && id == UIA_NamePropertyId) { out->vt = VT_BSTR; out->bstrVal = SysAllocString(part_ == 1 ? L"One" : part_ == 2 ? L"Two" : L"Three"); }
         return S_OK;
