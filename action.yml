@@ -13,16 +13,22 @@ inputs:
   wait:
     description: Milliseconds until the window is ready
     default: '3000'
+  accept:
+    description: File with accepted findings, they do not fail the step
+    default: ''
   unchecked:
     description: What to do when a window could not be checked, fail or warn
     default: fail
 outputs:
   result:
-    description: 0 no fault found, 1 fault found, 2 something could not be checked
+    description: 0 no new fault, 1 fault found, 2 something could not be checked, 3 wrong input
     value: ${{ steps.walk.outputs.result }}
   report:
     description: Path of the findings as JSON
     value: ${{ steps.walk.outputs.report }}
+  picture:
+    description: Path of a PNG of the window with the findings marked
+    value: ${{ steps.walk.outputs.picture }}
 runs:
   using: composite
   steps:
@@ -45,12 +51,15 @@ runs:
         ARGUMENTS: ${{ inputs.arguments }}
         KEYS: ${{ inputs.open }}
         WAIT: ${{ inputs.wait }}
+        ACCEPT: ${{ inputs.accept }}
         UNCHECKED: ${{ inputs.unchecked }}
       run: |
         [Console]::OutputEncoding = [Text.Encoding]::UTF8
-        $report = "$env:RUNNER_TEMP\rsnomouse-$([guid]::NewGuid().ToString('N').Substring(0, 8)).json"
+        $name = "$env:RUNNER_TEMP\rsnomouse-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $report, $picture = "$name.json", "$name.png"
         $program = if (Test-Path -LiteralPath $env:PROGRAM) { (Resolve-Path -LiteralPath $env:PROGRAM).Path } else { $env:PROGRAM }
-        $all = @('--github', '--json', $report, '--wait', $env:WAIT)
+        $all = @('--github', '--json', $report, '--picture', $picture, '--wait', $env:WAIT)
+        if ($env:ACCEPT) { $all += '--accept', $env:ACCEPT }
         if ($env:KEYS) { $all += '--open', $env:KEYS }
         $all += '--', $program
         $all += @($env:ARGUMENTS -split '\r?\n' | Where-Object { $_ })
@@ -58,6 +67,8 @@ runs:
         $code = $LASTEXITCODE
         $text
         @('~~~~text') + @($text | Where-Object { $_ -notlike '::*' }) + '~~~~' | Add-Content $env:GITHUB_STEP_SUMMARY
-        "result=$code", "report=$report" | Add-Content $env:GITHUB_OUTPUT
+        if (-not (Test-Path $picture)) { $picture = '' }
+        if ($code -eq 3) { Write-Output '::error title=rsNoMouse::An input is wrong or a file could not be read, see the log' }
+        "result=$code", "report=$report", "picture=$picture" | Add-Content $env:GITHUB_OUTPUT
         if ($code -eq 2 -and $env:UNCHECKED -eq 'warn') { exit 0 }
         exit $code
