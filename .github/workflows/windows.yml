@@ -14,7 +14,7 @@ permissions:
 jobs:
   screen:
     runs-on: windows-latest
-    timeout-minutes: 24
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build
@@ -50,5 +50,12 @@ jobs:
           if ($env:SEEN -ne 'failure 1 success 0') { exit 1 }
         shell: pwsh
       - if: ${{ !cancelled() && inputs.subjects != '' && steps.tests.outcome != 'skipped' }}
-        run: ./tests/field.ps1 build/Release/rsnomouse.exe
+        run: ./tests/field.ps1 build/Release/rsnomouse.exe build/Release/menukeys.exe
         shell: pwsh
+      - if: ${{ !cancelled() && inputs.subjects != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: walks
+          path: ${{ runner.temp }}/walks
+          retention-days: 1
+          if-no-files-found: ignore
