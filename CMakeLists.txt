@@ -28,7 +28,7 @@ target_compile_definitions(rsnomouse PRIVATE RSNOMOUSE_VERSION="${PROJECT_VERSIO
 target_link_libraries(rsnomouse PRIVATE core)
 if(WIN32)
   target_sources(rsnomouse PRIVATE win/screen.cpp win/session.cpp)
-  target_link_libraries(rsnomouse PRIVATE ole32 oleaut32 user32 advapi32 uuid)
+  target_link_libraries(rsnomouse PRIVATE ole32 oleaut32 user32 gdi32 advapi32 uuid)
   if(MINGW)
     target_link_options(rsnomouse PRIVATE -municode -static)
   endif()
@@ -42,11 +42,17 @@ add_test(NAME example COMMAND rsnomouse --replay ${CMAKE_SOURCE_DIR}/tests/examp
 set_tests_properties(example PROPERTIES PASS_REGULAR_EXPRESSION "1 unreachable, 0 trap, 1 without a name; 0 unsure")
 
 if(WIN32)
+  # Only for the field run: looks up the keys that open a program's settings.
+  add_executable(menukeys tests/menukeys.cpp win/screen.cpp)
+  target_link_libraries(menukeys PRIVATE ole32 oleaut32 user32 gdi32 advapi32 uuid)
+  if(MINGW)
+    target_link_options(menukeys PRIVATE -municode -static)
+  endif()
   add_executable(planted WIN32 tests/planted.cpp)
   if(MINGW)
     target_link_options(planted PRIVATE -municode -static)
   endif()
-  foreach(mode good faults page trap editor hang)
+  foreach(mode good faults page trap editor canvas painting hang)
     add_test(NAME planted-${mode} COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DPLANTED=$<TARGET_FILE:planted>
       -DMODE=${mode} -P ${CMAKE_SOURCE_DIR}/tests/planted.cmake)
     # The window needs the keyboard for itself.
