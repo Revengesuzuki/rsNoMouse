@@ -160,10 +160,24 @@ struct Judge {
             return true;
         }
         const char* tried = "Tab, Shift+Tab and Ctrl+Tab all leave the focus here";
+        // One window can draw many controls and move between them without telling anyone.
+        switch (all[at].type) {
+            case Type::Pane: case Type::Window: case Type::Group: case Type::Custom: case Type::Document: case Type::Unknown:
+                add(Verdict::Unsure, at, std::string(tried) + ". It is no known kind of control, so the focus may move inside it unseen");
+                return true;
+            default: break;
+        }
         if (w.silent > 0 && w.typed == 0) add(Verdict::Trap, at, std::string(tried) + ", and Tab did not type anything either");
         else if (w.typed > 0) add(Verdict::Unsure, at, std::string(tried) + ". It is an editor that uses Tab; check that people are told how to leave");
         else add(Verdict::Unsure, at, std::string(tried) + ". Whether Tab typed something could not be read");
         return true;
+    }
+
+    std::string noFocus() const {
+        const Step& s = r.steps.back();
+        if (s.strange) return "the focus is on something outside the list";
+        if (s.uia == 0 || (s.uia < 0 && s.win32 == 0)) return "Tab does not bring the focus to any control, it stays on the window itself";
+        return "the focus could not be read";
     }
 
     void run() {
@@ -182,7 +196,7 @@ struct Judge {
         const Pass& last = ended(w.forward) ? w.back : w.forward;
         switch (last.end) {
             case End::Running: stop("the recording ends before the walk does"); break;
-            case End::NoFocus: stop("the focus could not be read"); break;
+            case End::NoFocus: stop(noFocus()); break;
             case End::Menu: stop("a menu was open and kept the keyboard"); break;
             case End::Away: stop("another window came to the front, so the walk stopped"); break;
             case End::Limit: stop("the walk did not end within " + std::to_string(maxSteps) + " keys"); break;
@@ -200,7 +214,9 @@ struct Judge {
         }
         if (out.controls == 0) {
             out.complete = false;
-            if (out.findings.empty() || out.findings.back().verdict != Verdict::NotChecked) stop("the program shows no controls to UI Automation");
+            // Without controls it says little that the focus was not on one.
+            if (last.end == End::NoFocus) std::erase_if(out.findings, [](const Finding& f) { return f.verdict == Verdict::NotChecked; });
+            if (!out.count(Verdict::NotChecked)) stop("the program shows no controls to UI Automation");
             return;
         }
         if (!out.complete) {

@@ -2,6 +2,8 @@
 #include "report.h"
 #include "json.h"
 
+#include <map>
+
 namespace nomouse {
 namespace {
 
@@ -35,11 +37,20 @@ std::string textReport(const Recording& r, const Report& rep) {
     if (r.problem.empty()) s += "Tab: " + pass(rep.walk.forward) + ". Shift+Tab: " + pass(rep.walk.back) + ".\n";
     if (int added = addedCount(r)) s += std::to_string(added) + (added == 1 ? " element was" : " elements were") + " missing from UI Automation's list and came from the child windows.\n";
     bool quiet = false;
+    std::map<std::string, int> same;
+    for (const Finding& f : rep.findings) if (f.verdict == Verdict::Unsure) same[f.why]++;
+    std::map<std::string, int> shown;
     for (const Finding& f : rep.findings) {
         std::string v(verdictName(f.verdict));
         std::string gap(v.size() < 13 ? 13 - v.size() : 1, ' ');
         // Faults get room. The rest is one line each, or it would bury them.
         if (!isFault(f.verdict)) {
+            // A window with fifty doubts of one kind gets three lines and a count.
+            if (f.verdict == Verdict::Unsure && same[f.why] > 5) {
+                int n = ++shown[f.why];
+                if (n == 4) s += "unsure       " + std::to_string(same[f.why] - 3) + " more with the same reason, --json has them all\n";
+                if (n > 3) continue;
+            }
             s += (quiet ? "" : "\n") + v + gap + clean(f.what);
             if (f.element >= 0) s += " at " + std::to_string(r.elements[f.element].rect.x) + "," + std::to_string(r.elements[f.element].rect.y);
             s += ": " + clean(f.why) + "\n";
