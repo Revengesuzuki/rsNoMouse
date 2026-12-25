@@ -44,7 +44,7 @@ static LRESULT CALLBACK typing(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 static bool freed = false;
 static LRESULT CALLBACK keeper(HWND h, UINT m, WPARAM w, LPARAM l) {
-    if (m == WM_GETDLGCODE && !freed) return DLGC_WANTALLKEYS;
+    if (m == WM_GETDLGCODE) return freed ? DLGC_WANTARROWS | DLGC_WANTCHARS : DLGC_WANTALLKEYS;
     if (m == WM_KEYDOWN && w == 'M' && GetKeyState(VK_CONTROL) < 0) { freed = !freed; return 0; }
     if (m == WM_CHAR && w == VK_RETURN) return 0;
     return CallWindowProcW(edit, h, m, w, l);
@@ -202,8 +202,9 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     if (wcsstr(args, L"hang")) SetTimer(top, 1, 1000, nullptr);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {
-        if (m.message == WM_KEYDOWN && m.wParam == VK_TAB && ++tabs == 2 && visitor) SetTimer(show(L"News"), 1, 1000, nullptr);
+        const bool second = m.message == WM_KEYDOWN && m.wParam == VK_TAB && ++tabs == 2;
         if (asleep || !IsDialogMessageW(top, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
+        if (second && visitor) SetTimer(show(L"News"), 1, 1000, nullptr);
     }
     return 0;
 }
