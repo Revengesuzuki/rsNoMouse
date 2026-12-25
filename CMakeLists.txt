@@ -48,11 +48,17 @@ if(WIN32)
   if(MINGW)
     target_link_options(menukeys PRIVATE -municode -static)
   endif()
+  # Also only for the field run: shows dialog templates without their program.
+  add_executable(dialogs WIN32 tests/dialogs.cpp)
+  target_link_libraries(dialogs PRIVATE user32 comctl32)
+  if(MINGW)
+    target_link_options(dialogs PRIVATE -municode -static)
+  endif()
   add_executable(planted WIN32 tests/planted.cpp)
   if(MINGW)
     target_link_options(planted PRIVATE -municode -static)
   endif()
-  foreach(mode good faults page trap editor held canvas painting hang)
+  foreach(mode good faults page trap editor held canvas painting hang greeting menu)
     add_test(NAME planted-${mode} COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DPLANTED=$<TARGET_FILE:planted>
       -DMODE=${mode} -P ${CMAKE_SOURCE_DIR}/tests/planted.cmake)
     # The window needs the keyboard for itself.
