@@ -20,7 +20,14 @@ jobs:
       - run: cmake -S . -B build
       - run: cmake --build build --config Release -j
       - id: tests
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build -C Release -V
+      - run: Copy-Item build/Release/rsnomouse.exe, LICENSE, NOTICE (New-Item -ItemType Directory out)
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rsnomouse-windows-x64
+          path: out
+          retention-days: 3
       - id: faults
         if: ${{ !cancelled() && inputs.action }}
         continue-on-error: true
