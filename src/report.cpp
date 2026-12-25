@@ -28,6 +28,9 @@ std::string pass(const Pass& p) {
 std::string textReport(const Recording& r, const Report& rep) {
     std::string s = r.title.empty() ? clean(r.program) + "\n" : "window \"" + clean(r.title) + "\"\n";
     if (r.problem.empty()) s += "Tab: " + pass(rep.walk.forward) + ". Shift+Tab: " + pass(rep.walk.back) + ".\n";
+    int added = 0;
+    for (const Element& e : r.elements) added += e.added;
+    if (added) s += std::to_string(added) + (added == 1 ? " element was" : " elements were") + " missing from UI Automation's list and came from the child windows.\n";
     bool quiet = false;
     for (const Finding& f : rep.findings) {
         std::string v(verdictName(f.verdict));

@@ -34,6 +34,7 @@ struct Element {
     bool focusable = false;          // what the control says about itself, not what we saw
     bool clickable = false;          // has the Invoke pattern
     bool late = false;               // missing from the list until it got focus
+    bool added = false;              // UI Automation left it out, the list of child windows had it
     std::optional<bool> tabStop;     // WS_TABSTOP, only for controls with their own window
 };
 

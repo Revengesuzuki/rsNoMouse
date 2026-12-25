@@ -112,6 +112,7 @@ Recording readRecording(std::string_view json) {
         x.focusable = flag(e, "focusable", false);
         x.clickable = flag(e, "clickable", false);
         x.late = flag(e, "late", false);
+        x.added = flag(e, "added", false);
         if (e.find("tabStop")) x.tabStop = flag(e, "tabStop", false);
         r.elements.push_back(std::move(x));
     }
@@ -147,6 +148,7 @@ std::string writeRecording(const Recording& r) {
         x.flag("focusable", e.focusable, false);
         x.flag("clickable", e.clickable, false);
         x.flag("late", e.late, false);
+        x.flag("added", e.added, false);
         if (e.tabStop) x.raw("tabStop", *e.tabStop ? "true" : "false");
         list += (list.size() > 1 ? ",\n " : "\n ") + x.end();
     }
