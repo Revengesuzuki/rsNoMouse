@@ -232,6 +232,17 @@ TEST("the picture") {
     CHECK(hex == "89504e470d0a1a0a0000000d4948445200000003000000040802000000c44f12500000001549444154780163f800034c0c3080c49252d18320002e1709bb26de57d30000000049454e44ae426082");
 }
 
+TEST("the taskbar in front of a window") {
+    Image page{0, 0, 80, 80, std::vector<std::uint32_t>(6400, 0xF0F0F0)};
+    for (size_t i = 0; i < page.pixels.size(); i += 3) page.pixels[i] = 0;
+    cover(page.pixels, page.w, page.h, {-40, 40, 1000, 60});         // wider and lower than the window
+    Picture seen = busyCells(page);
+    CHECK(seen.cols == 10 && seen.rows == 10);
+    for (size_t i = 0; i < seen.busy.size(); i++) CHECK(seen.busy[i] == (i < 50));
+    cover(page.pixels, page.w, page.h, {0, 200, 80, 40});            // not over it at all
+    CHECK(busyCells(page).busy == seen.busy);
+}
+
 TEST("fifty doubts of one kind") {
     FakeWindow w;
     w.stop(Type::Button, "OK");

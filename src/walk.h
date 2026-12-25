@@ -25,9 +25,12 @@ struct Walk {
     int silent = 0;                  // Tab presses there that did not
     int drawn = 0;                   // Tab presses that left the focus in place but changed the picture
     int still = 0;                   // Tab presses that changed neither
+    int unseen = 0;                  // stops on something that is only known as the window itself, in one round of Tab
+    int lost = 0;                    // keys in a row at the end that brought the focus to no control
 };
 
 constexpr int maxSteps = 600;
+constexpr int maxUnseen = 20;        // keys in a row on the window itself, once a control had the focus
 constexpr int maxInside = 30;        // Tab presses in an area that seems to move the focus itself
 
 // Replays the steps so far. The recorder asks it for the next key, the judge for the outcome.

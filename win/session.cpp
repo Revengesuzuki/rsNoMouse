@@ -232,6 +232,13 @@ private:
             if (!program_.owns(now)) return false;
             window_ = now;
         }
+        // A dialog that locks the window wants an answer first, for somebody with a keyboard as well.
+        if (HWND now = GetForegroundWindow(); now != window_ && !IsWindowEnabled(window_) && program_.owns(now)) {
+            window_ = now;
+            const std::string name = screen::titleOf(now);
+            r_.notes.push_back("The dialog" + (name.empty() ? std::string() : " \"" + name + "\"") + " came up and locked the window, so the walk went through the dialog.");
+            return true;
+        }
         if (!screen::bringToFront(window_)) return false;
         r_.notes.push_back("Another window" + (who.empty() ? std::string() : " (\"" + who + "\")") + " came to the front, so the walk started again.");
         return true;
@@ -265,21 +272,22 @@ private:
         if (!window_) return "the program did not show a window";
         HWND front = GetForegroundWindow();
         if (program_.owns(front)) { window_ = front; return ""; }
+        window_ = screen::dialogOf(window_);
         if (!screen::bringToFront(window_)) return "the window did not come to the front";
         return "";
     }
 
     std::string readTree() {
         std::vector<screen::Node> first;
-        const char* slow = "reading the list of controls took longer than 15 seconds";
-        if (!tree_.read(window_, first) && !first.empty()) return slow;
+        auto slow = [&] { return tree_.tooMany() ? "the window shows too many elements to read them all" : "reading the list of controls took longer than 15 seconds"; };
+        if (!tree_.read(window_, first) && !first.empty()) return slow();
         // Chromium builds its tree only after somebody asked for it.
         Sleep(2500);
         bool whole = tree_.read(window_, nodes_);
         // A page that is still loading has nothing to show yet.
         for (int i = 0; i < 5 && whole && !nodes_.empty() && !hasControls() && IsWindow(window_); i++) { screen::alive(); Sleep(2500); whole = tree_.read(window_, nodes_); }
         if (nodes_.empty()) return "the window could not be read";
-        if (!whole) return slow;
+        if (!whole) return slow();
         wchar_t text[512] = L"";
         GetWindowTextW(window_, text, 512);
         r_.title = toUtf8(text);
@@ -318,6 +326,7 @@ private:
         e.up = n.up;
         e.readOnly = n.readOnly;
         e.command = n.command;
+        e.popup = n.popup;
         // Only toolkits that use Win32 dialogs look at the style.
         if (e.framework == "Win32" || e.framework == "WinForm") e.tabStop = n.tabStop;
         return e;

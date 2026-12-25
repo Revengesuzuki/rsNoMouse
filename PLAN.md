@@ -84,7 +84,15 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 39. A control that comes up late but has no size does not make the list incomplete.
 40. Qt before 5.12 writes the key behind the name of a button, and that key changes with the focus. The name without it decides.
 41. An id or a class with a GUID in it is made up anew in every run and stays out of the names in the report.
-42. A table or list that keeps Tab and changes its picture with it is "unsure". Tab may go from cell to cell.
+42. A table or list that keeps Tab and changes its picture with it is "unsure". Tab may go from cell to cell. If Tab ends at the last cell and Shift+Tab at the first one, the report names the table, not the cell.
+43. If Tab reaches a button that opens a menu, a button or link that Tab leaves out is "unsure" at most. Boxes to tick and to fill in are not, a menu seldom repeats them. Qt does not say that a button has a menu, so there every tool button with a word on it counts. On web pages such a button says more often that it opens a part of the page, so the rule does not hold there.
+44. If the window says that it has the focus itself, the elements inside are asked as well, and the last one that claims the focus has it.
+45. Once a control had the focus, the window itself may have it for 20 keys in a row before the walk gives up, before that for three. If Tab stopped there at all, nothing is "unreachable".
+46. An area that draws itself counts as known in rule 14 if Tab stops at it, no control lies in it and at least two other controls got the focus. It is "unsure" then, and the walk counts as finished.
+47. A dialog that comes up during the walk and locks the window is walked instead of the window.
+48. The taskbar is painted over before the picture is looked at. The bottom of a tall window lies under it.
+49. Of a list, tree or table only the first 300 items are read.
+50. Delphi and Lazarus make the window handle the id of a control, and it stays out of the names in the report.
 
 ## Safety
 
@@ -234,9 +242,42 @@ Decisions:
 - Rule 37 makes the tool weaker for Qt, WPF and WinForms programs with a menu bar. Without it, every tool button with a twin in the menu would be a wrong alarm unless its tooltip names the key. A wrong alarm in a build costs more than a doubt in a list.
 - The names of the programs are not kept here, as before.
 
+## The two loose ends and the walks that stopped, 26 December
+
+All of this comes from the saved walks and from source code. No program was started.
+
+- The one wrong "unreachable" that was left is a start button whose command also sits in the menu of a tool button. Rule 43 is the answer. Qt has a flag for buttons with a menu, but its UI Automation part does not pass it on (qtbase 5.15 and 6.10), so the word on the button has to do. Of the five "unreachable" in the last 109 programs this one is gone and the four right ones stay.
+- Qt windows that seem to keep the focus: a window can name another control as its focus proxy. `QWidget::hasFocus` is then true for the window as well, and `QAccessibleWidget::focusChild` returns the window before it looks any further. One of the two programs does exactly that in its source code. The effect was seen again in a small window with Qt 6.12 on Linux: with the proxy the answer is the window, and the editor still says that it has the focus. Rule 44 is the answer. In the second program no proxy of the window was found, so its cause is open.
+
+The 46 walks of the last three runs that ended as "not checked":
+
+| Cause | Walks | Now |
+|---|---|---|
+| the program shows no controls, or only a loading window | 11 | not checked. One of them had a dialog in front that locked the window, rule 47 |
+| the focus stays on the window | 11 | one is explained by rule 44, and it may help with others. In three more the focus had been on controls before, rule 45 |
+| an editor, a canvas or a table keeps Tab | 10 | not checked. In one of them the report names the table now |
+| no window came up or it did not come to the front | 5 | not checked |
+| more than 55% drawn by the program | 4 | three are finished, rule 46. The fourth is a telephone with buttons that Windows does not know, and it is right |
+| controls that were missing from the list | 2 | one was the changing names of old Qt, done with rule 40. The other is a web page that adds buttons while Tab goes through it |
+| reading the list took too long | 1 | rule 49, if it is a long list |
+| Tab goes round without reaching a control | 1 | right, its toolbars do not take the focus |
+| a dialog in a web page | 1 | not checked, the report says how to get past it |
+
+- Judged again, 43 of the 46 are still "not checked". For six of these there is a fix now that only a new walk can prove: rules 44, 45, 47 and 49.
+- The new Windows parts are tested with planted windows: one that names itself instead of its button (`proxy`) and one that a dialog locks (`locked`). That a taskbar is painted over is tested on Linux only.
+- 5000 damaged copies of saved walks went through the address and undefined behaviour checks of GCC. Nothing came up.
+
+Decisions:
+
+- Rule 43 makes the tool weaker for Qt programs with tool buttons, for the same reason as rule 37.
+- Rule 46 turns three windows from exit code 2 to 0 with a doubt in the list. If the area is a list, its inside belongs to the arrow keys, and those are not tried anywhere.
+- The changes have a file of their own now, `CHANGELOG.md`.
+- The saved walks are not kept here because they name the programs. GitHub deletes them after a day.
+
 ## Next
 
-1. Until 10 January no new features, only fixes. Two loose ends: menus that a tool button opens (the one wrong finding that is left), and Qt windows where UI Automation says that the window itself has the focus.
-2. Try the Action from another repository once this one is public.
-3. Windows minutes: all runs of 25 December together took about three and a half hours, and Windows counts double. The next run should be the one before the final version, without programs.
-4. From 21 January: checks and fixes only. Final version on 23 January.
+1. Until 10 January no new features, only fixes. Both loose ends are done as far as the saved walks go.
+2. If one more run with programs is made, it should take the six walks that rules 44, 45, 47 and 49 are for, and the second Qt program.
+3. Try the Action from another repository once this one is public.
+4. Windows minutes: the tests take about five minutes, and Windows counts double. The next run is the one before the final version, unless a fix needs it.
+5. From 21 January: checks and fixes only. Final version on 23 January.

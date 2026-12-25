@@ -4,6 +4,7 @@
 #endif
 #include <initguid.h>
 #include "screen.h"
+#include "../src/picture.h"
 
 #include <commctrl.h>
 
@@ -102,6 +103,12 @@ bool bringToFront(HWND w) {
     return GetForegroundWindow() == w;
 }
 
+HWND dialogOf(HWND w) {
+    if (IsWindowEnabled(w)) return w;
+    HWND dialog = GetLastActivePopup(w);
+    return dialog && IsWindowVisible(dialog) && IsWindowEnabled(dialog) ? dialog : w;
+}
+
 std::string titleOf(HWND w) {
     wchar_t text[200] = L"";
     if (!SendMessageTimeoutW(w, WM_GETTEXT, 200, reinterpret_cast<LPARAM>(text), SMTO_ABORTIFHUNG, 300, nullptr)) return "";
@@ -148,6 +155,11 @@ Shot shoot(HWND w) {
     }
     DeleteDC(memory);
     ReleaseDC(nullptr, screen);
+    // The bottom of a tall window lies under the taskbar. That is not the program's, and its clock changes.
+    HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr);
+    RECT b;
+    if (bar && IsWindowVisible(bar) && GetWindowRect(bar, &b) && (GetWindowLongPtrW(bar, GWL_EXSTYLE) & WS_EX_TOPMOST) && !(GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST))
+        nomouse::cover(s.pixels, s.w, s.h, {int(b.left) - s.x, int(b.top) - s.y, int(b.right - b.left), int(b.bottom - b.top)});
     return s;
 }
 
@@ -251,7 +263,7 @@ bool Tree::open(std::string& error) {
     for (PROPERTYID p : {UIA_RuntimeIdPropertyId, UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_ClassNamePropertyId, UIA_AutomationIdPropertyId, UIA_FrameworkIdPropertyId,
                          UIA_AccessKeyPropertyId, UIA_AcceleratorKeyPropertyId, UIA_HelpTextPropertyId, UIA_BoundingRectanglePropertyId, UIA_IsEnabledPropertyId,
                          UIA_IsOffscreenPropertyId, UIA_IsKeyboardFocusablePropertyId, UIA_NativeWindowHandlePropertyId, UIA_IsControlElementPropertyId, UIA_IsInvokePatternAvailablePropertyId,
-                         UIA_IsValuePatternAvailablePropertyId, UIA_ValueIsReadOnlyPropertyId})
+                         UIA_IsValuePatternAvailablePropertyId, UIA_ValueIsReadOnlyPropertyId, UIA_IsExpandCollapsePatternAvailablePropertyId})
         wants_->AddProperty(p);
     wants_->AddProperty(fullDescription);
     return true;
@@ -310,6 +322,7 @@ Node Tree::describe(IUIAutomationElement* e, int parent) {
         return yes;
     };
     n.clickable = says(UIA_IsInvokePatternAvailablePropertyId);
+    n.popup = (n.type == UIA_ButtonControlTypeId || n.type == UIA_SplitButtonControlTypeId || n.type == UIA_MenuItemControlTypeId) && says(UIA_IsExpandCollapsePatternAvailablePropertyId);
     n.readOnly = n.type == UIA_EditControlTypeId && says(UIA_IsValuePatternAvailablePropertyId) && says(UIA_ValueIsReadOnlyPropertyId);
     UIA_HWND h = nullptr;
     if (SUCCEEDED(e->get_CachedNativeWindowHandle(&h)) && h) {
@@ -323,7 +336,8 @@ Node Tree::describe(IUIAutomationElement* e, int parent) {
 }
 
 void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out, bool onlyNew) {
-    if (out.size() >= 5000 || depth > 60 || GetTickCount64() > deadline_) { cut_ = true; return; }
+    many_ = out.size() >= 5000 || depth > 60;
+    if (many_ || GetTickCount64() > deadline_) { cut_ = true; return; }
     alive();
     auto key = id(e);
     if (onlyNew && index_.count(key)) return;
@@ -335,6 +349,8 @@ void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node
         if (SUCCEEDED(e->GetCurrentPropertyValue(UIA_LegacyIAccessibleChildIdPropertyId, &v)) && v.vt == VT_I4) n.place = v.lVal;
         VariantClear(&v);
     }
+    // The keyboard gets into a list as a whole, so its first items will do. Some have thousands.
+    const bool items = n.type == UIA_ListControlTypeId || n.type == UIA_TreeControlTypeId || n.type == UIA_TableControlTypeId || n.type == UIA_DataGridControlTypeId;
     int me = int(out.size());
     if (!key.empty()) index_.emplace(std::move(key), me);
     out.push_back(std::move(n));
@@ -342,7 +358,8 @@ void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node
     Com<IUIAutomationElement> child;
     walker_->GetFirstChildElementBuildCache(e, wants_.p, child.put());
     for (int i = 0; child; i++) {
-        if (i == 1000) { cut_ = true; break; }
+        if (items && i == 300) break;
+        if (i == 1000) { cut_ = many_ = true; break; }
         walk(child.p, me, depth + 1, out, onlyNew);
         if (cut_) break;
         Com<IUIAutomationElement> next;
@@ -462,7 +479,8 @@ void Tree::addDialogKeys(HWND top, std::vector<Node>& out) {
 bool Tree::read(HWND w, std::vector<Node>& out) {
     out.clear();
     index_.clear();
-    cut_ = false;
+    cut_ = many_ = false;
+    top_ = w;
     deadline_ = GetTickCount64() + 15000;
     Com<IUIAutomationElement> root;
     if (FAILED(ui_->ElementFromHandleBuildCache(w, wants_.p, root.put())) || !root) return false;
@@ -479,9 +497,34 @@ static std::wstring withoutKey(const Node& n) {
     return n.name;
 }
 
+Com<IUIAutomationElement> Tree::focus() {
+    Com<IUIAutomationElement> e;
+    if (FAILED(ui_->GetFocusedElementBuildCache(wants_.p, e.put())) || !e) return {};
+    UIA_HWND own = nullptr;
+    e->get_CachedNativeWindowHandle(&own);
+    if (!own || static_cast<HWND>(own) != top_) return e;
+    // A Qt window with a focus proxy names itself, whatever control has the focus. The control still says so when it is asked.
+    alive();
+    Com<IUIAutomationElement> root;
+    if (FAILED(ui_->ElementFromHandle(top_, root.put())) || !root) return e;
+    VARIANT yes;
+    yes.vt = VT_BOOL;
+    yes.boolVal = VARIANT_TRUE;
+    Com<IUIAutomationCondition> holds;
+    ui_->CreatePropertyCondition(UIA_HasKeyboardFocusPropertyId, yes, holds.put());
+    Com<IUIAutomationElementArray> list;
+    if (!holds || FAILED(root->FindAllBuildCache(TreeScope_Descendants, holds.p, wants_.p, list.put())) || !list) return e;
+    // Everything that stands in for the control says so as well, and the control itself comes last.
+    int count = 0;
+    list->get_Length(&count);
+    Com<IUIAutomationElement> inside;
+    if (count > 0) list->GetElement(count - 1, inside.put());
+    return inside ? std::move(inside) : std::move(e);
+}
+
 int Tree::focused(std::vector<Node>& list) {
-    Com<IUIAutomationElement> focus;
-    if (FAILED(ui_->GetFocusedElementBuildCache(wants_.p, focus.put())) || !focus) return -1;
+    Com<IUIAutomationElement> focus = this->focus();
+    if (!focus) return -1;
     auto key = id(focus.p);
     if (auto it = index_.find(key); it != index_.end()) return it->second;
     UIA_HWND own = nullptr;
@@ -572,8 +615,8 @@ int Tree::press(HWND w, const std::wstring& name) {
 }
 
 std::optional<int> Tree::focusedTextLength() {
-    Com<IUIAutomationElement> e;
-    if (FAILED(ui_->GetFocusedElement(e.put())) || !e) return std::nullopt;
+    Com<IUIAutomationElement> e = focus();
+    if (!e) return std::nullopt;
     Com<IUIAutomationTextPattern> text;
     if (SUCCEEDED(e->GetCurrentPatternAs(UIA_TextPatternId, IID_IUIAutomationTextPattern, reinterpret_cast<void**>(text.put()))) && text) {
         Com<IUIAutomationTextRange> all;

@@ -51,11 +51,12 @@ struct Shot {
     int x = 0, y = 0, w = 0, h = 0;
     std::vector<DWORD> pixels;
 };
-Shot shoot(HWND w);
+Shot shoot(HWND w);                  // without the taskbar where it lies over the window
 int differences(const Shot& a, const Shot& b);   // pixels that differ clearly, -1 when the sizes do
 
 bool elevatedAbove(HWND w);          // runs with higher rights than we do, so it ignores our keys
 bool bringToFront(HWND w);
+HWND dialogOf(HWND w);               // the dialog that has locked this window, or the window itself
 std::string titleOf(HWND w);
 // Gives the front to a small window of our own for a moment, as if somebody had switched to another program and back.
 bool leaveAndReturn(HWND w);
@@ -80,6 +81,7 @@ struct Node {
     bool readOnly = false;
     int place = 0;                   // buttons of a Win32 toolbar: which one it is, from 1
     int command = 0;                 // and the menu entry that sends the same command, by its number
+    bool popup = false;              // can be opened, like a button with a menu
     HWND window = nullptr;
 };
 
@@ -91,8 +93,9 @@ class Tree {
 public:
     bool open(std::string& error);
     // Reads everything under the window, then adds child windows that UI Automation left out.
-    // Returns false when it had to stop early.
+    // Returns false when it had to stop early, because of the time or because there is too much.
     bool read(HWND w, std::vector<Node>& out);
+    bool tooMany() const { return many_; }
     // Index of the focused element. One that the last read had missed is added to the list,
     // except items of lists and the like, which stand for their owner.
     // -1: UI Automation says nothing. -2: focus is outside the window.
@@ -101,6 +104,7 @@ public:
     // Presses the button with this name. 1 done, 0 there is none, -1 there are several or it did not work.
     int press(HWND w, const std::wstring& name);
 private:
+    Com<IUIAutomationElement> focus();
     std::vector<int> id(IUIAutomationElement* e);
     Node describe(IUIAutomationElement* e, int parent);
     void walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out, bool onlyNew = false);
@@ -110,8 +114,9 @@ private:
     Com<IUIAutomationCacheRequest> wants_;
     Com<IUIAutomationTreeWalker> walker_;
     std::map<std::vector<int>, int> index_;
+    HWND top_ = nullptr;             // the window that was read last
     ULONGLONG deadline_ = 0;
-    bool cut_ = false;
+    bool cut_ = false, many_ = false;
 };
 
 }
