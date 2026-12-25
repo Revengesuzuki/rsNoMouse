@@ -56,7 +56,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 11. Visible child windows that UI Automation leaves out are added to the list. Only under a window, pane, group or tab, because child windows of anything else are its parts, and only for Win32 and WinForms. One that lies under another counts as off screen.
 12. A stuck Tab on a plain pane is "unsure". The pane may draw its own controls and move between them unseen.
 13. If Tab leaves the focus in place, types nothing and changes the picture, the area seems to move the focus itself. It gets up to 30 Tabs to let the focus out.
-14. The window is cut into squares of 40 pixels. If at least half of the squares with something drawn in them touch no known control, the window is "not checked". Containers such as panes do not count as known.
+14. The window is cut into squares of 40 pixels. If more than half (55%) of the squares with something drawn in them touch no known control, the window is "not checked". Containers such as panes do not count as known.
 15. A round in which none of the controls got the focus is "not checked", and nothing in it is "unreachable".
 16. A key is held for 60 ms.
 17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element.
@@ -73,7 +73,11 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 28. In rule 14, a column of squares with nothing but a vertical line in it does not count.
 29. Buttons of a toolbar that has only words on it are menu items to UI Automation. They count as controls when the toolbar is one of Windows' own.
 30. A picture that reports clicks (SS_NOTIFY) and that Tab leaves out is "unsure".
-31. Ids that are window handles or addresses change with every run and stay out of the names in the report. Of the classes of a web page only the first one is used.
+31. If the page shows no control yet, the tool looks again for up to 12 seconds.
+32. If another window takes the front, the walk waits three seconds, comes back and starts again, once. If the keys of `--leave` minimized the window, it goes on without them.
+33. If the focus never leaves the window itself, the window is left and entered once, as with Alt+Tab. If Tab works after that, the report says so.
+34. Straight lines do not count as something drawn. Since then the limit in rule 14 is 55%: of 43 windows, the ones that draw everything have 59 to 100, the others at most 50.
+35. Ids that are window handles or addresses change with every run and stay out of the names in the report. Of the classes of a web page only the first one is used.
 
 ## Safety
 
@@ -94,7 +98,7 @@ C++20 and CMake, no third-party libraries.
 
 ## Dates
 
-- Done on 25 December: `core`, recordings, planted-fault window, the Windows side, the Action, field runs, 0.1.0 to 0.3.0, accepted findings, the picture.
+- Done on 25 December: `core`, recordings, planted-fault window, the Windows side, the Action, field runs, 0.1.0 to 0.4.0, accepted findings, the picture, the way past dialogs and editors.
 - 10 January: if wrong alarms are well above 1 in 10 by then, the README says so.
 - 20 January: end of new work. The field test on at least 20 programs with every finding checked by hand is done.
 - From 21 January: checks and fixes only. Final version ready on 23 January, last day 25 January.
@@ -103,7 +107,7 @@ Target for the field test: at most 1 wrong alarm in 10 "unreachable" verdicts. I
 
 ## Not planned
 
-Web pages, macOS, Linux, trying the arrow keys by default, pressing the buttons it finds. Focus that is lost after a button is pressed cannot be found, because the tool never presses one.
+Web pages, macOS, Linux, trying the arrow keys by default, pressing buttons that nobody named. Focus that is lost after a button is pressed cannot be found, because the tool never presses one.
 
 ## What the later runs showed, 25 December
 
@@ -179,9 +183,34 @@ Web technology:
 - Eight classic programs in the same runs gave two more "no name", both right.
 - All runs with real programs so far: "unreachable" 8 times, 6 right and 2 wrong. "No name" since the settings run: 27 right, 2 wrong.
 
+## Walks that stopped halfway, 25 December, late
+
+The eleven web programs that had ended as "not checked" were taken apart with their saved walks, then walked again. Each cause has a planted window now.
+
+| Cause | Programs | Now |
+|---|---|---|
+| a dialog keeps the focus | 3 | `--dismiss` got two of them through. In the third the focus stays on the page after the dialog is gone |
+| an editor keeps Tab | 3 | not checked. Two are older editors without a key to leave. In the third Ctrl+M minimizes the window |
+| the page was still loading | 1 | done, rule 31 |
+| the program ignored Tab until it was entered again | 1 | done, rule 33. The report tells it, because a person has to do the same |
+| lines counted as drawn content | 1 | done, rule 34 |
+| the old web engine shows no controls, even after 12 seconds | 1 | not checked |
+| another window of the program stays in front | 1 | not checked, the report names the window it did see |
+
+Decisions:
+
+- `--dismiss` presses a button through UI Automation, because the user names it. No key is sent. If there are two with that name outside the frame, the tool stops. If there is none, for example on the second start, the walk goes on and says so.
+- `--leave` sends the keys only where Tab, and then Ctrl+Tab, did not help. The report suggests Ctrl+M for the two editors that document it, CodeMirror 6 and Monaco, and does not send it unasked: many web programs use it to minimize.
+
+More programs:
+
+- 29 new ones, drawn with the seed 20270110 from 559 open-source programs that are a zip or 7z on GitHub, without network tools and system tools. A few of the earlier groups may be among them, their lists were not kept.
+- 14 settings and search dialogs of classic programs.
+- "Unreachable" did not come up in any of these 43 windows. The count stays at 8, 6 right and 2 wrong. One "trap", the first in a real program, and it is right: the box drops every key that is not a digit, Tab included.
+- 52 "no name". 29 were looked up and are right.
+
 ## Next
 
 1. Try the Action from another repository once this one is public.
-2. Welcome dialogs stop many walks. `--open` cannot close them, and Esc and Enter stay forbidden. Perhaps a second run with a prepared profile is the honest answer; the README could say how.
-3. Editors that keep Tab end as "not checked" together with everything around them. See whether Ctrl+Tab or F6 is worth a word in the report when the program declares it.
-4. From 21 January: checks and fixes only.
+2. "Unreachable" is too rare in start windows and dialogs to give a rate. More of the same will not change that. Programs that declare buttons without a Tab stop in their source are the better place to look.
+3. From 21 January: checks and fixes only. Final version on 23 January.
