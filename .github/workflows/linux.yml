@@ -1,0 +1,19 @@
+name: linux
+on:
+  push:
+    paths: ['src/**', 'tests/**', 'CMakeLists.txt', '.github/workflows/linux.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux
+  cancel-in-progress: true
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build -DNOMOUSE_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug
+      - run: cmake --build build -j
+      - run: ctest --test-dir build --output-on-failure
