@@ -18,7 +18,8 @@ elseif(MODE STREQUAL commands)
   set(exit 0)
   set(want "${printed}" [[the menu entry \"Edit > Reset\" (Alt+E R, or Ctrl+R) sends the same command]]
     [[the menu entry \"Edit > Same words...\" (Alt+E S) has the same name]] [[everything in it has another key, for example the menu entry \"Edit > More > Cut\" (Alt+E M C)]]
-    [[No other key and no menu entry was found for Button \"Paste\""]])
+    [[No other key and no menu entry was found for Button \"Paste\""]]
+    [["verdict":"unsure","what":"Image without a name]])
 elseif(MODE STREQUAL page)
   set(exit 1)
   set(want "${printed}" [["verdict":"unreachable","what":"Button \"Forgotten on page\""]])

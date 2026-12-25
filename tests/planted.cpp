@@ -109,6 +109,8 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
             SendMessageW(t, TB_ADDBITMAP, 0, reinterpret_cast<LPARAM>(&pictures));
             SendMessageW(t, TB_ADDBUTTONSW, 2, reinterpret_cast<LPARAM>(buttons));
         };
+        HWND picture = add(L"STATIC", L"", WS_GROUP | SS_ICON | SS_NOTIFY, 350, 100, 32, 32);
+        SendMessageW(picture, STM_SETICON, reinterpret_cast<WPARAM>(LoadIconW(nullptr, IDI_INFORMATION)), 0);
         tools(180, 73, L"Cut", 74, L"Copy");
         tools(220, 73, L"Cut", 75, L"Paste");
     }
