@@ -249,7 +249,12 @@ TEST("menu items as Tab stops") {
     int bar = w.add(Type::MenuBar, ""), file = w.stop(Type::MenuItem, "File", bar);
     w.stop(Type::Button, "Run");
     int lost = w.dead(Type::Button, "Lost");
+    // Its entries cannot be seen, and one of them may do what the button does.
+    CHECK(is(w.run(), lost, Verdict::Unsure));
+    CHECK(about(w.run(), lost)->why.find("(File)") != std::string::npos);
+    w.r.menu = {{"File > Open", "Open", "Alt+F O", "", 0}};
     CHECK(is(w.run(), lost, Verdict::Unreachable));
+    w.r.menu.clear();
     w.now = file;
     w.swallows = {file};
     Report r = w.run();
@@ -805,4 +810,31 @@ TEST("an editor with a key of its own to leave it") {
     CHECK(!r.complete && is(r, box, Verdict::Unsure) && !about(r, lost));
     CHECK(r.findings.back().why.find("--leave") == std::string::npos);
     CHECK(int(w.r.steps.size()) < 20);
+}
+
+TEST("number pads") {
+    FakeWindow w;
+    w.stop(Type::Edit, "Sum");
+    w.stop(Type::Button, "Copy");
+    int pad = w.add(Type::Group, "Keys"), first = -1;
+    for (const char* k : {"7", "8", "9", "4", "5", "6", "1", "2", "3", "0", "cos"}) { int b = w.dead(Type::Button, k, pad); if (first < 0) first = b; }
+    int other = w.dead(Type::Button, "Reset");
+    Report r = w.run();
+    CHECK(r.count(Verdict::Unreachable) == 1 && is(r, other, Verdict::Unreachable));
+    CHECK(r.count(Verdict::Unsure) == 1 && is(r, first, Verdict::Unsure) && about(r, first)->count == 11);
+    // Nine digits are not a keypad, they may be pages.
+    w[first].name = "Next";
+    CHECK(w.run().count(Verdict::Unreachable) == 12);
+}
+
+TEST("ids that change with every run") {
+    Element e;
+    e.type = Type::Edit;
+    e.automationId = "QApplication.window-4e43b725-b440-46ab-9d27-0123456789ab.Editor";
+    e.className = "Editor";
+    CHECK(describe(e) == "Edit without a name, class Editor");
+    e.className = "Avalonia-7c649a48-9b97-4566-a5e8-4d411624d39a";
+    CHECK(describe(e) == "Edit without a name");
+    e.automationId = "page-12345678-tab";
+    CHECK(describe(e) == "Edit without a name, id page-12345678-tab");
 }

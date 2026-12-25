@@ -38,7 +38,7 @@ elseif(MODE STREQUAL asleep)
   set(note [[Tab did nothing until the window had been left]])
 elseif(MODE STREQUAL described)
   set(exit 0)
-  set(want "${printed}" [["verdict":"other key","what":"Button \"Print\"","where":"Window \"Planted faults\"","why":"Tab does not stop here; its text mentions Ctrl+P"]]
+  set(want "${printed}" [[its text mentions Ctrl+P","count":1,"rect":[78,136]]
     [["verdict":"unsure","what":"Button without a name]])
 elseif(MODE STREQUAL keeper)
   set(options --leave ctrl+m)
