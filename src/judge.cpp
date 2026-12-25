@@ -39,6 +39,9 @@ std::string plain(const std::string& s) {
     return out;
 }
 
+// Qt gives a combo box the "access key" Down, which only opens it once it has the focus.
+bool opensFrom(const std::string& k) { return !k.empty() && k != "Down" && k != "Up" && k != "Left" && k != "Right"; }
+
 struct Judge {
     const Recording& r;
     Report out;
@@ -139,7 +142,10 @@ struct Judge {
             else if (int t = textInside(int(i)); control && t > 0) add(Verdict::Unsure, int(i), "it got focus and has no name of its own, but the text \"" + all[t].name + "\" is inside it");
             else if (!control) {
                 if (holder(e.type) || e.type == Type::Custom) add(Verdict::Unsure, int(i), "it got focus and has no name, but a screen reader may read what is inside");
-            } else if (!blank(e.help)) add(Verdict::Unsure, int(i), "it got focus and has no name, only the help text \"" + e.help + "\"");
+            } else if (int p = e.parent; p > 0 && e.type == Type::Edit && (all[p].type == Type::Edit || all[p].type == Type::ComboBox || all[p].type == Type::Spinner) && !blank(all[p].name))
+                add(Verdict::Unsure, int(i), "it got focus and has no name, but it is the inner part of " + describe(all[p]));
+            else if (e.late) add(Verdict::Unsure, int(i), "it got focus and has no name, but it was missing from the list, so what it belongs to is not known");
+            else if (!blank(e.help)) add(Verdict::Unsure, int(i), "it got focus and has no name, only the help text \"" + e.help + "\"");
             else add(Verdict::NoName, int(i), "it got focus, and its name is empty");
         }
     }
@@ -243,7 +249,9 @@ struct Judge {
         // Some toolkits make the menu bar a Tab stop. That is fine unless Tab never leaves it.
         bool menuOnly = !w.forward.stops.empty();
         for (int i : w.forward.stops) menuOnly &= all[i].type == Type::MenuItem || all[i].type == Type::Menu || all[i].type == Type::MenuBar;
-        if (menuOnly && (w.forward.end == End::Round || w.forward.end == End::Stuck)) return stop("the keyboard stayed inside a menu");
+        bool inMenu = menuOnly && (w.forward.end == End::Round || w.forward.end == End::Stuck);
+        if (r.sameWindow && (inMenu || r.start.menu)) return stop("the opening keys opened a menu and picked nothing in it, so no window came up. Add the letter of a menu entry");
+        if (inMenu) return stop("the keyboard stayed inside a menu");
 
         auto ended = [](const Pass& p) { return p.end == End::Round || p.end == End::Stuck; };
         const Pass& last = ended(w.forward) ? w.back : w.forward;
@@ -353,16 +361,17 @@ struct Judge {
         const Walk& w = out.walk;
         auto say = [&](Verdict v, std::string why) { add(v, i, std::move(why), count); };
 
-        if (!e.accessKey.empty()) return say(Verdict::OtherKey, "Tab does not stop here; it declares the access key " + e.accessKey);
+        if (opensFrom(e.accessKey)) return say(Verdict::OtherKey, "Tab does not stop here; it declares the access key " + e.accessKey);
+        if (e.shortcut == "Enter" || e.shortcut == "Esc") return say(Verdict::OtherKey, "Tab does not stop here; in a Windows dialog " + e.shortcut + " presses it");
         if (!e.shortcut.empty()) return say(Verdict::OtherKey, "Tab does not stop here; it declares the shortcut " + e.shortcut);
         for (const std::string* s : {&e.name, &e.help}) if (std::string k = shortcutIn(*s); !k.empty()) return say(Verdict::OtherKey, "Tab does not stop here; its text mentions " + k);
         if (windowButton(e, r.window)) return say(Verdict::OtherKey, "Tab does not stop here; Windows offers Alt+Space and Alt+F4 for this");
-        // "&Name:" in front of a box moves the focus into the box.
-        if (i > 0 && (e.type == Type::Edit || e.type == Type::ComboBox || holder(e.type)))
-            for (int k = i - 1; k > 0; k--) if (all[k].parent == e.parent) {
-                if (all[k].type == Type::Text && !all[k].accessKey.empty()) return say(Verdict::OtherKey, "Tab does not stop here; the label in front declares " + all[k].accessKey);
-                break;
-            }
+        // "&Name:" moves the focus to the control behind it.
+        for (int k = i - 1; k > 0; k--) if (all[k].parent == e.parent) {
+            if (all[k].type == Type::Text && opensFrom(all[k].accessKey)) return say(Verdict::OtherKey, "Tab does not stop here; the label in front declares " + all[k].accessKey);
+            break;
+        }
+        if (e.arrows > 0 && w.reached[size_t(e.arrows)]) return say(Verdict::ArrowKeys, "Tab does not stop here; in a dialog the arrow keys lead here from " + describe(all[size_t(e.arrows)]) + ". They were not tried");
 
         if (w.conflict) return say(Verdict::Unsure, "Tab did not stop here, but UI Automation and Win32 disagreed about the focus during the walk");
         if (w.strange || w.late) return say(Verdict::Unsure, "Tab did not stop here, but the focus also went to controls that were missing from the list");

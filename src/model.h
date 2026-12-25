@@ -36,6 +36,7 @@ struct Element {
     bool late = false;               // missing from the list until it got focus
     bool added = false;              // UI Automation left it out, the list of child windows had it
     std::optional<bool> tabStop;     // WS_TABSTOP, only for controls with their own window
+    int arrows = -1;                 // no Tab stop, but in a dialog the arrow keys lead here from this element
 };
 
 // The only keys the walk can send. Enter, Space and Esc have no value here on purpose,

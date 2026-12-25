@@ -148,9 +148,11 @@ Recording readRecording(std::string_view json) {
         x.late = flag(e, "late", false);
         x.added = flag(e, "added", false);
         if (e.find("tabStop")) x.tabStop = flag(e, "tabStop", false);
+        x.arrows = number(e, "arrows", -1);
         r.elements.push_back(std::move(x));
     }
     int count = int(r.elements.size());
+    for (const Element& e : r.elements) if (e.arrows >= count) throw std::runtime_error("recording: arrows point past the element list");
     if (auto s = j.find("start")) r.start = step(*s, count);
     if (auto list = j.find("steps")) for (const Json& s : list->items) r.steps.push_back(step(s, count));
     return r;
@@ -187,6 +189,7 @@ std::string writeRecording(const Recording& r) {
         x.flag("late", e.late, false);
         x.flag("added", e.added, false);
         if (e.tabStop) x.raw("tabStop", *e.tabStop ? "true" : "false");
+        x.number("arrows", e.arrows, -1);
         list += (list.size() > 1 ? ",\n " : "\n ") + x.end();
     }
     w.raw("elements", list + "]");
