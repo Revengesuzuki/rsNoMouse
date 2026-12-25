@@ -7,6 +7,8 @@
 // "planted painting" a large drawn area that never takes the focus.
 // "planted held" has a box that handles Tab itself, but only while the key is down.
 // "planted hang" stops answering after a second.
+// "planted greeting" shows a small window first and closes it while its list is being read.
+// "planted menu" has a menu that Alt+F opens.
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -67,11 +69,24 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     c.lpfnWndProc = canvas;
     c.lpszClassName = L"rsCanvas";
     RegisterClassW(&c);
+    if (wcsstr(args, L"greeting")) {
+        HWND hello = CreateWindowW(L"STATIC", L"Loading", WS_POPUP | WS_VISIBLE | WS_CAPTION, 200, 200, 300, 120, nullptr, nullptr, app, nullptr);
+        MSG m;
+        for (ULONGLONG end = GetTickCount64() + 3000; GetTickCount64() < end; Sleep(10)) while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+        DestroyWindow(hello);
+    }
     HWND top = CreateWindowW(L"rsPlanted", L"Planted faults", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 60, 520, 420, nullptr, nullptr, app, nullptr);
     auto add = [&](const wchar_t* kind, const wchar_t* text, DWORD style, int x, int y, int w = 140, int h = 26) {
         return CreateWindowW(kind, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, top, nullptr, app, nullptr);
     };
-    bool good = wcsstr(args, L"good");
+    if (wcsstr(args, L"menu")) {
+        HMENU bar = CreateMenu(), file = CreatePopupMenu();
+        AppendMenuW(file, MF_STRING, 1, L"&Settings...");
+        AppendMenuW(file, MF_STRING, 2, L"&Other...");
+        AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(file), L"&File");
+        SetMenu(top, bar);
+    }
+    bool good = wcsstr(args, L"good") || wcsstr(args, L"greeting") || wcsstr(args, L"menu");
     HWND first = add(L"BUTTON", L"Reachable", WS_TABSTOP, 10, 10);
     add(L"BUTTON", L"&Printed key", 0, 10, 80);
     add(L"BUTTON", L"Switched off", WS_TABSTOP | WS_DISABLED, 10, 115);
@@ -81,9 +96,11 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     bool taking = wcsstr(args, L"canvas"), painting = wcsstr(args, L"painting");
     if (taking || painting) add(L"rsCanvas", L"", taking ? WS_TABSTOP : 0, 200, 170, 290, 200);
     if (!good && !wcsstr(args, L"held") && !taking && !painting && !wcsstr(args, L"page")) {
-        add(L"BUTTON", L"Forgotten", 0, 10, 45);
-        add(L"BUTTON", L"Forgotten tick", BS_AUTOCHECKBOX, 200, 140);
-        add(L"BUTTON", L"", WS_TABSTOP, 10, 185);
+        // In one group the arrow keys lead from one to the next, so each of these has its own.
+        add(L"BUTTON", L"Forgotten", WS_GROUP, 10, 45);
+        add(L"BUTTON", L"Forgotten tick", WS_GROUP | BS_AUTOCHECKBOX, 200, 140);
+        add(L"BUTTON", L"", WS_GROUP | WS_TABSTOP, 10, 185);
+        add(L"BUTTON", L"Arrows only", 0, 350, 10, 130);
     }
     bool trap = wcsstr(args, L"trap"), editor = wcsstr(args, L"editor"), hold = wcsstr(args, L"held");
     if (trap || editor || hold) {
@@ -96,7 +113,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         SetWindowLongPtrW(host, GWL_EXSTYLE, WS_EX_CONTROLPARENT);
         HWND page = CreateWindowExW(WS_EX_CONTROLPARENT, L"rsPlanted", L"General", WS_POPUP | WS_CAPTION, 0, 0, 150, 200, top, nullptr, app, nullptr);
         CreateWindowW(L"BUTTON", L"Page tick", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, 5, 5, 130, 26, page, nullptr, app, nullptr);
-        CreateWindowW(L"BUTTON", L"Forgotten on page", WS_CHILD | WS_VISIBLE, 5, 40, 130, 26, page, nullptr, app, nullptr);
+        CreateWindowW(L"BUTTON", L"Forgotten on page", WS_CHILD | WS_VISIBLE | WS_GROUP, 5, 40, 130, 26, page, nullptr, app, nullptr);
         SetWindowLongPtrW(page, GWL_STYLE, WS_CHILD);
         SetParent(page, host);
         SetWindowPos(page, HWND_TOP, 0, 0, 150, 200, SWP_FRAMECHANGED | SWP_SHOWWINDOW);

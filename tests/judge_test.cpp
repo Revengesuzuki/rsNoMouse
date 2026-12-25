@@ -569,3 +569,67 @@ TEST("nothing to look at") {
     CHECK(r.exitCode() == 2);
     CHECK(r.findings.size() == 1 && r.findings[0].why == none.problem);
 }
+
+TEST("in a dialog the arrow keys reach what Tab leaves out") {
+    FakeWindow w;
+    int ok = w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int a = w.add(Type::Button, "Reset"), b = w.add(Type::Button, "Browse");
+    w[a].tabStop = w[b].tabStop = false;
+    w[a].arrows = ok;
+    Report r = w.run();
+    CHECK(is(r, a, Verdict::ArrowKeys));
+    CHECK(is(r, b, Verdict::Unreachable));
+    // The arrows only help from a control that got the focus itself.
+    int shut = w.add(Type::Button, "Never");
+    w[shut].tabStop = false;
+    w[a].arrows = shut;
+    CHECK(is(w.run(), a, Verdict::Unreachable));
+}
+
+TEST("Enter and Esc press two buttons of a dialog") {
+    FakeWindow w;
+    w.stop(Type::Edit, "Name");
+    w.stop(Type::Edit, "Folder");
+    int a = w.add(Type::Button, "Close");
+    w[a].tabStop = false;
+    w[a].shortcut = "Esc";
+    Report r = w.run();
+    CHECK(is(r, a, Verdict::OtherKey));
+    CHECK(about(r, a)->why.find("in a Windows dialog Esc presses it") != std::string::npos);
+}
+
+TEST("a label with a key leads to the button behind it") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int label = w.add(Type::Text, "Color:");
+    w[label].accessKey = "Alt+C";
+    int a = w.add(Type::Button, "Choose"), b = w.add(Type::ComboBox, "Font");
+    w[a].tabStop = w[b].tabStop = false;
+    w[b].accessKey = "Down";                       // Qt says this about every combo box
+    Report r = w.run();
+    CHECK(is(r, a, Verdict::OtherKey));
+    CHECK(is(r, b, Verdict::Unreachable));
+}
+
+TEST("the inner part of a box with a name") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    int box = w.add(Type::ComboBox, "Comment:"), bare = w.add(Type::ComboBox, "");
+    int a = w.stop(Type::Edit, "", box), b = w.stop(Type::Edit, "", bare), c = w.stop(Type::Button, "", box);
+    Report r = w.run();
+    CHECK(is(r, a, Verdict::Unsure));
+    CHECK(is(r, b, Verdict::NoName));
+    CHECK(is(r, c, Verdict::NoName));
+}
+
+TEST("opening keys that end in a menu") {
+    FakeWindow w;
+    int m = w.stop(Type::Menu, "File");
+    w.stop(Type::MenuItem, "Open", m);
+    w.dead(Type::Button, "OK");
+    CHECK(w.run().findings[0].why == "the keyboard stayed inside a menu");
+    w.r.sameWindow = true;
+    CHECK(w.run().findings[0].why.find("the opening keys opened a menu") == 0);
+}

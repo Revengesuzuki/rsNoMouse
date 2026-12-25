@@ -1,9 +1,11 @@
 # Walks the programs given at dispatch time and writes the reports to the job summary.
 # With "k": "?" it looks up the keys for the settings and up to two more dialogs first.
+# "d" holds dialog templates in base64. They are shown without their program, one after the other.
 # Programs only show up as P01, P02 and so on: what we find goes to their owners, not into this repo.
-param([string]$tool, [string]$menukeys)
+param([string]$tool, [string]$menukeys, [string]$dialogs)
 $tool = (Resolve-Path $tool).Path
 $menukeys = (Resolve-Path $menukeys).Path
+$dialogs = (Resolve-Path $dialogs).Path
 $subjects = (Get-Content $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json).inputs.subjects | ConvertFrom-Json
 $work = New-Item -ItemType Directory "$env:RUNNER_TEMP\field" -Force
 $walks = New-Item -ItemType Directory "$env:RUNNER_TEMP\walks" -Force
@@ -57,6 +59,24 @@ foreach ($s in $subjects.s) {
     Say "$id-$n [$k] exit $($p.ExitCode), $($r.focused) of $($r.controls), unexplained $($r.unexplained), added $($r.added): $count"
     foreach ($f in $r.findings) { $total[$f.verdict]++ }
   }
+}
+$n = 0
+if ($subjects.d) { $subjects.d | Set-Content pool.txt }
+foreach ($d in $subjects.d) {
+  $n++
+  $id = 'D{0:d2}' -f $n
+  if ($clock.Elapsed.TotalMinutes -gt $subjects.minutes) { Say "$id and later: out of time"; break }
+  $p = Start-Process $dialogs "pool.txt $n `"$walks\$id.txt`"" -PassThru
+  $null = $p.Handle
+  if (-not $p.WaitForExit(15000)) { $p.Kill(); Say "$id arrows: timeout" } elseif ($p.ExitCode) { Say "$id not shown, $($p.ExitCode)"; continue }
+  Remove-Item r.json -ErrorAction Ignore
+  $p = Start-Process $tool "--wait 500 --json r.json --record `"$walks\$id.json`" -- `"$dialogs`" pool.txt $n" -RedirectStandardOutput r.txt -PassThru
+  $null = $p.Handle
+  if (-not $p.WaitForExit(120000)) { $p.Kill(); Say "$id timeout"; continue }
+  $r = Get-Content r.json -Raw -ErrorAction Ignore | ConvertFrom-Json
+  $count = @($r.findings | Group-Object verdict | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '
+  Say "$id exit $($p.ExitCode), $($r.focused) of $($r.controls): $count"
+  foreach ($f in $r.findings) { $total[$f.verdict]++ }
 }
 Say "all windows: $(@($total.Keys | Sort-Object | ForEach-Object { "$_ $($total[$_])" }) -join ', '); $([int]$clock.Elapsed.TotalSeconds) s"
 "~~~text`n$out`n~~~" | Add-Content $env:GITHUB_STEP_SUMMARY
