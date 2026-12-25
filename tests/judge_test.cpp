@@ -852,3 +852,119 @@ TEST("ids that change with every run") {
     e.automationId = "page-12345678-tab";
     CHECK(describe(e) == "Edit without a name, id page-12345678-tab");
 }
+
+TEST("a button with a menu in it") {
+    FakeWindow w;
+    int menu = w.stop(Type::Button, "Profiles");
+    w.stop(Type::Button, "Test");
+    int start = w.dead(Type::Button, "Start"), box = w.dead(Type::CheckBox, "Mirror");
+    CHECK(is(w.run(), start, Verdict::Unreachable));
+    // Qt does not tell that there is a menu. An icon alone is no reason to think so.
+    w[menu].framework = "Qt";
+    w[menu].className = "QToolButton";
+    Report r = w.run();
+    CHECK(is(r, start, Verdict::Unsure) && about(r, start)->why.find("Button \"Profiles\", which may open a menu") != std::string::npos);
+    CHECK(is(r, box, Verdict::Unreachable));
+    w[menu].name = "\xF0\x9F\x94\xA8";
+    CHECK(is(w.run(), start, Verdict::Unreachable));
+    // Other toolkits do.
+    w[menu].framework = "Win32";
+    w[menu].popup = true;
+    r = w.run();
+    CHECK(is(r, start, Verdict::Unsure) && about(r, start)->why.find("which opens a menu") != std::string::npos);
+    w[menu].popup = false;
+    w[menu].type = Type::SplitButton;
+    CHECK(is(w.run(), start, Verdict::Unsure));
+    // A menu that Tab does not reach either is no way out, and on a web page the button says more often that it opens a part of the page.
+    w.order.erase(w.order.begin());
+    w.stop(Type::Button, "Next");
+    CHECK(is(w.run(), start, Verdict::Unreachable));
+    w.order.push_back(menu);
+    w[menu].framework = "Chrome";
+    CHECK(is(w.run(), start, Verdict::Unreachable));
+}
+
+TEST("stops that are only known as the window") {
+    FakeWindow w;
+    w.stop(Type::Button, "One");
+    // Five parts in a row that no element stands for.
+    std::vector<int> parts;
+    for (int i = 0; i < 5; i++) { int p = w.stop(Type::Custom, ""); parts.push_back(p); }
+    w.stop(Type::Button, "Two");
+    int lost = w.dead(Type::Button, "Lost");
+    w.run();
+    auto hide = [&](Step& s) { if (std::find(parts.begin(), parts.end(), s.uia) != parts.end()) { s.uia = 0; s.win32 = 0; } };
+    for (Step& s : w.r.steps) hide(s);
+    Report r = judge(w.r);
+    CHECK(r.complete && r.focused == 2 && r.walk.unseen == 5);
+    CHECK(is(r, lost, Verdict::Unsure) && about(r, lost)->why.find("only knows as the window itself") != std::string::npos);
+
+    // It never comes back to a control.
+    FakeWindow end;
+    int one = end.stop(Type::Button, "One");
+    end.stop(Type::Button, "Two");
+    end.now = one;
+    end.r.start = end.see(Key::None);
+    Step first = end.see(Key::Tab);
+    first.uia = one + 1;
+    end.r.steps = {first};
+    for (int i = 0; i < maxUnseen; i++) { Step s; s.key = Key::Tab; s.uia = s.win32 = 0; end.r.steps.push_back(s); }
+    r = judge(end.r);
+    CHECK(r.exitCode() == 2 && r.walk.forward.end == End::NoFocus);
+    CHECK(r.findings[0].why == "after 1 control the focus went to something that Windows only knows as the window itself, and 20 more keys did not lead out of it");
+    // Walks saved by 0.4.1 and before end after three.
+    end.r.steps.resize(4);
+    r = judge(end.r);
+    CHECK(r.exitCode() == 2 && r.findings[0].why.find("and 3 more keys") != std::string::npos);
+}
+
+TEST("a list that draws itself") {
+    FakeWindow w;
+    int list = w.stop(Type::Pane, "");
+    int open = w.stop(Type::Button, "Open");
+    w.stop(Type::Button, "Cancel");
+    w[list].rect = {0, 0, 400, 360};
+    w[open].rect = {0, 360, 400, 40};
+    allDrawn(w, 0, 0, 50, 50);
+    Report r = w.run();
+    CHECK(r.exitCode() == 0 && is(r, list, Verdict::Unsure) && r.unexplained == 0);
+    // Without a second control next to it this may be a program that draws everything.
+    w[open].type = Type::Pane;
+    CHECK(w.run().exitCode() == 2);
+    w[open].type = Type::Button;
+    // A control in it that Tab leaves out shows that it is not one control.
+    w.dead(Type::Button, "Lost", list);
+    CHECK(w.run().count(Verdict::NotChecked) == 1);
+    // And one that never gets the focus explains nothing.
+    w.r.elements.pop_back();
+    w.order.erase(w.order.begin());
+    CHECK(w.run().exitCode() == 2);
+}
+
+TEST("ids of Delphi and Lazarus") {
+    Element e;
+    e.type = Type::Pane;
+    e.framework = "Win32";
+    e.automationId = "66194";
+    e.className = "TVirtualStringTree";
+    CHECK(describe(e) == "Pane without a name, class TVirtualStringTree");
+    e.className = "Window";
+    CHECK(describe(e) == "Pane without a name, class Window");
+    e.className = "Button";
+    CHECK(describe(e) == "Pane without a name, id 66194");
+}
+
+TEST("a table that Tab does not get out of") {
+    FakeWindow w;
+    int table = w.add(Type::DataGrid, "Hosts");
+    int a = w.stop(Type::DataItem, "A", table);
+    w.stop(Type::DataItem, "B", table);
+    int c = w.stop(Type::DataItem, "C", table);
+    w.add(Type::Button, "Save");
+    w.now = a;
+    w.jump[c] = c;
+    w.jumpBack[a] = a;
+    Report r = w.run();
+    CHECK(r.exitCode() == 2 && is(r, table, Verdict::Unsure) && !about(r, c));
+    CHECK(about(r, table)->why.find("from cell to cell") != std::string::npos);
+}

@@ -15,6 +15,8 @@
 // "planted visitor" gets another window in front of it after the second Tab, for a second.
 // "planted asleep" ignores Tab until it has been left and entered again.
 // "planted described" has a button without a Tab stop and one without a name, and both have a description as Qt makes them from tooltips.
+// "planted locked" shows a dialog after the second Tab and does not take anything else until it is answered.
+// "planted proxy" names itself when it is asked for the focus, as a Qt window with a focus proxy does. Its three buttons are drawn.
 // "planted keeper" has an editor that types Tab until Ctrl+M is pressed.
 #ifndef UNICODE
 #define UNICODE
@@ -54,6 +56,7 @@ static LRESULT CALLBACK keeper(HWND h, UINT m, WPARAM w, LPARAM l) {
     return CallWindowProcW(edit, h, m, w, l);
 }
 static HWND mainWindow, firstControl;
+static bool locked = false;
 static LRESULT CALLBACK notice(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_COMMAND || m == WM_TIMER) {
         EnableWindow(mainWindow, TRUE);
@@ -82,7 +85,99 @@ static LRESULT CALLBACK canvas(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     return DefWindowProcW(h, m, w, l);
 }
+// Just enough of UI Automation for a window with three buttons in it. Part 0 is the window.
+static bool proxied = false;
+// Looked up by name, because MinGW has no library for them.
+template <class F> static F core(const char* name) { return reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(LoadLibraryW(L"uiautomationcore.dll"), name))); }
+static RECT place(int part) { return {20, part * 90 - 60, 420, part * 90}; }
+class Drawn : public IRawElementProviderSimple, public IRawElementProviderFragment, public IRawElementProviderFragmentRoot {
+public:
+    Drawn(HWND window, int part) : window_(window), part_(part) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
+        if (id == __uuidof(IUnknown) || id == __uuidof(IRawElementProviderSimple)) *out = static_cast<IRawElementProviderSimple*>(this);
+        else if (id == __uuidof(IRawElementProviderFragment)) *out = static_cast<IRawElementProviderFragment*>(this);
+        else if (id == __uuidof(IRawElementProviderFragmentRoot) && part_ == 0) *out = static_cast<IRawElementProviderFragmentRoot*>(this);
+        else { *out = nullptr; return E_NOINTERFACE; }
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ULONG(InterlockedIncrement(&count_)); }
+    ULONG STDMETHODCALLTYPE Release() override { const LONG n = InterlockedDecrement(&count_); if (!n) delete this; return ULONG(n); }
+
+    HRESULT STDMETHODCALLTYPE get_ProviderOptions(ProviderOptions* out) override { *out = ProviderOptions_ServerSideProvider; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID, IUnknown** out) override { *out = nullptr; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID id, VARIANT* out) override {
+        VariantInit(out);
+        auto yes = [&](bool v) { out->vt = VT_BOOL; out->boolVal = v ? VARIANT_TRUE : VARIANT_FALSE; };
+        if (id == UIA_HasKeyboardFocusPropertyId) yes(part_ == 0 ? GetForegroundWindow() == window_ : lit + 1 == part_);
+        else if (id == UIA_IsKeyboardFocusablePropertyId) yes(true);
+        else if (part_ && id == UIA_ControlTypePropertyId) { out->vt = VT_I4; out->lVal = UIA_ButtonControlTypeId; }
+        else if (part_ && id == UIA_NamePropertyId) { out->vt = VT_BSTR; out->bstrVal = SysAllocString(part_ == 1 ? L"One" : part_ == 2 ? L"Two" : L"Three"); }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple** out) override { *out = nullptr; return part_ ? S_OK : core<decltype(&UiaHostProviderFromHwnd)>("UiaHostProviderFromHwnd")(window_, out); }
+
+    HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection way, IRawElementProviderFragment** out) override {
+        int to = -1;
+        if (part_ == 0) to = way == NavigateDirection_FirstChild ? 1 : way == NavigateDirection_LastChild ? 3 : -1;
+        else if (way == NavigateDirection_Parent) to = 0;
+        else if (way == NavigateDirection_NextSibling && part_ < 3) to = part_ + 1;
+        else if (way == NavigateDirection_PreviousSibling && part_ > 1) to = part_ - 1;
+        *out = to < 0 ? nullptr : new Drawn(window_, to);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** out) override {
+        *out = nullptr;
+        if (!part_) return S_OK;
+        const int id[] = {UiaAppendRuntimeId, part_};
+        *out = SafeArrayCreateVector(VT_I4, 0, 2);
+        for (LONG i = 0; i < 2; i++) SafeArrayPutElement(*out, &i, const_cast<int*>(&id[i]));
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect* out) override {
+        RECT r = place(part_);
+        if (!part_) GetClientRect(window_, &r);
+        POINT at{r.left, r.top};
+        ClientToScreen(window_, &at);
+        *out = {double(at.x), double(at.y), double(r.right - r.left), double(r.bottom - r.top)};
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** out) override { *out = nullptr; return S_OK; }
+    HRESULT STDMETHODCALLTYPE SetFocus() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE get_FragmentRoot(IRawElementProviderFragmentRoot** out) override { *out = new Drawn(window_, 0); return S_OK; }
+
+    HRESULT STDMETHODCALLTYPE ElementProviderFromPoint(double, double, IRawElementProviderFragment** out) override { *out = nullptr; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetFocus(IRawElementProviderFragment** out) override { *out = new Drawn(window_, 0); return S_OK; }
+private:
+    virtual ~Drawn() = default;
+    HWND window_;
+    int part_;
+    LONG count_ = 1;
+};
+static bool drawnWindow(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& answer) {
+    answer = 0;
+    if (m == WM_GETOBJECT && static_cast<LONG>(l) == static_cast<LONG>(UiaRootObjectId)) {
+        Drawn* root = new Drawn(h, 0);
+        answer = core<decltype(&UiaReturnRawElementProvider)>("UiaReturnRawElementProvider")(h, w, l, root);
+        root->Release();
+        return true;
+    }
+    if (m == WM_KEYDOWN && w == VK_TAB) { lit = (lit + (GetKeyState(VK_SHIFT) < 0 ? 2 : 1)) % 3; InvalidateRect(h, nullptr, TRUE); return true; }
+    if (m == WM_PAINT) {
+        PAINTSTRUCT p;
+        HDC d = BeginPaint(h, &p);
+        for (int i = 1; i <= 3; i++) {
+            RECT r = place(i);
+            FillRect(d, &r, static_cast<HBRUSH>(GetStockObject(i == lit + 1 ? BLACK_BRUSH : WHITE_BRUSH)));
+            DrawTextW(d, L"a button that is only drawn", -1, &r, DT_CENTER);
+        }
+        EndPaint(h, &p);
+        return true;
+    }
+    return false;
+}
 static LRESULT CALLBACK window(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (LRESULT answer; proxied && drawnWindow(h, m, w, l, answer)) return answer;
     if (m == WM_TIMER) Sleep(INFINITE);
     if (m == WM_ACTIVATE && asleep && tabs > 0 && LOWORD(w) != WA_INACTIVE) { asleep = false; SetFocus(firstControl); return 0; }
     if (m == WM_DESTROY && !(GetWindowLongPtrW(h, GWL_STYLE) & WS_CHILD)) { PostQuitMessage(0); return 0; }
@@ -109,10 +204,16 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         for (ULONGLONG end = GetTickCount64() + 3000; GetTickCount64() < end; Sleep(10)) while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
         DestroyWindow(hello);
     }
+    proxied = wcsstr(args, L"proxy");
     HWND top = CreateWindowW(L"rsPlanted", L"Planted faults", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 60, 520, 420, nullptr, nullptr, app, nullptr);
     if (wcsstr(args, L"loading")) {
         MSG m;
         for (ULONGLONG end = GetTickCount64() + 7000; GetTickCount64() < end; Sleep(10)) while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+    }
+    if (proxied) {
+        MSG m;
+        while (GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m);
+        return 0;
     }
     auto add = [&](const wchar_t* kind, const wchar_t* text, DWORD style, int x, int y, int w = 140, int h = 26) {
         return CreateWindowW(kind, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, top, nullptr, app, nullptr);
@@ -160,8 +261,9 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     bool good = wcsstr(args, L"good") || wcsstr(args, L"greeting") || wcsstr(args, L"menu") || commands;
     const bool keep = wcsstr(args, L"keeper"), welcome = wcsstr(args, L"welcome"), visitor = wcsstr(args, L"visitor");
     asleep = wcsstr(args, L"asleep");
+    locked = wcsstr(args, L"locked");
     const bool described = wcsstr(args, L"described");
-    good |= described || keep || welcome || visitor || asleep || wcsstr(args, L"loading");
+    good |= described || locked || keep || welcome || visitor || asleep || wcsstr(args, L"loading");
     HWND first = add(L"BUTTON", L"Reachable", WS_TABSTOP | (commands ? WS_GROUP : 0), 10, 10);
     add(L"BUTTON", L"&Printed key", 0, 10, 80);
     add(L"BUTTON", L"Switched off", WS_TABSTOP | WS_DISABLED, 10, 115);
@@ -215,6 +317,11 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {
         const bool second = m.message == WM_KEYDOWN && m.wParam == VK_TAB && ++tabs == 2;
         if (asleep || !IsDialogMessageW(top, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
+        if (second && locked) {
+            other = show(L"Question");
+            SetFocus(CreateWindowW(L"BUTTON", L"Answer", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 20, 40, 100, 26, other, nullptr, app, nullptr));
+            EnableWindow(top, FALSE);
+        }
         if (second && visitor) SetTimer(show(L"News"), 1, 1000, nullptr);
     }
     return 0;
