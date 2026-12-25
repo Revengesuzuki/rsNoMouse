@@ -332,6 +332,24 @@ TEST("what nobody accounts for is not called clean") {
     CHECK(w.run().exitCode() == 0);
 }
 
+TEST("a round without one control is not clean") {
+    FakeWindow w;
+    w.stop(Type::Pane, "One");
+    w.stop(Type::Pane, "Two");
+    w.add(Type::Button, "B", w.add(Type::ToolBar, "Bar"));
+    Report r = w.run();
+    CHECK(r.exitCode() == 2);
+}
+
+TEST("parts of Windows' own file dialog") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int b = w.dead(Type::Button, "Search");
+    w[b].framework = "DirectUI";
+    CHECK(is(w.run(), b, Verdict::Unsure));
+}
+
 TEST("a walk that ran out of time says how far it came") {
     FakeWindow w;
     for (int i = 0; i < 9; i++) w.stop(Type::Button, "B" + std::to_string(i));

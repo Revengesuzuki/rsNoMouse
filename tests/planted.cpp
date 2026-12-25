@@ -5,6 +5,7 @@
 // UI Automation leaves such a page out of its list (seen on Windows Server 2025).
 // "planted canvas" has an area that draws three boxes and moves between them with Tab,
 // "planted painting" a large drawn area that never takes the focus.
+// "planted held" has a box that handles Tab itself, but only while the key is down.
 // "planted hang" stops answering after a second.
 #ifndef UNICODE
 #define UNICODE
@@ -16,6 +17,16 @@ static WNDPROC edit;
 static LRESULT CALLBACK swallow(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS;
     if (m == WM_CHAR && w == VK_TAB) return 0;
+    return CallWindowProcW(edit, h, m, w, l);
+}
+static LRESULT CALLBACK held(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS;
+    if (m == WM_CHAR && w == VK_TAB) return 0;
+    if (m == WM_KEYDOWN && w == VK_TAB) {
+        Sleep(20);
+        if (GetAsyncKeyState(VK_TAB) & 0x8000) SetFocus(GetNextDlgTabItem(GetParent(h), h, GetKeyState(VK_SHIFT) < 0));
+        return 0;
+    }
     return CallWindowProcW(edit, h, m, w, l);
 }
 static LRESULT CALLBACK typing(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -69,16 +80,16 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     add(L"BUTTON", L"Tick", WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX, 200, 110);
     bool taking = wcsstr(args, L"canvas"), painting = wcsstr(args, L"painting");
     if (taking || painting) add(L"rsCanvas", L"", taking ? WS_TABSTOP : 0, 200, 170, 290, 200);
-    if (!good && !taking && !painting && !wcsstr(args, L"page")) {
+    if (!good && !wcsstr(args, L"held") && !taking && !painting && !wcsstr(args, L"page")) {
         add(L"BUTTON", L"Forgotten", 0, 10, 45);
         add(L"BUTTON", L"Forgotten tick", BS_AUTOCHECKBOX, 200, 140);
         add(L"BUTTON", L"", WS_TABSTOP, 10, 185);
     }
-    bool trap = wcsstr(args, L"trap"), editor = wcsstr(args, L"editor");
-    if (trap || editor) {
+    bool trap = wcsstr(args, L"trap"), editor = wcsstr(args, L"editor"), hold = wcsstr(args, L"held");
+    if (trap || editor || hold) {
         add(L"STATIC", L"Notes:", 0, 10, 220);
         HWND box = add(L"EDIT", L"text", WS_TABSTOP | WS_BORDER | ES_MULTILINE, 10, 246, 300, 50);
-        edit = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(box, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(trap ? swallow : typing)));
+        edit = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(box, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(trap ? swallow : hold ? held : typing)));
     }
     if (wcsstr(args, L"page")) {
         HWND host = add(L"rsPlanted", L"", 0, 350, 10, 150, 200);
