@@ -1,5 +1,6 @@
 # Walks the programs given at dispatch time and writes the reports to the job summary.
 # With "k": "?" it looks up the keys for the settings and up to two more dialogs first.
+# "i" holds the switches of an installer that has to run first. Only for machines that are thrown away afterwards.
 # "d" holds dialog templates in base64. They are shown without their program, one after the other.
 # Programs only show up as P01, P02 and so on: what we find goes to their owners, not into this repo.
 param([string]$tool, [string]$menukeys, [string]$dialogs)
@@ -19,9 +20,11 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 $subjects.s.u | Sort-Object -Unique | ForEach-Object -ThrottleLimit 8 -Parallel {
   ${function:Folder} = $using:folder
   $d = Folder $_
-  curl.exe -sSL --max-time 90 --max-filesize 150000000 -o "$d.bin" $_ 2>$null
+  curl.exe -sSL --max-time 90 --max-filesize 200000000 -o "$d.bin" $_ 2>$null
   7z x -y "-o$d" "$d.bin" *> $null
   Get-ChildItem $d -Recurse -Filter app-64.7z -ErrorAction Ignore | ForEach-Object { 7z x -y "-o$d" $_.FullName *> $null }
+  # A program that is one file, or an installer 7-Zip cannot read.
+  if ($_ -like '*.exe') { $null = New-Item -ItemType Directory $d -Force; Move-Item "$d.bin" "$d\$([IO.Path]::GetFileName($_))" }
   Remove-Item "$d.bin" -ErrorAction Ignore
 }
 Say "downloads: $([int]$clock.Elapsed.TotalSeconds) s"
@@ -32,6 +35,12 @@ foreach ($s in $subjects.s) {
   $i++
   $id = 'P{0:d2}' -f $i
   if ($clock.Elapsed.TotalMinutes -gt $subjects.minutes) { Say "## $id and later: out of time"; break }
+  if ($s.i) {
+    $setup = "$work\$(Folder $s.u)\$([IO.Path]::GetFileName($s.u))"
+    $p = Start-Process $setup "$($s.i) /DIR=`"$work\$(Folder $s.u)\installed`"" -PassThru
+    $null = $p.Handle
+    if (-not $p.WaitForExit(60000)) { $p.Kill(); Say "## $id installer: timeout"; continue }
+  }
   $exe = Get-ChildItem (Folder $s.u) -Recurse -Filter $s.x -ErrorAction Ignore | Sort-Object { $_.FullName -notmatch 'x64' } | Select-Object -First 1
   if (-not $exe) { Say "## $id not found"; continue }
   $keys = @($s.k)
