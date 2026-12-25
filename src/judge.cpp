@@ -46,6 +46,7 @@ struct Judge {
     const Recording& r;
     Report out;
     const std::vector<Element>& all;
+    std::vector<int> arrowsFrom;                 // the control that got focus and from which the arrow keys lead here
 
     explicit Judge(const Recording& rec) : r(rec), all(rec.elements) {}
 
@@ -72,6 +73,18 @@ struct Judge {
             f.where = describe(all[p]) + (f.where.empty() ? "" : " > " + f.where);
         }
         out.findings.push_back(std::move(f));
+    }
+
+    // From everything that got the focus, on with the arrow keys as far as they go.
+    void followArrows() {
+        arrowsFrom.assign(all.size(), -1);
+        std::vector<int> open;
+        for (size_t i = 1; i < all.size(); i++) if (out.walk.reached[i]) { arrowsFrom[i] = int(i); open.push_back(int(i)); }
+        while (!open.empty()) {
+            int i = open.back();
+            open.pop_back();
+            for (int to : {all[size_t(i)].down, all[size_t(i)].up}) if (to > 0 && arrowsFrom[size_t(to)] < 0) { arrowsFrom[size_t(to)] = arrowsFrom[size_t(i)]; open.push_back(to); }
+        }
     }
 
     static bool holder(Type t) { return t == Type::List || t == Type::Tree || t == Type::DataGrid || t == Type::Tab; }
@@ -305,6 +318,7 @@ struct Judge {
 
     void judgeMissed(const std::vector<int>& missed) {
         const Walk& w = out.walk;
+        followArrows();
         std::map<int, std::vector<int>> groups;                      // toolbar, item list or tab strip
         std::map<int, std::vector<int>> radios;
         std::vector<int> single;
@@ -371,19 +385,22 @@ struct Judge {
             if (all[k].type == Type::Text && opensFrom(all[k].accessKey)) return say(Verdict::OtherKey, "Tab does not stop here; the label in front declares " + all[k].accessKey);
             break;
         }
-        if (e.arrows > 0 && w.reached[size_t(e.arrows)]) return say(Verdict::ArrowKeys, "Tab does not stop here; in a dialog the arrow keys lead here from " + describe(all[size_t(e.arrows)]) + ". They were not tried");
+        if (int from = arrowsFrom[size_t(i)]; from > 0) return say(Verdict::ArrowKeys, "Tab does not stop here; in a dialog the arrow keys lead here from " + describe(all[size_t(from)]) + ". They were not tried");
 
         if (w.conflict) return say(Verdict::Unsure, "Tab did not stop here, but UI Automation and Win32 disagreed about the focus during the walk");
         if (w.strange || w.late) return say(Verdict::Unsure, "Tab did not stop here, but the focus also went to controls that were missing from the list");
+        if (out.focused == 0) return say(Verdict::Unsure, "Tab did not stop here, but not at any other control either");
         std::string self = cannotFocus(e);
         if (self.empty()) return say(Verdict::Unsure, "Tab did not stop here, yet the control says it can take focus");
         if (e.framework == "DirectUI") return say(Verdict::Unsure, "Tab did not stop here, but this part is Windows' own, not the program's");
         if (e.type == Type::Image || e.type == Type::Custom) return say(Verdict::Unsure, "it reacts to a click and Tab did not stop here, but it does not claim to be a control");
         if (holder(e.type)) return say(Verdict::Unsure, "Tab did not stop here; lists and tab strips often have another way in");
+        if (e.readOnly) return say(Verdict::Unsure, "Tab did not stop here, but it is a box that only shows text");
         if (blank(e.name)) return say(Verdict::Unsure, "Tab did not stop here; without a name it may be part of something else");
         if (e.className.find("DockWidgetTitle") != std::string::npos) return say(Verdict::Unsure, "Tab did not stop here; panel buttons usually have a menu entry too");
         int inside = 0;
-        for (size_t j = 1; j < all.size(); j++) inside += int(j) != i && isInside(r, int(j), i) && all[j].clickable && !blank(all[j].name) && all[j].type != Type::Image;
+        // A combo box holds its own box and arrow.
+        for (size_t j = 1; j < all.size() && e.type != Type::ComboBox; j++) inside += int(j) != i && isInside(r, int(j), i) && all[j].clickable && !blank(all[j].name) && all[j].type != Type::Image;
         if (inside) return say(Verdict::Unsure, "it is a clickable area around " + std::to_string(inside) + " other controls, and Tab did not stop at the area itself");
         for (size_t j = 1; j < all.size(); j++)
             if (int(j) != i && w.reached[j] && plain(all[j].name) == plain(e.name)) return say(Verdict::Unsure, "Tab did not stop here, but it did at another control with the same name");
