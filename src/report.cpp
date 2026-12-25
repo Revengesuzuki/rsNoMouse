@@ -89,6 +89,8 @@ std::string jsonReport(const Recording& r, const Report& rep) {
         }
         if (f.was) s += ",\"was\":" + quoteJson(verdictName(*f.was)) + ",\"reason\":" + quoteJson(f.reason);
         if (f.mark) s += ",\"mark\":" + std::to_string(f.mark);
+        for (size_t k = 0; k < f.also.size(); k++) s += (k ? "," : ",\"also\":[") + quoteJson(describe(r.elements[size_t(f.also[k])]));
+        if (!f.also.empty()) s += "]";
         s += "}";
     }
     s += "],\"notes\":[";

@@ -93,6 +93,11 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 48. The taskbar is painted over before the picture is looked at. The bottom of a tall window lies under it.
 49. Of a list, tree or table only the first 300 items are read.
 50. Delphi and Lazarus make the window handle the id of a control, and it stays out of the names in the report.
+51. Controls with the same doubt share a line: those with a help text and no name, nameless ones outside the window, and the buttons and tabs that Qt adds to docked panels.
+52. If no control got the focus, or if the list was incomplete, the controls that Tab left out get no doubt of their own. "Other key" and "arrow keys" stay.
+53. A window with a title bar right under the walked one is a dialog of its own. It is named, and its controls do not count.
+54. WPF gives the focus to the entries of a list and not to the list, so an empty one is no control. The arrow of a narrow Qt toolbar is none either.
+55. The text in a combo box is its value and no name. If the box has a help text, that counts.
 
 ## Safety
 
@@ -274,9 +279,36 @@ Decisions:
 - The changes have a file of their own now, `CHANGELOG.md`.
 - The saved walks are not kept here because they name the programs. GitHub deletes them after a day.
 
+## Fewer doubts, 26 December, night
+
+The last three runs gave 294 "unsure" in 125 walks. Nobody reads that many, so they were sorted by reason. No program was started.
+
+| Reason | Before | After | What changed |
+|---|---|---|---|
+| no name, only a help text | 101 | 23 | one line per window, rule 51 |
+| Tab left it out, but the walk says nothing about it | 36 | 0 | rule 52 |
+| buttons of docked Qt panels | 26 | 3 | rule 51 |
+| no name, but text or entries inside | 38 | 34 | rule 55 |
+| toolbars that Tab does not enter | 21 | 19 | one line per toolbar already, two fell under rule 52 |
+| Tab left it out, but it says that it can take the focus | 17 | 10 | rules 51, 53 and 54 |
+| no name and outside the window | 13 | 6 | rule 51 |
+| Tab left it out, and it has no name | 9 | 5 | more ids of close buttons in rule 5 |
+| everything else | 33 | 35 | two lines are new and name a dialog of its own, rule 53 |
+
+- 294 became 135. No fault was added or taken away, and no exit code changed. No doubt became "unreachable".
+- A help text is worth a doubt and not more: NVDA reads it out as the description (`_get_description` in its UI Automation part, switched on by default). A name is still missing for somebody who controls the program by voice.
+- WPF switches the Tab stop off for `ListBox` and `DataGrid` in its own source code, which explains the empty lists. Qt does not: "can take the focus" is also true for a control that only takes it after a click, so three buttons of a Qt program stay a doubt.
+- The second Qt window that seems to keep the focus was looked at again. Its source code sets a proxy for the page in the window, not for the window. A window built the same way with Qt 6.12 on Linux names the right control. The cause stays open until the program is walked with rule 44.
+- 5000 more damaged copies of saved walks went through the checks of GCC. Nothing came up.
+
+Decisions:
+
+- The line for many controls names five of them. The report on the screen is for people, and `--json` has the rest.
+- The nameless combo boxes with a value stay "unsure". Three are left, too few to call the rule right.
+
 ## Next
 
-1. Until 10 January no new features, only fixes. Both loose ends are done as far as the saved walks go.
+1. Until 10 January no new features, only fixes.
 2. If one more run with programs is made, it should take the six walks that rules 44, 45, 47 and 49 are for, and the second Qt program.
 3. Try the Action from another repository once this one is public.
 4. Windows minutes: the tests take about five minutes, and Windows counts double. The next run is the one before the final version, unless a fix needs it.

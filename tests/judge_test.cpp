@@ -204,7 +204,9 @@ TEST("focus on something that is not in the list") {
     w.stop(Type::Button, "Two");
     int c = w.dead(Type::Button, "Three");
     w.strangeAt = 1;
-    CHECK(is(w.run(), c, Verdict::Unsure));
+    Report r = w.run();
+    CHECK(!about(r, c) && r.exitCode() == 2);
+    CHECK(r.findings[0].why.find("Tab left out 1 control: Button \"Three\"") != std::string::npos);
 }
 
 TEST("controls that show up late") {
@@ -212,9 +214,12 @@ TEST("controls that show up late") {
     int a = w.stop(Type::Button, "One"), b = w.stop(Type::Button, "Two"), c = w.dead(Type::Button, "Three");
     w[b].late = true;
     Report r = w.run();
-    CHECK(!about(r, a) && !about(r, b));
-    CHECK(is(r, c, Verdict::Unsure));
-    CHECK(r.exitCode() == 2);
+    CHECK(!about(r, a) && !about(r, b) && !about(r, c));
+    CHECK(r.exitCode() == 2 && r.findings.back().why.find("Tab left out 1 control") != std::string::npos);
+    // What has a key of its own stays in the report.
+    w[c].accessKey = "Alt+T";
+    CHECK(is(w.run(), c, Verdict::OtherKey));
+    w[c].accessKey = "";
     // Something without a size was left out because nobody can see it, so the list is not worse for it.
     w[b].rect = {0, 0, 0, 0};
     CHECK(is(w.run(), c, Verdict::Unreachable));
@@ -670,8 +675,8 @@ TEST("when Tab stops at no control, none of them is to blame") {
     int a = w.add(Type::Button, "Go");
     w[a].tabStop = false;
     Report r = w.run();
-    CHECK(is(r, a, Verdict::Unsure));
-    CHECK(r.exitCode() == 2);
+    CHECK(!about(r, a) && r.findings.size() == 1);
+    CHECK(r.exitCode() == 2 && r.findings[0].why.find("the only control did not get the focus") != std::string::npos);
 }
 
 TEST("boxes that Tab leaves out") {
@@ -967,4 +972,83 @@ TEST("a table that Tab does not get out of") {
     Report r = w.run();
     CHECK(r.exitCode() == 2 && is(r, table, Verdict::Unsure) && !about(r, c));
     CHECK(about(r, table)->why.find("from cell to cell") != std::string::npos);
+}
+
+TEST("many controls with one doubt") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    int first = w.stop(Type::Button, "");
+    w[first].help = "Open";
+    Report r = w.run();
+    CHECK(is(r, first, Verdict::Unsure) && about(r, first)->why == "it got focus and has no name, only the help text \"Open\"");
+    CHECK(about(r, first)->also.empty());
+    int save = w.stop(Type::Button, "");
+    w[save].help = "<html><body><p>Save</p> if a < b\nand c</body></html>";
+    // The value of a combo box is no name either.
+    int box = w.stop(Type::ComboBox, "");
+    w[box].help = std::string(100, 'x');
+    w.dead(Type::Text, "English", box);
+    r = w.run();
+    CHECK(r.count(Verdict::Unsure) == 1 && about(r, first)->count == 3 && about(r, first)->also == std::vector<int>({save, box}));
+    CHECK(about(r, first)->why.find("2 more got focus and have no name, only a help text: \"Open\", \"Save if a < b and c\", \"" + std::string(77, 'x') + "...\"") != std::string::npos);
+}
+
+TEST("buttons of docked panels") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int first = -1;
+    for (int i = 0; i < 3; i++) for (const char* name : {"Close", "Float"}) { int b = w.dead(Type::Button, name, w.add(Type::Pane, "Panel")); w[b].className = "QDockWidgetTitleButton"; if (first < 0) first = b; }
+    int tabs = w.add(Type::Tab, "Panels"), lost = w.dead(Type::Button, "Lost");
+    w[tabs].className = "QMainWindowTabBar";
+    Report r = w.run();
+    CHECK(r.findings.size() == 2 && is(r, lost, Verdict::Unreachable));
+    CHECK(is(r, first, Verdict::Unsure) && about(r, first)->count == 7 && about(r, first)->also.back() == tabs);
+}
+
+TEST("a dialog next to the window") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int other = w.add(Type::Window, "Nothing found");
+    int bar = w.add(Type::TitleBar, "", other), yes = w.add(Type::Button, "Yes", other);
+    w.dead(Type::Button, "No", other);
+    Report r = w.run();
+    CHECK(r.exitCode() == 0 && r.findings.size() == 1 && r.controls == 2);
+    CHECK(is(r, other, Verdict::Unsure) && about(r, other)->why.find("2 controls are in it") != std::string::npos);
+    // A docked panel is no dialog, and neither is a window that Tab gets into.
+    w[bar].type = Type::Pane;
+    r = w.run();
+    CHECK(!about(r, other) && is(r, yes, Verdict::Unsure) && r.count(Verdict::Unreachable) == 1);
+    w[bar].type = Type::TitleBar;
+    w.order.push_back(yes);
+    CHECK(!about(w.run(), other));
+}
+
+TEST("nothing to stop at") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int list = w.add(Type::List, "Files");
+    w[list].framework = "WPF";
+    CHECK(w.run().findings.empty());
+    w.add(Type::ListItem, "a.txt", list);
+    CHECK(is(w.run(), list, Verdict::Unsure));
+    w.r.elements.pop_back();
+    w[list].framework = "Win32";
+    CHECK(is(w.run(), list, Verdict::Unsure));
+    // The arrow of a toolbar that is too narrow.
+    w[list].type = Type::CheckBox;
+    w[list].framework = "Qt";
+    w[list].className = "QToolBarExtension";
+    CHECK(w.run().findings.empty());
+    // Close and its neighbours, whatever the program puts in front of the name.
+    w[list].type = Type::Button;
+    w[list].className = "Button";
+    w[list].name = "";
+    w[list].automationId = "CaptionCloseButton";
+    w[list].rect = {960, 0, 40, 30};
+    CHECK(is(w.run(), list, Verdict::OtherKey));
+    w[list].rect = {960, 300, 40, 30};
+    CHECK(is(w.run(), list, Verdict::Unsure));
 }

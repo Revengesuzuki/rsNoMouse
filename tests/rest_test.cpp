@@ -208,6 +208,17 @@ TEST("the picture") {
     CHECK(real.w == 200 && at(real, 98, 110) == 0xC8102E && at(real, 140, 112) == 0x102030);
     CHECK(r.findings[0].mark == 1 && r.findings[1].mark == 0 && r.findings[2].mark == 0);
 
+    // Controls that share a line share its number.
+    FakeWindow twins;
+    twins.stop(Type::Button, "OK");
+    int one = twins.stop(Type::Button, ""), two = twins.stop(Type::Button, "");
+    twins[one].help = twins[two].help = "Search";
+    Report shared = twins.run();
+    Image both = drawFindings(twins.r, shared);
+    CHECK(shared.findings.size() == 1 && shared.findings[0].mark == 1);
+    CHECK(at(both, twins[one].rect.x - 3, twins[one].rect.y) == 0xB35900 && at(both, twins[two].rect.x - 3, twins[two].rect.y) == 0xB35900);
+    CHECK(jsonReport(twins.r, shared).find("\"also\":[\"Button without a name\"]") != std::string::npos);
+
     w.r.shot = {};
     w.r.window = {0, 0, 1000000, 1000000};
     CHECK(drawFindings(w.r, r).pixels.empty());
