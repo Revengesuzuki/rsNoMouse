@@ -103,7 +103,15 @@ public:
             r_.sameWindow = window_ == first;
         }
         if (screen::elevatedAbove(window_)) return "the program runs with higher rights, Windows does not pass our keys to it";
-        if (std::string e = readTree(); !e.empty()) return e;
+        std::string trouble = readTree();
+        if (!IsWindow(window_)) {
+            // A greeting or a loading window makes room for the real one. Look for that, once.
+            if (!open.empty()) return gone;
+            if (std::string e = findWindow(1000); !e.empty()) return std::string(gone) + ", and after that " + e;
+            trouble = readTree();
+            if (!IsWindow(window_)) return gone;
+        }
+        if (!trouble.empty()) return trouble;
 
         bool again = false;
         const ULONGLONG end = GetTickCount64() + 90000;
@@ -114,6 +122,7 @@ public:
         const bool quiet = moving >= 0 && moving < enough;
         fillPicture(before);
         r_.start = look(Key::None);
+        if (r_.sameWindow && r_.start.menu) return "";       // the keys opened a menu and picked nothing
         for (;;) {
             Key k = follow(r_).next;
             screen::alive();
@@ -142,6 +151,7 @@ public:
     }
 
 private:
+    static constexpr const char* gone = "the window closed before its controls were read";
     static constexpr int enough = 40;            // pixels, more than a blinking text cursor
 
     void fillPicture(const screen::Shot& s) {
@@ -209,6 +219,7 @@ private:
         e.focusable = n.focusable;
         e.clickable = n.clickable;
         e.added = n.added;
+        e.arrows = n.arrows;
         // Only toolkits that use Win32 dialogs look at the style.
         if (e.framework == "Win32" || e.framework == "WinForm") e.tabStop = n.tabStop;
         return e;

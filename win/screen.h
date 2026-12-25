@@ -66,6 +66,7 @@ struct Node {
     bool enabled = true, offscreen = false, focusable = false, clickable = false;
     bool added = false;              // UI Automation left it out, the list of child windows had it
     std::optional<bool> tabStop;
+    int arrows = -1;                 // the arrow keys lead here from this one
     HWND window = nullptr;
 };
 
@@ -85,6 +86,7 @@ private:
     Node describe(IUIAutomationElement* e, int parent);
     void walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out, bool onlyNew = false);
     void addChildWindows(HWND top, std::vector<Node>& out);
+    void addDialogKeys(HWND top, std::vector<Node>& out);
     Com<IUIAutomation> ui_;
     Com<IUIAutomationCacheRequest> wants_;
     Com<IUIAutomationTreeWalker> walker_;

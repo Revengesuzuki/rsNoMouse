@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cstdlib>
+#include <cwctype>
 
 namespace screen {
 
@@ -285,6 +286,57 @@ void Tree::addChildWindows(HWND top, std::vector<Node>& out) {
     }
 }
 
+// Dialogs know more keys than Tab. The arrow keys go round inside a group, Tab stop or not,
+// Enter presses the default button and Esc the one with the id of "Cancel".
+// None of them is sent here. The styles of the controls say where they would lead.
+void Tree::addDialogKeys(HWND top, std::vector<Node>& out) {
+    std::map<HWND, int> known;
+    std::set<HWND> parents;
+    for (size_t i = 1; i < out.size(); i++) if (out[i].window) {
+        known.emplace(out[i].window, int(i));
+        if (!out[i].tabStop.value_or(true)) parents.insert(GetAncestor(out[i].window, GA_PARENT));
+    }
+    auto ask = [](HWND w, UINT m) {
+        alive();
+        DWORD_PTR answer = 0;
+        return SendMessageTimeoutW(w, m, 0, 0, SMTO_ABORTIFHUNG, 500, &answer) ? answer : 0;
+    };
+    // WinForms, Delphi and Lazarus go through everything with the same parent and know no groups.
+    const std::wstring& name = out[0].className;
+    const bool groups = out[0].framework != L"WinForm" && name != L"Window" && !(name.size() > 1 && name[0] == L'T' && iswupper(name[1]));
+    struct Item { int at; bool stop, walks; };
+    for (HWND parent : parents) {
+        std::vector<std::vector<Item>> all(1);
+        int count = 0;
+        for (HWND w = GetWindow(parent, GW_CHILD); w && count < 500; w = GetWindow(w, GW_HWNDNEXT), count++) {
+            LONG_PTR style = GetWindowLongPtrW(w, GWL_STYLE);
+            if (groups && (style & WS_GROUP)) all.emplace_back();
+            if (!(style & WS_VISIBLE) || (style & WS_DISABLED)) continue;
+            DWORD_PTR code = ask(w, WM_GETDLGCODE);
+            if (code & DLGC_STATIC) continue;
+            auto it = known.find(w);
+            all.back().push_back({it == known.end() ? -1 : it->second, (style & WS_TABSTOP) != 0, (code & (DLGC_WANTARROWS | DLGC_WANTALLKEYS)) == 0});
+        }
+        for (const auto& group : all) for (size_t from = 0; from < group.size(); from++) {
+            if (!group[from].stop || !group[from].walks || group[from].at < 0) continue;
+            for (size_t step : {size_t(1), group.size() - 1})
+                for (size_t i = (from + step) % group.size(); i != from; i = (i + step) % group.size()) {
+                    if (!group[i].stop && group[i].at > 0 && out[size_t(group[i].at)].arrows < 0) out[size_t(group[i].at)].arrows = group[from].at;
+                    if (!group[i].walks) break;              // an edit box keeps the arrow keys
+                }
+        }
+    }
+    if (name != L"#32770") return;
+    const DWORD_PTR usual = ask(top, DM_GETDEFID);
+    for (auto& [w, i] : known) {
+        Node& n = out[size_t(i)];
+        if (n.tabStop.value_or(true) || !n.shortcut.empty() || GetAncestor(w, GA_PARENT) != top || !(ask(w, WM_GETDLGCODE) & DLGC_BUTTON)) continue;
+        const int id = GetDlgCtrlID(w);
+        if (HIWORD(usual) == DC_HASDEFID && id == LOWORD(usual)) n.shortcut = L"Enter";
+        else if (id == IDCANCEL) n.shortcut = L"Esc";
+    }
+}
+
 bool Tree::read(HWND w, std::vector<Node>& out) {
     out.clear();
     index_.clear();
@@ -294,6 +346,7 @@ bool Tree::read(HWND w, std::vector<Node>& out) {
     if (FAILED(ui_->ElementFromHandleBuildCache(w, wants_.p, root.put())) || !root) return false;
     walk(root.p, -1, 0, out);
     if (!cut_ && !out.empty()) addChildWindows(w, out);
+    if (!cut_ && !out.empty()) addDialogKeys(w, out);
     return !cut_;
 }
 
