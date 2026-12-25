@@ -4,7 +4,7 @@ Unplug the mouse and open your own Windows program. Can you still press every bu
 
 rsNoMouse does that round for you. It starts the program, presses Tab until it is back where it began, does the same with Shift+Tab, and lists the buttons and boxes that never got the focus. It runs on the command line and as a GitHub Action.
 
-> **State:** 0.4.2, an early version. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong)
+> **State:** 0.4.3, an early version. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong)
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
@@ -68,6 +68,8 @@ One run walks one window. These options lead to it:
 
 A wrong option or a file that cannot be read ends with 3.
 
+Controls with the same doubt share a line, and a number in the picture. `--json` lists each of them.
+
 The other keys are not pressed. rsNoMouse reads what the controls, the dialog and the menu bar declare, without opening a menu.
 
 Exit code 0 means that no new fault was found. It does not mean that the window is accessible.
@@ -81,7 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build && cmake --build build --config Release
-      - uses: Revengesuzuki/rsNoMouse@v0.4.2
+      - uses: Revengesuzuki/rsNoMouse@v0.4.3
         with:
           program: build\Release\MyApp.exe
 ```
@@ -135,7 +137,7 @@ More than 300 open-source programs were started and walked on 25 December 2026. 
 
 13 of the 15 wrong `no name` had a tooltip that Qt hands out in a place where rsNoMouse did not look.
 
-0.4.1 and 0.4.2 have rules for these cases. The last 109 programs were picked because their source code seems to take buttons out of the Tab order. Judged again with the rules of today they give four `unreachable`, all right. The rules were made from these same programs, so that says little about yours. No real program has been walked with 0.4.2 yet, only the saved walks were judged again.
+0.4.1 and 0.4.2 have rules for these cases, 0.4.3 has shorter reports. The last 109 programs were picked because their source code seems to take buttons out of the Tab order. Judged again with the rules of today they give four `unreachable`, all right. The rules were made from these same programs, so that says little about yours. No real program has been walked with 0.4.2 or 0.4.3 yet, only the saved walks were judged again.
 
 36 of these programs were walked only after the rules of 0.4.1 were written. They gave one `unreachable`, which is right, and 33 `no name`. 21 of those were looked up, all right.
 
@@ -152,6 +154,7 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 - Menus drawn by the program are not read, and neither are entries that it adds when a menu opens. Qt, WPF and WinForms draw theirs. If the window has such a menu bar, a control that Tab leaves out is `unsure` at most, because an entry may do the same. A button that Tab leaves out is `unsure` as well if another button opens a menu.
 - Some programs give the focus to parts that Windows only knows as the window itself, WPF programs most of all. Tab goes on from there, but the report cannot say what the part is.
 - Focus that gets lost after a button was pressed is not found.
+- A dialog that is open next to the window is named, but not walked.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.
 - Not tried: Windows 10, Windows on ARM, high contrast, several screens, right-to-left windows.
 

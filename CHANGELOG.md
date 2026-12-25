@@ -2,6 +2,18 @@
 
 All versions so far are early versions. The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
+## 0.4.3, 26 December 2026
+
+Shorter reports. No new options, and no fault was added or taken away in the saved walks.
+
+- Controls that only have a help text and no name share one line. The same goes for nameless controls outside the window and for the buttons that Qt adds to docked panels. They share a number in the picture, and `--json` lists the others under `also`.
+- If the walk says nothing about the controls that Tab left out, because it reached none at all or because the list was incomplete, they no longer get a doubt each. The `not checked` line stands for them.
+- A dialog that is open next to the window gets one line. Its buttons no longer count as left out by Tab.
+- An empty WPF list and the arrow of a narrow Qt toolbar are not reported any more.
+- Close, minimize and maximize buttons are known by ids like `CaptionCloseButton` too.
+- A combo box with a tooltip no longer passes its value off as a name.
+- Tooltips are shown without HTML and cut to 80 characters.
+
 ## 0.4.2, 26 December 2026
 
 Fewer wrong alarms and fewer walks that stop halfway. No new options.
