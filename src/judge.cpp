@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "judge.h"
+#include "keys.h"
+
+#include <algorithm>
+#include <map>
+
+namespace nomouse {
+namespace {
+
+bool blank(const std::string& s) { return s.find_first_not_of(" \t\r\n") == std::string::npos; }
+
+std::string describe(const Element& e) {
+    std::string s(typeName(e.type));
+    if (!blank(e.name)) {
+        std::string n = e.name;
+        if (n.size() > 80) {
+            size_t cut = 77;
+            while (cut > 0 && (static_cast<unsigned char>(n[cut]) & 0xC0) == 0x80) cut--;
+            n = n.substr(0, cut) + "...";
+        }
+        return s + " \"" + n + "\"";
+    }
+    if (!e.automationId.empty()) return s + " without a name, id " + e.automationId;
+    if (!e.className.empty()) return s + " without a name, class " + e.className;
+    return s + " without a name";
+}
+
+// Same words, whatever the case, spacing or access key mark.
+std::string plain(const std::string& s) {
+    std::string out;
+    for (char c : s) {
+        if (c == '&' || c == '_') continue;
+        if (c >= 'A' && c <= 'Z') c = char(c + 32);
+        if (c == ' ' && (out.empty() || out.back() == ' ')) continue;
+        out += c;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+}
+
+struct Judge {
+    const Recording& r;
+    Report out;
+    const std::vector<Element>& all;
+
+    explicit Judge(const Recording& rec) : r(rec), all(rec.elements) {}
+
+    template <class F> int above(int i, F&& f) const {
+        for (int p = all[i].parent; p >= 0; p = all[p].parent) if (f(all[p])) return p;
+        return -1;
+    }
+    int above(int i, std::initializer_list<Type> types) const {
+        return above(i, [&](const Element& e) { return std::find(types.begin(), types.end(), e.type) != types.end(); });
+    }
+    bool gotFocus(int i) const {
+        for (size_t j = 0; j < all.size(); j++) {
+            if (!out.walk.reached[j] || !isInside(r, int(j), i)) continue;
+            // Pages often sit inside the tab strip; only the strip and its tabs count for the strip.
+            if (all[i].type == Type::Tab && int(j) != i && all[j].type != Type::TabItem) continue;
+            return true;
+        }
+        return false;
+    }
+    void add(Verdict v, int i, std::string why, int count = 1) {
+        Finding f{v, i, count, i >= 0 ? describe(all[i]) : r.title.empty() ? "Program " + r.program : "Window \"" + r.title + "\"", "", std::move(why)};
+        if (i >= 0) for (int p = all[i].parent; p >= 0; p = all[p].parent) {
+            if (p != 0 && blank(all[p].name)) continue;
+            f.where = describe(all[p]) + (f.where.empty() ? "" : " > " + f.where);
+        }
+        out.findings.push_back(std::move(f));
+    }
+
+    static bool holder(Type t) { return t == Type::List || t == Type::Tree || t == Type::DataGrid || t == Type::Tab; }
+
+    // Is this a control a person would want to use? Parts and decoration are left out here.
+    bool wanted(int i) const {
+        const Element& e = all[i];
+        switch (e.type) {
+            case Type::Button: case Type::CheckBox: case Type::ComboBox: case Type::Edit: case Type::Hyperlink:
+            case Type::List: case Type::RadioButton: case Type::Slider: case Type::Spinner: case Type::Tab:
+            case Type::Tree: case Type::DataGrid: case Type::SplitButton: break;
+            case Type::Custom: case Type::Image:
+                // Qt gives every label an Invoke pattern.
+                if (!e.clickable || e.framework == "Qt") return false;
+                break;
+            default: return false;
+        }
+        if (!e.enabled || e.offscreen || e.rect.w < 3 || e.rect.h < 3) return false;
+        if (r.window.w > 0 && !r.window.touches(e.rect)) return false;
+        if (e.className == "ItemsControl") return false;             // WPF layout, not a list box
+        if (above(i, {Type::TitleBar, Type::ScrollBar, Type::Slider, Type::Spinner, Type::ComboBox, Type::Menu, Type::MenuBar, Type::MenuItem, Type::Header, Type::StatusBar}) >= 0
+            && !(above(i, {Type::StatusBar}) >= 0 && e.focusable)) return false;
+        const Element& p = all[std::max(e.parent, 0)];
+        if (e.parent > 0 && (p.type == Type::SplitButton || (p.type == Type::Button && e.type == Type::SplitButton))) return false;
+        return true;
+    }
+
+    static bool windowButton(const Element& e, const Rect& w) {
+        static constexpr std::string_view ids[] = {"MinimizeButton", "MaximizeButton", "RestoreButton", "CloseButton",
+            "PART_MinimizeButton", "PART_MaximizeButton", "PART_RestoreButton", "PART_CloseButton"};
+        static constexpr std::string_view names[] = {"minimize", "maximize", "restore", "close"};
+        bool corner = e.rect.y - w.y < 40 && e.rect.x > w.x + w.w / 2;
+        if (!corner || (e.type != Type::Button && e.type != Type::Image)) return false;
+        std::string n = plain(e.name);
+        return std::find(std::begin(ids), std::end(ids), e.automationId) != std::end(ids) || std::find(std::begin(names), std::end(names), n) != std::end(names);
+    }
+
+    // What the control says about itself. Empty when it claims it can take focus.
+    static std::string cannotFocus(const Element& e) {
+        if (e.tabStop) return *e.tabStop ? "" : "it has no Tab stop style (WS_TABSTOP)";
+        return e.focusable ? "" : "it reports that it cannot take keyboard focus";
+    }
+
+    std::string walkText() const {
+        auto one = [&](const Pass& p) {
+            return std::to_string(p.stops.size()) + (p.stops.size() == 1 ? " stop" : " stops");
+        };
+        return "Tab made a full round (" + one(out.walk.forward) + ") and so did Shift+Tab (" + one(out.walk.back) + ")";
+    }
+
+    void names() {
+        for (size_t i = 1; i < all.size(); i++) {
+            const Element& e = all[i];
+            if (!out.walk.reached[i] || !blank(e.name)) continue;
+            bool control = false;
+            switch (e.type) {
+                case Type::Button: case Type::CheckBox: case Type::ComboBox: case Type::Edit: case Type::Hyperlink:
+                case Type::RadioButton: case Type::Slider: case Type::Spinner: case Type::SplitButton: control = true; break;
+                default: break;
+            }
+            if (!control) {
+                if (holder(e.type) || e.type == Type::Custom) add(Verdict::Unsure, int(i), "it got focus and has no name, but a screen reader may read what is inside");
+            } else if (!blank(e.help)) add(Verdict::Unsure, int(i), "it got focus and has no name, only the help text \"" + e.help + "\"");
+            else add(Verdict::NoName, int(i), "it got focus, and its name is empty");
+        }
+    }
+
+    // True when Tab could not leave one control. Fills in the trap verdict.
+    bool stuck() {
+        const Walk& w = out.walk;
+        if (w.forward.end != End::Stuck) return false;
+        int at = w.forward.stuckOn;
+        bool others = false;
+        for (int s : w.forward.stops) others |= s != at;
+        for (size_t i = 1; i < all.size() && !others; i++)
+            others = !w.reached[i] && wanted(int(i)) && !isInside(r, int(i), at) && !isInside(r, at, int(i)) && above(int(i), {Type::ToolBar}) < 0 &&
+                     (all[i].tabStop ? *all[i].tabStop : all[i].focusable);
+        if (!others) return false;                                   // the only stop in the window
+        if (w.back.end != End::Stuck || w.back.stuckOn != at) {
+            add(Verdict::Unsure, at, "Tab, Ctrl+Tab and F6 do not leave it, Shift+Tab does");
+            return true;
+        }
+        const char* tried = "Tab, Shift+Tab, Ctrl+Tab and F6 all leave the focus here";
+        if (w.silent > 0 && w.typed == 0) add(Verdict::Trap, at, std::string(tried) + ", and Tab did not type anything either");
+        else if (w.typed > 0) add(Verdict::Unsure, at, std::string(tried) + ". It is an editor that uses Tab; check that people are told how to leave");
+        else add(Verdict::Unsure, at, std::string(tried) + ". Whether Tab typed something could not be read");
+        return true;
+    }
+
+    void run() {
+        out.walk = follow(r);
+        const Walk& w = out.walk;
+        auto stop = [&](const std::string& why) { add(Verdict::NotChecked, -1, why); };
+        if (!r.problem.empty()) return stop(r.problem);
+        if (all.empty()) return stop("no window was read");
+
+        // Some toolkits make the menu bar a Tab stop. That is fine unless Tab never leaves it.
+        bool menuOnly = !w.forward.stops.empty();
+        for (int i : w.forward.stops) menuOnly &= all[i].type == Type::MenuItem || all[i].type == Type::Menu || all[i].type == Type::MenuBar;
+        if (menuOnly && (w.forward.end == End::Round || w.forward.end == End::Stuck)) return stop("the keyboard stayed inside a menu");
+
+        auto ended = [](const Pass& p) { return p.end == End::Round || p.end == End::Stuck; };
+        const Pass& last = ended(w.forward) ? w.back : w.forward;
+        switch (last.end) {
+            case End::Running: stop("the recording ends before the walk does"); break;
+            case End::NoFocus: stop("the focus could not be read"); break;
+            case End::Menu: stop("a menu was open and kept the keyboard"); break;
+            case End::Away: stop("another window came to the front, so the walk stopped"); break;
+            case End::Limit: stop("the walk did not end within " + std::to_string(maxSteps) + " keys"); break;
+            default: out.complete = true;
+        }
+        names();
+        bool blocked = out.complete && stuck();
+        if (blocked) out.complete = false;
+
+        std::vector<int> missed;
+        for (size_t i = 1; i < all.size(); i++) {
+            if (!wanted(int(i))) continue;
+            out.controls++;
+            if (gotFocus(int(i))) out.focused++; else missed.push_back(int(i));
+        }
+        if (out.controls == 0) {
+            out.complete = false;
+            if (out.findings.empty() || out.findings.back().verdict != Verdict::NotChecked) stop("the program shows no controls to UI Automation");
+            return;
+        }
+        if (!out.complete) {
+            if (blocked && !missed.empty()) add(Verdict::NotChecked, -1, "the walk could not get past that control; " + std::to_string(missed.size()) + " controls were not seen", int(missed.size()));
+            return;
+        }
+        // A loop that leaves out earlier stops may be a trap or just a one-way first stop.
+        const Pass& f = w.forward;
+        if (f.end == End::Round && f.loopFrom > 0) {
+            int shut = 0;
+            for (size_t k = 0; k < f.loopFrom; k++)
+                shut += wanted(f.stops[k]) && std::find(w.back.stops.begin(), w.back.stops.end(), f.stops[k]) == w.back.stops.end();
+            if (shut) add(Verdict::Unsure, f.stops[f.loopFrom], "from here Tab goes round in a loop that never returns to " + std::to_string(shut) + " earlier controls", shut);
+        }
+        judgeMissed(missed);
+    }
+
+    void judgeMissed(const std::vector<int>& missed) {
+        const Walk& w = out.walk;
+        std::map<int, std::vector<int>> groups;                      // toolbar, item list or tab strip
+        std::map<int, std::vector<int>> radios;
+        std::vector<int> single;
+        for (int i : missed) {
+            const Element& e = all[i];
+            if (e.type == Type::RadioButton) { radios[e.parent].push_back(i); continue; }
+            int g = above(i, {Type::ToolBar});
+            if (g < 0) g = above(i, {Type::ListItem, Type::TreeItem, Type::DataItem, Type::Table});
+            if (g > 0 && all[g].type != Type::ToolBar) { int h = above(g, {Type::List, Type::Tree, Type::DataGrid, Type::Table}); if (h > 0) g = h; }
+            if (g < 0) { int t = above(i, {Type::TabItem}); if (t > 0 && all[t].rect.holds(e.rect)) g = t; }
+            if (g > 0) groups[g].push_back(i); else single.push_back(i);
+        }
+        for (auto& [g, list] : groups) {
+            std::string n = std::to_string(list.size()) + (list.size() == 1 ? " control" : " controls");
+            if (gotFocus(g)) add(Verdict::ArrowKeys, g, "Tab enters this group; the arrow keys were not tried for " + n + " inside", int(list.size()));
+            else add(Verdict::Unsure, g, "no key we sent got into this group with " + n + "; a menu may offer the same commands", int(list.size()));
+        }
+        for (auto& [p, list] : radios) {
+            bool any = false;
+            for (size_t j = 0; j < all.size(); j++) any |= all[j].parent == p && all[j].type == Type::RadioButton && w.reached[j];
+            // In a radio group Tab stops at one button and the arrows do the rest.
+            if (any) { out.focused += int(list.size()); continue; }
+            single.push_back(list.front());
+        }
+        std::sort(single.begin(), single.end());
+
+        std::vector<int> kept;
+        std::map<int, int> folded;
+        for (int i : single) {
+            // Icons and nameless pieces belong to the clickable thing around them.
+            int owner = above(i, [&](const Element& e) { return e.clickable || e.type == Type::Button; });
+            bool seen = owner > 0 && (gotFocus(owner) || std::binary_search(missed.begin(), missed.end(), owner));
+            if (seen && (all[i].type == Type::Image || all[i].type == Type::Custom || blank(all[i].name) || plain(all[i].name) == plain(all[owner].name))) { folded[owner]++; continue; }
+            int twin = -1;
+            if (!blank(all[i].name)) for (int k : kept) {
+                if (plain(all[k].name) != plain(all[i].name)) continue;
+                const Rect &a = all[k].rect, &b = all[i].rect;
+                Rect wide{a.x - 16, a.y - 16, a.w + 32, a.h + 32};
+                if (wide.touches(b)) { twin = k; break; }
+            }
+            if (twin >= 0) {
+                // Keep the one with a real role, an icon next to it says less.
+                if (all[twin].type == Type::Image && all[i].type != Type::Image) { std::replace(kept.begin(), kept.end(), twin, i); folded[i] = folded[twin] + 1; }
+                else folded[twin]++;
+                continue;
+            }
+            kept.push_back(i);
+        }
+        for (int i : kept) one(i, 1 + folded[i]);
+    }
+
+    void one(int i, int count) {
+        const Element& e = all[i];
+        const Walk& w = out.walk;
+        auto say = [&](Verdict v, std::string why) { add(v, i, std::move(why), count); };
+
+        if (!e.accessKey.empty()) return say(Verdict::OtherKey, "Tab does not stop here; it declares the access key " + e.accessKey);
+        if (!e.shortcut.empty()) return say(Verdict::OtherKey, "Tab does not stop here; it declares the shortcut " + e.shortcut);
+        for (const std::string* s : {&e.name, &e.help}) if (std::string k = shortcutIn(*s); !k.empty()) return say(Verdict::OtherKey, "Tab does not stop here; its text mentions " + k);
+        if (windowButton(e, r.window)) return say(Verdict::OtherKey, "Tab does not stop here; Windows offers Alt+Space and Alt+F4 for this");
+        // "&Name:" in front of a box moves the focus into the box.
+        if (i > 0 && (e.type == Type::Edit || e.type == Type::ComboBox || holder(e.type)))
+            for (int k = i - 1; k > 0; k--) if (all[k].parent == e.parent) {
+                if (all[k].type == Type::Text && !all[k].accessKey.empty()) return say(Verdict::OtherKey, "Tab does not stop here; the label in front declares " + all[k].accessKey);
+                break;
+            }
+
+        if (w.conflict) return say(Verdict::Unsure, "Tab did not stop here, but UI Automation and Win32 disagreed about the focus during the walk");
+        if (w.strange) return say(Verdict::Unsure, "Tab did not stop here, but the focus also went to controls that are not in the list");
+        std::string self = cannotFocus(e);
+        if (self.empty()) return say(Verdict::Unsure, "Tab did not stop here, yet the control says it can take focus");
+        if (e.type == Type::Image || e.type == Type::Custom) return say(Verdict::Unsure, "it reacts to a click and Tab did not stop here, but it does not claim to be a control");
+        if (holder(e.type)) return say(Verdict::Unsure, "Tab did not stop here; lists and tab strips often have another way in");
+        if (blank(e.name)) return say(Verdict::Unsure, "Tab did not stop here; without a name it may be part of something else");
+        if (e.className.find("DockWidgetTitle") != std::string::npos) return say(Verdict::Unsure, "Tab did not stop here; panel buttons usually have a menu entry too");
+        int inside = 0;
+        for (size_t j = 1; j < all.size(); j++) inside += int(j) != i && isInside(r, int(j), i) && all[j].clickable && !blank(all[j].name) && all[j].type != Type::Image;
+        if (inside) return say(Verdict::Unsure, "it is a clickable area around " + std::to_string(inside) + " other controls, and Tab did not stop at the area itself");
+        for (size_t j = 1; j < all.size(); j++)
+            if (int(j) != i && w.reached[j] && plain(all[j].name) == plain(e.name)) return say(Verdict::Unsure, "Tab did not stop here, but it did at another control with the same name");
+        say(Verdict::Unreachable, walkText() + " without stopping here, and " + self);
+    }
+};
+
+}
+
+std::string_view verdictName(Verdict v) {
+    static constexpr std::string_view n[] = {"unreachable", "trap", "no name", "unsure", "other key", "arrow keys", "not checked"};
+    return n[size_t(v)];
+}
+
+int Report::count(Verdict v) const {
+    int n = 0;
+    for (const Finding& f : findings) n += f.verdict == v;
+    return n;
+}
+int Report::exitCode() const {
+    for (const Finding& f : findings) if (isFault(f.verdict)) return 1;
+    return complete && count(Verdict::NotChecked) == 0 ? 0 : 2;
+}
+
+Report judge(const Recording& r) {
+    Judge j(r);
+    j.run();
+    std::stable_sort(j.out.findings.begin(), j.out.findings.end(), [](const Finding& a, const Finding& b) { return a.verdict < b.verdict; });
+    return std::move(j.out);
+}
+
+}

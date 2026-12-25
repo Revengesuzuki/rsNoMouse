@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "walk.h"
+
+#include <algorithm>
+#include <stdexcept>
+
+namespace nomouse {
+
+bool isInside(const Recording& r, int child, int ancestor) {
+    for (int i = child; i >= 0; i = r.elements[i].parent) if (i == ancestor) return true;
+    return false;
+}
+
+int focusOf(const Recording& r, const Step& s) {
+    if (s.uia > 0) return s.uia;
+    // Some WinForms controls take the focus without telling UI Automation.
+    if (s.win32 > 0) return s.win32;
+    return r.elements.size() == 1 ? 0 : -1;
+}
+
+Walk follow(const Recording& r) {
+    Walk w;
+    w.reached.assign(r.elements.size(), false);
+    int here = focusOf(r, r.start);
+    int same = 0, lost = 0;
+    size_t used = 0;
+
+    auto look = [&](const Step& s) {
+        w.strange |= s.strange;
+        if (s.uia > 0 && s.win32 > 0 && !isInside(r, s.uia, s.win32) && !isInside(r, s.win32, s.uia)) w.conflict = true;
+        int f = focusOf(r, s);
+        if (f >= 0) w.reached[f] = true;
+        return f;
+    };
+    look(r.start);
+
+    auto pass = [&](Pass& p, Key key) {
+        // Focus before the first Tab may be on something that is no Tab stop, so it is not a stop yet.
+        Key now = key;
+        same = lost = 0;
+        for (;;) {
+            if (used == r.steps.size()) { w.next = now; return false; }
+            if (used >= size_t(maxSteps)) { p.end = End::Limit; return true; }
+            const Step& s = r.steps[used++];
+            if (s.key != now) throw std::runtime_error("recording: step " + std::to_string(used) + " has the wrong key");
+            if (s.away) { p.end = End::Away; return true; }
+            if (s.menu) { p.end = End::Menu; return true; }
+            int f = look(s);
+            if (f < 0) {
+                if (now != key) now = key;
+                if (++lost >= 3) { p.end = End::NoFocus; return true; }
+                continue;
+            }
+            lost = 0;
+            if (f == here) {
+                if (now == key) {
+                    if (s.typed) (*s.typed ? w.typed : w.silent)++;
+                    if (std::find(p.stops.begin(), p.stops.end(), f) == p.stops.end()) p.stops.push_back(f);
+                    if (++same < 2) continue;
+                    if (&p == &w.back && w.forward.end == End::Stuck && w.forward.stuckOn == f) { p.end = End::Stuck; p.stuckOn = f; return true; }
+                    now = Key::CtrlTab;
+                } else if (now == Key::CtrlTab) now = Key::F6;
+                else { p.end = End::Stuck; p.stuckOn = f; return true; }
+                continue;
+            }
+            if (now != key) { w.leftWith.push_back({here, now}); w.typed = w.silent = 0; now = key; }
+            same = 0;
+            here = f;
+            auto seen = std::find(p.stops.begin(), p.stops.end(), f);
+            if (seen != p.stops.end()) { p.loopFrom = size_t(seen - p.stops.begin()); p.end = End::Round; return true; }
+            p.stops.push_back(f);
+        }
+    };
+
+    if (!pass(w.forward, Key::Tab)) return w;
+    if (w.forward.end == End::Round || w.forward.end == End::Stuck) if (!pass(w.back, Key::ShiftTab)) return w;
+    w.next = Key::None;
+    return w;
+}
+
+}

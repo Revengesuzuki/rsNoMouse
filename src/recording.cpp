@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "json.h"
+#include "model.h"
+
+#include <iterator>
+#include <stdexcept>
+
+namespace nomouse {
+namespace {
+
+constexpr std::string_view types[] = {
+    "Button", "CheckBox", "ComboBox", "Edit", "Hyperlink", "Image", "ListItem", "List", "Menu", "MenuBar", "MenuItem",
+    "ProgressBar", "RadioButton", "ScrollBar", "Slider", "Spinner", "StatusBar", "Tab", "TabItem", "Text", "ToolBar",
+    "ToolTip", "Tree", "TreeItem", "Custom", "Group", "Thumb", "DataGrid", "DataItem", "Document", "SplitButton",
+    "Window", "Pane", "Header", "HeaderItem", "Table", "TitleBar", "Separator", "Unknown"};
+static_assert(std::size(types) == size_t(Type::Unknown) + 1);
+constexpr std::string_view keys[] = {"", "Tab", "Shift+Tab", "Ctrl+Tab", "F6"};
+
+std::string text(const Json& j, const char* k) { auto f = j.find(k); return f && f->kind == Json::String ? f->text : ""; }
+bool flag(const Json& j, const char* k, bool otherwise) { auto f = j.find(k); return f && f->kind == Json::Bool ? f->flag : otherwise; }
+int number(const Json& j, const char* k, int otherwise) {
+    auto f = j.find(k);
+    if (!f || f->kind != Json::Number) return otherwise;
+    if (f->number < -1000000 || f->number > 1000000) throw std::runtime_error(std::string("recording: ") + k + " is out of range");
+    return int(f->number);
+}
+Rect rect(const Json& j, const char* k) {
+    auto f = j.find(k);
+    if (!f) return {};
+    if (f->items.size() != 4) throw std::runtime_error("recording: a rect needs four numbers");
+    int v[4];
+    for (int i = 0; i < 4; i++) {
+        long long n = f->items[i].number;
+        if (n < -1000000 || n > 1000000) throw std::runtime_error("recording: rect is out of range");
+        v[i] = int(n);
+    }
+    return {v[0], v[1], v[2], v[3]};
+}
+
+Step step(const Json& j, int count) {
+    Step s;
+    s.key = keyFromName(text(j, "key"));
+    s.uia = number(j, "uia", -1);
+    s.win32 = number(j, "win32", -1);
+    if (s.uia >= count || s.win32 >= count) throw std::runtime_error("recording: a step points past the element list");
+    s.menu = flag(j, "menu", false);
+    s.away = flag(j, "away", false);
+    s.strange = flag(j, "strange", false);
+    if (j.find("typed")) s.typed = number(j, "typed", 0);
+    return s;
+}
+
+struct Writer {
+    std::string out = "{";
+    void raw(const char* k, const std::string& v) { if (out.back() != '{') out += ','; out += '"'; out += k; out += "\":"; out += v; }
+    void text(const char* k, const std::string& v) { if (!v.empty()) raw(k, quoteJson(v)); }
+    void flag(const char* k, bool v, bool usual) { if (v != usual) raw(k, v ? "true" : "false"); }
+    void number(const char* k, int v, int usual) { if (v != usual) raw(k, std::to_string(v)); }
+    void rect(const char* k, const Rect& r) { raw(k, "[" + std::to_string(r.x) + "," + std::to_string(r.y) + "," + std::to_string(r.w) + "," + std::to_string(r.h) + "]"); }
+    std::string end() { return out + "}"; }
+};
+
+std::string stepJson(const Step& s) {
+    Writer w;
+    w.text("key", std::string(keyName(s.key)));
+    w.number("uia", s.uia, -1);
+    w.number("win32", s.win32, -1);
+    w.flag("menu", s.menu, false);
+    w.flag("away", s.away, false);
+    w.flag("strange", s.strange, false);
+    if (s.typed) w.raw("typed", std::to_string(*s.typed));
+    return w.end();
+}
+
+}
+
+std::string_view typeName(Type t) { return types[size_t(t)]; }
+Type typeFromName(std::string_view name) {
+    for (size_t i = 0; i < std::size(types); i++) if (types[i] == name) return Type(i);
+    return Type::Unknown;
+}
+std::string_view keyName(Key k) { return keys[size_t(k)]; }
+Key keyFromName(std::string_view name) {
+    for (size_t i = 0; i < std::size(keys); i++) if (keys[i] == name) return Key(i);
+    throw std::runtime_error("recording: the walk never sends " + std::string(name));
+}
+
+Recording readRecording(std::string_view json) {
+    Json j = parseJson(json);
+    if (number(j, "format", 0) != 1) throw std::runtime_error("recording: unknown format");
+    Recording r;
+    r.program = text(j, "program");
+    r.title = text(j, "title");
+    r.className = text(j, "class");
+    r.problem = text(j, "problem");
+    r.window = rect(j, "window");
+    if (auto list = j.find("elements")) for (const Json& e : list->items) {
+        Element x;
+        x.parent = number(e, "parent", -1);
+        if (x.parent >= int(r.elements.size()) || (x.parent < 0 && !r.elements.empty())) throw std::runtime_error("recording: an element comes before its parent");
+        x.type = typeFromName(text(e, "type"));
+        x.name = text(e, "name");
+        x.className = text(e, "class");
+        x.automationId = text(e, "id");
+        x.framework = text(e, "framework");
+        x.accessKey = text(e, "accessKey");
+        x.shortcut = text(e, "shortcut");
+        x.help = text(e, "help");
+        x.rect = rect(e, "rect");
+        x.enabled = flag(e, "enabled", true);
+        x.offscreen = flag(e, "offscreen", false);
+        x.focusable = flag(e, "focusable", false);
+        x.clickable = flag(e, "clickable", false);
+        if (e.find("tabStop")) x.tabStop = flag(e, "tabStop", false);
+        r.elements.push_back(std::move(x));
+    }
+    int count = int(r.elements.size());
+    if (auto s = j.find("start")) r.start = step(*s, count);
+    if (auto list = j.find("steps")) for (const Json& s : list->items) r.steps.push_back(step(s, count));
+    return r;
+}
+
+std::string writeRecording(const Recording& r) {
+    Writer w;
+    w.raw("format", "1");
+    w.text("program", r.program);
+    w.text("title", r.title);
+    w.text("class", r.className);
+    w.text("problem", r.problem);
+    w.rect("window", r.window);
+    std::string list = "[";
+    for (const Element& e : r.elements) {
+        Writer x;
+        x.number("parent", e.parent, -1);
+        x.text("type", std::string(typeName(e.type)));
+        x.text("name", e.name);
+        x.text("class", e.className);
+        x.text("id", e.automationId);
+        x.text("framework", e.framework);
+        x.text("accessKey", e.accessKey);
+        x.text("shortcut", e.shortcut);
+        x.text("help", e.help);
+        x.rect("rect", e.rect);
+        x.flag("enabled", e.enabled, true);
+        x.flag("offscreen", e.offscreen, false);
+        x.flag("focusable", e.focusable, false);
+        x.flag("clickable", e.clickable, false);
+        if (e.tabStop) x.raw("tabStop", *e.tabStop ? "true" : "false");
+        list += (list.size() > 1 ? ",\n " : "\n ") + x.end();
+    }
+    w.raw("elements", list + "]");
+    w.raw("start", stepJson(r.start));
+    list = "[";
+    for (const Step& s : r.steps) list += (list.size() > 1 ? ",\n " : "\n ") + stepJson(s);
+    w.raw("steps", list + "]");
+    return w.end() + "\n";
+}
+
+}

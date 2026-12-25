@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "report.h"
+#include "json.h"
+
+namespace nomouse {
+namespace {
+
+std::string place(const Rect& r) {
+    return std::to_string(r.x) + "," + std::to_string(r.y) + " size " + std::to_string(r.w) + "x" + std::to_string(r.h);
+}
+// Control characters from a program's own texts must not reach the terminal.
+std::string clean(std::string s) {
+    for (char& c : s) if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) c = ' ';
+    return s;
+}
+std::string pass(const Pass& p) {
+    std::string n = std::to_string(p.stops.size()) + (p.stops.size() == 1 ? " stop" : " stops");
+    switch (p.end) {
+        case End::Round: return n + ", came round";
+        case End::Stuck: return n + (p.stops.size() == 1 ? ", stays there" : ", then stuck");
+        case End::Running: return p.stops.empty() ? "not sent" : n + ", not finished";
+        default: return n + ", stopped early";
+    }
+}
+
+}
+
+std::string textReport(const Recording& r, const Report& rep) {
+    std::string s = r.title.empty() ? clean(r.program) + "\n" : "window \"" + clean(r.title) + "\"\n";
+    if (r.problem.empty()) s += "Tab: " + pass(rep.walk.forward) + ". Shift+Tab: " + pass(rep.walk.back) + ".\n";
+    for (const Finding& f : rep.findings) {
+        std::string v(verdictName(f.verdict));
+        s += "\n" + v + std::string(v.size() < 13 ? 13 - v.size() : 1, ' ') + clean(f.what) + "\n";
+        if (f.element >= 0) s += "    at " + place(r.elements[f.element].rect) + "\n";
+        if (!f.where.empty()) s += "    in " + clean(f.where) + "\n";
+        s += "    " + clean(f.why) + "\n";
+    }
+    s += "\n";
+    int faults = rep.count(Verdict::Unreachable) + rep.count(Verdict::Trap) + rep.count(Verdict::NoName);
+    if (faults) s += std::to_string(rep.count(Verdict::Unreachable)) + " unreachable, " + std::to_string(rep.count(Verdict::Trap)) + " trap, " + std::to_string(rep.count(Verdict::NoName)) + " without a name";
+    else s += rep.exitCode() == 2 ? "could not check everything" : "no fault found";
+    s += "; " + std::to_string(rep.count(Verdict::Unsure)) + " unsure. ";
+    return s + std::to_string(rep.focused) + " of " + std::to_string(rep.controls) + " controls got focus.\n";
+}
+
+std::string jsonReport(const Recording& r, const Report& rep) {
+    std::string s = "{\"program\":" + quoteJson(r.program) + ",\"window\":" + quoteJson(r.title) + ",\"exit\":" + std::to_string(rep.exitCode()) +
+        ",\"controls\":" + std::to_string(rep.controls) + ",\"focused\":" + std::to_string(rep.focused) + ",\"findings\":[";
+    bool first = true;
+    for (const Finding& f : rep.findings) {
+        s += first ? "\n " : ",\n ";
+        first = false;
+        s += "{\"verdict\":" + quoteJson(verdictName(f.verdict)) + ",\"what\":" + quoteJson(f.what) + ",\"where\":" + quoteJson(f.where) + ",\"why\":" + quoteJson(f.why) + ",\"count\":" + std::to_string(f.count);
+        if (f.element >= 0) {
+            const Rect& b = r.elements[f.element].rect;
+            s += ",\"rect\":[" + std::to_string(b.x) + "," + std::to_string(b.y) + "," + std::to_string(b.w) + "," + std::to_string(b.h) + "]";
+        }
+        s += "}";
+    }
+    return s + "]}\n";
+}
+
+std::string githubReport(const Recording& r, const Report& rep) {
+    auto escape = [](const std::string& t, bool property) {
+        std::string o;
+        for (char c : t) {
+            if (c == '%') o += "%25";
+            else if (c == '\r') o += "%0D";
+            else if (c == '\n') o += "%0A";
+            else if (property && c == ':') o += "%3A";
+            else if (property && c == ',') o += "%2C";
+            else o += c;
+        }
+        return o;
+    };
+    std::string s;
+    for (const Finding& f : rep.findings) {
+        if (f.verdict == Verdict::OtherKey || f.verdict == Verdict::ArrowKeys) continue;
+        const char* level = isFault(f.verdict) ? "error" : f.verdict == Verdict::NotChecked ? "warning" : "notice";
+        s += std::string("::") + level + " title=" + escape("rsNoMouse: " + std::string(verdictName(f.verdict)), true) + "::" + escape(f.what + " in window \"" + r.title + "\": " + f.why, false) + "\n";
+    }
+    return s;
+}
+
+}
