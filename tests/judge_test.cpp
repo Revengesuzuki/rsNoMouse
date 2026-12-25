@@ -404,6 +404,23 @@ TEST("names") {
     CHECK(is(r, never, Verdict::Unsure));           // no focus, no name: maybe just a piece
 }
 
+TEST("a nameless link around a text") {
+    FakeWindow w;
+    int link = w.stop(Type::Hyperlink, "");
+    w.dead(Type::Text, "Preferences", link);
+    w.stop(Type::Button, "OK");
+    CHECK(is(w.run(), link, Verdict::Unsure));
+}
+
+TEST("a file list with editable cells is one stop") {
+    FakeWindow w;
+    int list = w.add(Type::List, "Files"), item = w.stop(Type::ListItem, "a.txt", list);
+    for (int i = 0; i < 3; i++) w.add(Type::Edit, "Size", w.add(Type::ListItem, "b.txt", list));
+    Report r = w.run();
+    CHECK(!about(r, item));
+    CHECK(r.exitCode() == 0);
+}
+
 TEST("a loop that forgets the first controls") {
     FakeWindow w;
     int a = w.stop(Type::Button, "One"), b = w.stop(Type::Button, "Two"), c = w.stop(Type::Button, "Three");

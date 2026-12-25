@@ -1,0 +1,23 @@
+{"format":1,"program":"example.exe","title":"Export","class":"#32770","window":[200,120,460,330],"elements":[
+ {"type":"Window","name":"Export","rect":[0,0,1000,800]},
+ {"parent":0,"type":"Edit","name":"Folder:","framework":"Win32","rect":[290,170,260,24],"focusable":true,"tabStop":true},
+ {"parent":0,"type":"Button","framework":"Win32","rect":[556,170,30,24],"focusable":true,"clickable":true,"tabStop":true},
+ {"parent":0,"type":"Group","name":"Format","framework":"Win32","rect":[216,210,420,90],"focusable":true},
+ {"parent":3,"type":"RadioButton","name":"PNG","framework":"Win32","rect":[230,232,80,20],"focusable":true,"tabStop":true},
+ {"parent":3,"type":"RadioButton","name":"JPEG","framework":"Win32","rect":[320,232,80,20],"focusable":true,"tabStop":false},
+ {"parent":3,"type":"Button","name":"Reset","framework":"Win32","rect":[540,262,80,26],"focusable":true,"clickable":true,"tabStop":false},
+ {"parent":0,"type":"Button","name":"Advanced","framework":"Win32","accessKey":"Alt+A","rect":[216,404,90,26],"focusable":true,"clickable":true,"tabStop":false},
+ {"parent":0,"type":"Button","name":"OK","framework":"Win32","rect":[456,404,80,26],"focusable":true,"clickable":true,"tabStop":true},
+ {"parent":0,"type":"Button","name":"Cancel","framework":"Win32","rect":[546,404,80,26],"focusable":true,"clickable":true,"tabStop":true}],"start":{"uia":1},"steps":[
+ {"key":"Tab","uia":2},
+ {"key":"Tab","uia":4},
+ {"key":"Tab","uia":8},
+ {"key":"Tab","uia":9},
+ {"key":"Tab","uia":1},
+ {"key":"Tab","uia":2},
+ {"key":"Shift+Tab","uia":1},
+ {"key":"Shift+Tab","uia":9},
+ {"key":"Shift+Tab","uia":8},
+ {"key":"Shift+Tab","uia":4},
+ {"key":"Shift+Tab","uia":2},
+ {"key":"Shift+Tab","uia":1}]}
