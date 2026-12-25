@@ -58,6 +58,9 @@ static void tryArrows(HWND dialog) {
             if (!before || !IsDialogMessageW(dialog, &m)) break;
             HWND now = GetFocus();
             if (now == before || now == stop) break;
+            // The focus goes to the box inside a combo box.
+            while (now && GetParent(now) != dialog) now = GetParent(now);
+            if (!now) break;
             reached.emplace(now, 2);
         }
     }

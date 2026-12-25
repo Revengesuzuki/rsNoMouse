@@ -576,15 +576,23 @@ TEST("in a dialog the arrow keys reach what Tab leaves out") {
     w.stop(Type::Button, "Cancel");
     int a = w.add(Type::Button, "Reset"), b = w.add(Type::Button, "Browse");
     w[a].tabStop = w[b].tabStop = false;
-    w[a].arrows = ok;
+    w[ok].down = a;
+    w[a].up = ok;
     Report r = w.run();
     CHECK(is(r, a, Verdict::ArrowKeys));
     CHECK(is(r, b, Verdict::Unreachable));
     // The arrows only help from a control that got the focus itself.
     int shut = w.add(Type::Button, "Never");
     w[shut].tabStop = false;
-    w[a].arrows = shut;
+    w[ok].down = -1;
+    w[shut].down = a;
     CHECK(is(w.run(), a, Verdict::Unreachable));
+    // They go on from one to the next.
+    w[ok].up = shut;
+    r = w.run();
+    CHECK(is(r, shut, Verdict::ArrowKeys));
+    CHECK(is(r, a, Verdict::ArrowKeys));
+    CHECK(about(r, a)->why.find("from Button \"OK\"") != std::string::npos);
 }
 
 TEST("Enter and Esc press two buttons of a dialog") {
@@ -632,4 +640,27 @@ TEST("opening keys that end in a menu") {
     CHECK(w.run().findings[0].why == "the keyboard stayed inside a menu");
     w.r.sameWindow = true;
     CHECK(w.run().findings[0].why.find("the opening keys opened a menu") == 0);
+}
+
+TEST("when Tab stops at no control, none of them is to blame") {
+    FakeWindow w;
+    w.stop(Type::Text, "Welcome");
+    int a = w.add(Type::Button, "Go");
+    w[a].tabStop = false;
+    Report r = w.run();
+    CHECK(is(r, a, Verdict::Unsure));
+    CHECK(r.exitCode() == 2);
+}
+
+TEST("boxes that Tab leaves out") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int combo = w.add(Type::ComboBox, "Cluster:"), shown = w.add(Type::Edit, "Total");
+    w[w.add(Type::Button, "Open", combo)].focusable = false;       // the arrow of the combo box
+    w[combo].tabStop = w[shown].tabStop = false;
+    w[shown].readOnly = true;
+    Report r = w.run();
+    CHECK(is(r, combo, Verdict::Unreachable));
+    CHECK(is(r, shown, Verdict::Unsure));
 }
