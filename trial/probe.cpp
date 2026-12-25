@@ -61,11 +61,12 @@ int wmain(int c,wchar_t** v){
   if(keys!="-"){ size_t a=0; while(a<keys.size()){ size_t b=keys.find(' ',a); if(b==string::npos)b=keys.size(); refresh(); if(!ours(GetForegroundWindow())){puts("lost foreground before opening keys");return 2;} if(!combo(keys.substr(a,b-a))){puts("bad key");return 2;} Sleep(700); a=b+1; } Sleep(800); }
   refresh(); HWND w=GetForegroundWindow(); if(!ours(w)) w=best;
   wchar_t tt[200]; GetWindowTextW(w,tt,200); wchar_t cn[100]; GetClassNameW(w,cn,100); printf("WINDOW \"%s\" class=%s\n",u8(tt).c_str(),u8(cn).c_str());
-  DWORD t0=T0=GetTickCount(); if(HW) hwalk(w,-1); else { A->get_ControlViewWalker(&W); IUIAutomationElement* re=0; A->ElementFromHandle((UIA_HWND)w,&re); if(!re){puts("no root");return 2;} walk(re,-1,0); } printf("ELEMENTS %zu in %lu ms%s\n",tree.size(),GetTickCount()-t0,GetTickCount()-t0>25000?" (cut)":"");
+  DWORD t0=T0=GetTickCount(); if(HW) hwalk(w,-1); else { A->get_ControlViewWalker(&W); IUIAutomationElement* re=0; A->ElementFromHandle((UIA_HWND)w,&re); if(!re){puts("no root");return 2;} walk(re,-1,0); size_t n1=tree.size(); Sleep(2500); tree.clear(); T0=GetTickCount(); walk(re,-1,0); if(tree.size()!=n1) printf("tree grew %zu -> %zu\n",n1,tree.size()); } printf("ELEMENTS %zu in %lu ms%s\n",tree.size(),GetTickCount()-t0,GetTickCount()-t0>25000?" (cut)":"");
   std::map<string,int> ix; for(size_t i=0;i<tree.size();i++) ix[tree[i].id]=i;
   vector<string> order; int unk=0; string stop="limit";
   auto go=[&](bool back){ string first,prev; int same=0; std::set<string> seen; for(int i=0;i<250;i++){ if(!ours(GetForegroundWindow())){stop="lost foreground";return;} if(GetForegroundWindow()!=w){stop="another window came up";return;}
-      combo(back?"shift+tab":"tab"); Sleep(60); El f; string id=focusId(&f); if(id==prev){ Sleep(150); id=focusId(&f);} if(id.empty()){stop="no focus";return;}
+      combo(back?"shift+tab":"tab"); Sleep(60); El f; string id=focusId(&f); if(id==prev){ Sleep(150); id=focusId(&f);} for(int k=0;k<4&&id.empty();k++){ Sleep(250); id=focusId(&f);} if(id.empty()){ GUITHREADINFO g{sizeof g}; GetGUIThreadInfo(0,&g); wchar_t b[100]=L"-"; if(g.hwndFocus)GetClassNameW(g.hwndFocus,b,100); printf("  no UIA focus, Win32 focus: %s\n",u8(b).c_str()); stop="no focus";return;}
+      if(f.type==50011||f.type==50009){ stop="menu open"; return; }
       if(!back) printf("  %3d %-11s \"%s\" [%s]%s\n",i+1,tn(f.type),f.name.c_str(),f.cls.c_str(),ix.count(id)?"":" (not in list)");
       auto it=ix.find(id); if(it==ix.end()&&!HW){ IUIAutomationElement* e=0; A->GetFocusedElement(&e); for(int k=0;e&&k<12&&it==ix.end();k++){ IUIAutomationElement* q=0; W->GetParentElement(e,&q); e->Release(); e=q; if(e) it=ix.find(rid(e)); } if(e)e->Release(); if(it!=ix.end()&&tree[it->second].parent<0) it=ix.end(); }
       if(it!=ix.end()) tree[it->second].reached=true; else unk++;
@@ -75,16 +76,19 @@ int wmain(int c,wchar_t** v){
   auto anc=[&](int i,std::initializer_list<int> ts){ for(int p=tree[i].parent;p>=0;p=tree[p].parent) for(int t:ts) if(tree[p].type==t) return p; return -1; };
   auto below=[&](int i){ for(size_t j=0;j<tree.size();j++) if(tree[j].reached&&(tree[i].type!=50018||(int)j==i||tree[j].type==50019)) for(int p=j;p>=0;p=tree[p].parent) if(p==i) return true; return false; };
   static const std::set<int> want={50000,50002,50003,50004,50005,50008,50013,50015,50016,50018,50023,50028,50030,50031};
-  int cand=0,ok=0,bad=0,grp=0,acc=0,nn=0;
-  for(size_t i=0;i<tree.size();i++){ El&e=tree[i]; bool cu=(e.type==50025||e.type==50033||e.type==50006||e.type==50020)&&e.inv; if(!want.count(e.type)&&!cu) continue; if(!e.en||e.off||e.r.right-e.r.left<3||e.r.bottom-e.r.top<3) continue;
-    if(anc(i,{50037,50014,50016,50003,50009,50010,50034,50007,50024,50029,50036})>=0) continue;
+  RECT wr; GetWindowRect(w,&wr); bool trapped=s1=="stuck"; int cand=0,win=0,ok=0,bad=0,grp=0,acc=0,nn=0;
+  for(size_t i=0;i<tree.size();i++){ El&e=tree[i]; bool cu=(e.type==50025||e.type==50006)&&e.inv&&e.fw!="Qt"; if(!want.count(e.type)&&!cu) continue; if(!e.en||e.off||e.r.right-e.r.left<3||e.r.bottom-e.r.top<3) continue;
+    RECT in; if(!IntersectRect(&in,&e.r,&wr)) continue; if(e.cls=="ItemsControl") continue;
+    int par=e.parent; if(e.type==50031&&par>=0&&(tree[par].type==50000||tree[par].type==50031)) continue;
+    if(anc(i,{50037,50014,50015,50016,50003,50009,50010,50034,50007,50024,50029,50036})>=0) continue;
     cand++; string why; bool r=below(i); 
     if(!r&&e.type==50013) for(auto&o:tree) if(o.parent==e.parent&&o.type==50013&&o.reached) {r=true;break;}
-    if(!r&&(anc(i,{50021,50018})>=0)) why="group";
+    if(!r&&(anc(i,{50021})>=0)) why="group";
+    static const std::set<string> cap={"MinimizeButton","MaximizeButton","RestoreButton","CloseButton"}; if(!r&&why.empty()&&cap.count(e.aid)) why="window-button";
     if(!r&&why.empty()){ wchar_t b[200]=L""; if(e.h) GetWindowTextW(e.h,b,200); string s=u8(b); size_t p=s.find('&'); if(!e.key.empty()||(p!=string::npos&&p+1<s.size()&&s[p+1]!='&')) why="access-key"; }
-    const char* st=r?"ok":why=="group"?"GROUP":why=="access-key"?"ACCESSKEY":"UNREACHED"; if(r)ok++; else if(why=="group")grp++; else if(!why.empty())acc++; else bad++;
-    if(!r) printf("%-10s %-11s \"%s\" id=%s cls=%s fw=%s focusable=%d tabstop=%d rect=%ld,%ld,%ldx%ld\n",st,tn(e.type),e.name.c_str(),e.aid.c_str(),e.cls.c_str(),e.fw.c_str(),e.kf,e.h?!!(GetWindowLongW(e.h,GWL_STYLE)&WS_TABSTOP):-1,e.r.left,e.r.top,e.r.right-e.r.left,e.r.bottom-e.r.top);
-    if(e.name.find_first_not_of(" ")==string::npos){ nn++; printf("%-10s %-11s id=%s cls=%s rect=%ld,%ld,%ldx%ld\n","NONAME",tn(e.type),e.aid.c_str(),e.cls.c_str(),e.r.left,e.r.top,e.r.right-e.r.left,e.r.bottom-e.r.top);} }
+    const char* st=r?"ok":why=="group"?"GROUP":why=="access-key"?"ACCESSKEY":why=="window-button"?"WINBUTTON":trapped?"BEHINDSTUCK":"UNREACHED"; if(r)ok++; else if(why=="group")grp++; else if(!why.empty())acc++; else bad++;
+    if(!r&&why!="group") printf("%-10s %-11s \"%s\" id=%s cls=%s fw=%s focusable=%d tabstop=%d rect=%ld,%ld,%ldx%ld in=%s\n",st,tn(e.type),e.name.c_str(),e.aid.c_str(),e.cls.c_str(),e.fw.c_str(),e.kf,e.h?!!(GetWindowLongW(e.h,GWL_STYLE)&WS_TABSTOP):-1,e.r.left,e.r.top,e.r.right-e.r.left,e.r.bottom-e.r.top,par<0?"":(string(tn(tree[par].type))+":"+tree[par].cls+":"+tree[par].aid).c_str());
+    if(e.reached&&e.name.find_first_not_of(" ")==string::npos){ nn++; printf("%-10s %-11s id=%s cls=%s rect=%ld,%ld,%ldx%ld\n","NONAME",tn(e.type),e.aid.c_str(),e.cls.c_str(),e.r.left,e.r.top,e.r.right-e.r.left,e.r.bottom-e.r.top);} }
   printf("SUMMARY candidates=%d reached=%d unreached=%d group=%d accesskey=%d noname=%d unknownfocus=%d tab=%s\n",cand,ok,bad,grp,acc,nn,unk,s1.c_str());
   fflush(stdout); for(DWORD p:pids){ HANDLE h=OpenProcess(PROCESS_TERMINATE,0,p); if(h){TerminateProcess(h,0);CloseHandle(h);} }
   return bad?1:0; }
