@@ -107,8 +107,14 @@ void press(const std::vector<WORD>& keys) {
 }
 
 bool Tree::open(std::string& error) {
-    HRESULT hr = CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_IUIAutomation, reinterpret_cast<void**>(ui_.put()));
+    HRESULT hr = CoCreateInstance(CLSID_CUIAutomation8, nullptr, CLSCTX_INPROC_SERVER, IID_IUIAutomation, reinterpret_cast<void**>(ui_.put()));
     if (FAILED(hr) || FAILED(ui_->CreateCacheRequest(wants_.put())) || FAILED(ui_->get_ControlViewWalker(walker_.put()))) { error = "UI Automation is not available"; return false; }
+    // A program that hangs must not hang us.
+    Com<IUIAutomation2> limits;
+    if (SUCCEEDED(ui_->QueryInterface(IID_IUIAutomation2, reinterpret_cast<void**>(limits.put()))) && limits) {
+        limits->put_ConnectionTimeout(3000);
+        limits->put_TransactionTimeout(3000);
+    }
     for (PROPERTYID p : {UIA_RuntimeIdPropertyId, UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_ClassNamePropertyId, UIA_AutomationIdPropertyId, UIA_FrameworkIdPropertyId,
                          UIA_AccessKeyPropertyId, UIA_AcceleratorKeyPropertyId, UIA_HelpTextPropertyId, UIA_BoundingRectanglePropertyId, UIA_IsEnabledPropertyId,
                          UIA_IsOffscreenPropertyId, UIA_IsKeyboardFocusablePropertyId, UIA_NativeWindowHandlePropertyId, UIA_IsControlElementPropertyId, UIA_IsInvokePatternAvailablePropertyId})
@@ -233,7 +239,7 @@ bool Tree::read(HWND w, std::vector<Node>& out) {
     out.clear();
     index_.clear();
     cut_ = false;
-    deadline_ = GetTickCount64() + 30000;
+    deadline_ = GetTickCount64() + 15000;
     Com<IUIAutomationElement> root;
     if (FAILED(ui_->ElementFromHandleBuildCache(w, wants_.p, root.put())) || !root) return false;
     walk(root.p, -1, 0, out);

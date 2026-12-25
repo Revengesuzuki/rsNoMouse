@@ -99,10 +99,12 @@ public:
         if (std::string e = readTree(); !e.empty()) return e;
 
         bool again = false;
+        const ULONGLONG end = GetTickCount64() + 90000;
         r_.start = look(Key::None);
         for (;;) {
             Key k = follow(r_).next;
             if (k == Key::None) return "";
+            if (GetTickCount64() > end) return "the walk did not end within 90 seconds";
             // The only place where a walk key is sent, right after making sure who gets it.
             if (GetForegroundWindow() != window_) { Step s; s.key = k; s.away = true; r_.steps.push_back(s); continue; }
             auto before = tree_.focusedTextLength();
@@ -136,12 +138,13 @@ private:
 
     std::string readTree() {
         std::vector<screen::Node> first;
-        tree_.read(window_, first);
+        const char* slow = "the window has too many elements to read in time";
+        if (!tree_.read(window_, first) && !first.empty()) return slow;
         // Chromium builds its tree only after somebody asked for it.
         Sleep(2500);
         bool whole = tree_.read(window_, nodes_);
         if (nodes_.empty()) return "the window could not be read";
-        if (!whole) return "the window has too many elements to read in time";
+        if (!whole) return slow;
         wchar_t text[512] = L"";
         GetWindowTextW(window_, text, 512);
         r_.title = toUtf8(text);
