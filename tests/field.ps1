@@ -49,6 +49,8 @@ foreach ($s in $subjects.s) {
     $n++
     $line = "--wait $($s.w) --json r.json --record `"$walks\$id-$n.json`" --picture `"$walks\$id-$n.png`""
     if ($k -and $k -ne '-') { $line += " --open `"$k`"" }
+    foreach ($b in $s.b) { $line += " --dismiss `"$b`"" }
+    if ($s.l) { $line += " --leave `"$($s.l)`"" }
     $line += " -- `"$($exe.FullName)`" $($s.a)"
     Remove-Item r.json, r.txt -ErrorAction Ignore
     $p = Start-Process $tool $line -RedirectStandardOutput r.txt -PassThru

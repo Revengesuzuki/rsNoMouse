@@ -1,14 +1,24 @@
 # rsNoMouse
 
-Unplug the mouse and open your own program. Can you still press every button?
+Unplug the mouse and open your own Windows program. Can you still press every button?
 
-People who cannot use a mouse find out on the first day. The developer usually does not, because the button works fine when clicked. rsNoMouse does the unplugged round for you: it starts a Windows program, presses Tab until it comes back to where it began, does the same with Shift+Tab, and compares the controls that got focus with all the controls in the window.
+rsNoMouse does that round for you. It starts the program, presses Tab until it is back where it began, does the same with Shift+Tab, and lists the buttons and boxes that never got the focus. It runs on the command line and as a GitHub Action.
 
-> **State:** 0.3.0, an early version. The numbers below are from 25 December 2026.
+> **State:** 0.4.0, an early version. It is right about three times out of four when it says "unreachable" in a real program, see [How often is it wrong?](#how-often-is-it-wrong)
 
-## What it prints
+![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
-You can try this on any system, because the walk is already saved in the repository:
+This is a window from the tests. Tab never gets to 1 and 2, and 3 has no name that a screen reader could say.
+
+## Try it
+
+Download the zip from the [releases](https://github.com/Revengesuzuki/rsNoMouse/releases) or [build it](#build), then put your program after `--`:
+
+```
+rsnomouse --picture window.png -- build\MyApp.exe
+```
+
+The report looks like this one. The walk behind it is saved in this repository, so the line works on Linux and macOS too:
 
 ```
 $ rsnomouse --replay tests/example.json
@@ -30,41 +40,37 @@ other key    Button "Advanced" at 216,404: Tab does not stop here; it declares t
 1 unreachable, 0 trap, 1 without a name; 0 unsure. 6 of 8 controls got focus.
 ```
 
-With `--picture window.png` it also saves the window with a numbered frame around each finding, and the report names the numbers. This is the window from our own tests:
+### Getting to the right window
 
-![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
+One run walks one window. These options lead to it:
 
-A solid red line is a fault, a long dashed orange one is `unsure`, a short dashed gray one is accepted. The picture shows whatever the window shows, so look at it before you pass it on. A saved walk holds no picture. With `--replay` you get the controls as plain boxes.
+| You want | Option |
+|---|---|
+| a window that a key opens | `--open "ctrl+f"`, or `--open "alt+t o"` for a menu entry |
+| to get rid of a welcome dialog | `--dismiss "Skip"` presses the button with that name |
+| to get out of an editor that types a tab | `--leave "ctrl+m"`, or whatever key your editor has for it |
+| more time to start | `--wait 8000`, in milliseconds |
 
-On Windows, put your program after `--`:
+`rsnomouse --help` lists the rest.
 
-```
-rsnomouse -- build\MyApp.exe
-rsnomouse --open "ctrl+f" -- build\MyApp.exe
-```
+## What the words mean
 
-The second line walks whatever window Ctrl+F opens. If the keys open a menu, add the letter of an entry, as in `--open "alt+t o"`. `--record`, `--json` and `--github` are described in `rsnomouse --help`.
+| Result | Meaning | Exit code |
+|---|---|---|
+| `unreachable` | Tab and Shift+Tab went all the way round without stopping there, and the control itself says it cannot take the focus | 1 |
+| `trap` | the focus gets in, and Tab, Shift+Tab and Ctrl+Tab do not get it out | 1 |
+| `no name` | it gets the focus, but a screen reader has nothing to say | 1 |
+| `not checked` | the walk could not be finished, the report says why | 2 |
+| `unsure` | only half of the evidence is there | 0 |
+| `other key` | Tab does not stop there, but an access key, a shortcut or a menu entry does the same | 0 |
+| `arrow keys` | the arrow keys of a toolbar, a list or a dialog lead there | 0 |
+| `accepted` | a fault you have put on your list | 0 |
 
-## Findings you can live with
+A wrong option or a file that cannot be read ends with 3.
 
-Maybe the program has a key of its own for that button, or the fix has to wait. Let rsNoMouse write the faults of this run into a file, then fill in the reasons:
+The other keys are not pressed. rsNoMouse reads what the controls, the dialog and the menu bar declare, without opening a menu.
 
-```
-rsnomouse --accept-new accepted.json -- build\MyApp.exe
-```
-
-```json
-{"format": 1, "accepted": [
-  {"verdict": "unreachable",
-   "what": "Button \"Reset\"",
-   "where": "Window \"Export\" > Group \"Format\"",
-   "reason": "Ctrl+R does the same"}
-]}
-```
-
-From then on `--accept accepted.json` lists this finding as `accepted`, with your reason, and it no longer fails the build. A new fault still does. One entry covers one finding. If the window has three nameless buttons and the entry says `"count": 2`, the third one is news. A `*` in `what` or `where` stands for any text, which helps when the title holds a file name or a version.
-
-When an accepted fault does not come up any more, the report says that its entry is not needed. Only `unreachable`, `trap` and `no name` can be accepted. A window that could not be checked stays `not checked`.
+Exit code 0 means that no new fault was found. It does not mean that the window is accessible.
 
 ## In GitHub Actions
 
@@ -75,96 +81,74 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build && cmake --build build --config Release
-      - uses: Revengesuzuki/rsNoMouse@v0.3.0
+      - uses: Revengesuzuki/rsNoMouse@v0.4.0
         with:
           program: build\Release\MyApp.exe
-          accept: accepted.json      # optional
 ```
 
-The step fails when a fault is found, writes each one as an annotation and puts the report on the summary page. It also fails when the window could not be checked; `unchecked: warn` turns that into a pass. `open`, `wait` and `arguments` (one per line) do what they do on the command line. The outputs are `result` (the exit code), `report`, the path of the JSON file, and `picture`, the path of the PNG. Neither file leaves the machine unless you upload it.
+The step fails when a fault is found or the window could not be checked. `unchecked: warn` lets the second case pass. Each fault becomes an annotation, and the report goes to the summary page.
 
-The Action has been tried from inside this repository only. It builds rsNoMouse from source on the first use in a job. It needs a runner with a desktop, such as GitHub's `windows-latest`.
+The inputs `open`, `dismiss`, `leave`, `wait`, `accept` and `arguments` do what the options do; `dismiss` and `arguments` take one entry per line. The outputs are `result` (the exit code), `report` (the path of a JSON file) and `picture` (the path of the PNG).
 
-## When it dares to say "unreachable"
+The Action has been tried from inside this repository only.
 
-It wants two pieces of evidence: Tab went all the way round in both directions without stopping there, and the control itself reports that it cannot take the focus. With only one of the two the result is `unsure`, which is listed but does not fail your build.
+## Findings you can live with
 
-Tab is not the only key in a Windows dialog. The arrow keys go round inside a group of controls, Tab stop or not, Enter presses the default button and Esc the one for "Cancel". rsNoMouse sends none of these. It reads the styles of the controls, works out where the keys would lead, and lists such a control as `arrow keys` or `other key` instead.
+Maybe the program has a key of its own for that button, or the fix has to wait. This writes the faults of a run into a file:
 
-If the window has a classic menu bar, rsNoMouse reads the entries without opening a menu. A button that sends the same command as an entry becomes `other key`, and the report names the entry and its keys. That also works for the buttons of a Windows toolbar. An entry that only has the same name is not proof enough and gives `unsure`.
+```
+rsnomouse --accept-new accepted.json -- build\MyApp.exe
+```
 
-| Result | Exit code |
-|---|---|
-| `unreachable`, `trap`, `no name` | 1 |
-| `not checked`: Tab moved the focus nowhere we could see, a menu was open, another window came up, the program shows no controls | 2 |
-| `accepted`, `unsure`, `other key` (access key, shortcut or menu entry), `arrow keys` (inside a toolbar, list, tab strip or a group in a dialog) | 0 |
-| A wrong option or a file that cannot be read | 3 |
+```json
+{"format": 1, "accepted": [
+  {"verdict": "unreachable",
+   "what": "Button \"Reset\"",
+   "where": "Window \"Export\" > Group \"Format\"",
+   "reason": ""}
+]}
+```
 
-Exit code 0 means no new fault was found. It does not mean that the window is accessible, and an unreachable button may still have another way the tool did not see.
+Fill in the reason and use `--accept accepted.json` from then on. An entry covers one finding, or as many as its `"count"` says, so a new fault still fails the build. A `*` in `what` or `where` stands for any text, for example for a file name in the title. The report tells you when an entry is not needed any more.
 
 ## Is it safe to run?
 
-Moving the focus is not free of effects, so use test data.
+Use test data. Moving the focus can have effects: it can select a radio button, and an editor gets a few tabs typed into it.
 
-- The walk sends Tab, Shift+Tab and, where Tab gets stuck, Ctrl+Tab. The code has no way to send Enter, Space, Esc or F6 during a walk, and `--open` refuses Enter, Space, Esc, Delete, Backspace and Alt+F4.
-- It looks at the front window before every key. If that is no longer the window it started with, it stops.
-- An editor that uses Tab gets a few tabs typed into it.
-- Tab can select a radio button.
+- The walk presses Tab, Shift+Tab and, where Tab gets stuck, Ctrl+Tab. It never sends Enter, Space, Esc or F6 on its own, and `--open` and `--leave` refuse Enter, Space, Esc, Delete, Backspace and Alt+F4.
+- It presses no button, except the ones you name with `--dismiss`.
+- It looks at the front window before every key and stops if that is another one.
 - The program and everything it started are closed at the end, without saving.
+- The picture shows whatever the window shows. Look at it before you pass it on.
 
 ## How often is it wrong?
 
-A window with planted faults is part of the tests. All of them are found and no other fault is reported.
+In real programs we do not know well yet, because `unreachable` is rare. More than 200 open-source programs were started and walked on 25 December 2026:
 
-### Programs
+| Result | Looked up in the source code | Right | Wrong |
+|---|---|---|---|
+| `unreachable` | 8 | 6 | 2 |
+| `trap` | 1 | 1 | 0 |
+| `no name` | 58 | 56 | 2 |
 
-Six groups of programs were started and walked:
+The four wrong ones led to new rules and are `unsure` now. The other `no name` were not looked up. The six right `unreachable` come from only two programs.
 
-- 27 picked by hand
-- 32 drawn at random from a public package list
-- 67 with a classic menu that could lead to a settings dialog
-- 11 whose source code takes a button out of the Tab order
-- 33 built with web technology (Electron, Tauri, Wails), from a public package list, without browsers, programs that need an account and downloads over 150 MB
-- 8 picked by hand for their menus and toolbars
+To see more cases, 31 dialogs were taken from the source code of other programs and shown on their own, most of them chosen because a control there has no Tab stop. `unreachable` came up 70 times: 55 right, 8 wrong and 7 not looked up. The wrong ones have a key that the program handles by itself, a media key for example.
 
-`unreachable` came up eight times. Six are right, in two programs, both built with web technology. Two were wrong: a button in Windows' own file dialog, and a "?" button in a program that has a key of its own for it. Both kinds are `unsure` now.
-
-`no name` was looked up in the source code for the last four groups. 27 boxes and buttons really have no name, two were wrong: the inner part of a box whose name sits one level up, and a control that had been missing from the list. Both are `unsure` now.
-
-Many windows cannot be checked to the end. In the random draw it was 13 of the 24 that gave a result. Of the 33 web programs, 6 had faults, 14 had none, 11 were `not checked` and 2 did not start. The usual reasons were a welcome dialog that keeps the focus, an editor that uses Tab itself, and a page that had not finished loading.
-
-In the program with the largest toolbar, none of the 32 buttons has a name. 31 of them were matched to a menu entry through the command they send.
-
-### Dialogs without their program
-
-Eight findings are too few to say anything, so 31 dialogs were taken from the source code of open-source programs and shown by a small test program. Most of them were chosen because a control in them has no Tab stop, so this is no random sample. It tells how often such a control has another key after all.
-
-- The arrow keys were tried for real in every dialog, and rsNoMouse was right about where they lead in all of them. Version 0.1.0 knew nothing about these keys and would have called many of those controls unreachable.
-- `unreachable` came up for 70 controls in 16 dialogs, each from a different program. The source code confirms 55 of them in 12 dialogs. In 2 dialogs, 8 controls have another way: one program listens to the media keys of the keyboard, the other uses the Up key itself. The last 7, in 2 dialogs, were not looked up.
-
-So about one in eight was wrong, for a reason that cannot be seen from outside: a program can handle any key itself and tell nobody. The goal was one in ten. If a finding is about a command that has a key in your program, it is not a fault.
-
-What a program changes while it runs does not show in such a dialog. One of these programs, for example, switches its buttons off until something plays.
+Many walks do not get to the end. In the last random draw, 29 programs gave 9 clean windows, 6 with faults, 12 `not checked` and 2 that did not start. Most of the 12 draw everything themselves or start in an editor that keeps Tab.
 
 ## Where it does not work
 
-- Only Windows programs. On Linux and macOS the tool can replay a saved walk, nothing more.
-- Not tried: Windows on ARM, Windows 10, high contrast, several screens, right-to-left windows.
-- Programs that draw everything themselves show no controls and end as `not checked`.
-- Only menus that Windows manages are read. Menus drawn by the program are not, and entries that the program adds when a menu opens are missing.
-- While a dialog in a web page is open, what lies behind it is not checked.
-- Some option pages are missing from the list Windows gives out. For ordinary Win32 and WinForms windows rsNoMouse finds them another way and says how many it added.
+- Programs that draw everything themselves show no controls to Windows and end as `not checked`. So does a walk that takes longer than 90 seconds.
+- A key that the program handles by itself cannot be seen from outside. If your program has one for a control that is called unreachable, put it on the list.
+- Menus drawn by the program are not read, and neither are entries that it adds when a menu opens.
+- Focus that gets lost after a button was pressed is not found.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.
-- A walk that takes longer than 90 seconds, or a program that hangs, ends as `not checked`.
-- A key that the program handles by itself is invisible to the tool, see above.
-- It never presses a button, so it cannot see focus that gets lost after one.
-- One window per run.
+- Not tried: Windows 10, Windows on ARM, high contrast, several screens, right-to-left windows.
 
 ## Other tools
 
-[Accessibility Insights](https://accessibilityinsights.io/docs/windows/getstarted/fastpass/) shows the Tab stops while you press the keys yourself, and it checks much more than the keyboard. [axe-windows](https://github.com/microsoft/axe-windows) reads the properties of controls without pressing keys. [Focus Check](https://github.com/KitsuneTech1/accessibility-verifier) does not send keys either.
-
-The closest relative is [AccChecker](https://learn.microsoft.com/en-us/windows/win32/winauto/ui-accessibility-checker) from the Windows SDK, which Microsoft calls a legacy tool. Its documentation describes a Tab check. In SDK 10.0.26100 on GitHub's Windows machine, its command line did not offer that check and the library for it did not load. We have not tried its graphical version.
+[Accessibility Insights](https://accessibilityinsights.io/docs/windows/getstarted/fastpass/) shows the Tab stops while you press the keys yourself, and it checks much more than the keyboard. [axe-windows](https://github.com/microsoft/axe-windows) reads the properties of controls without pressing keys. The old [AccChecker](https://learn.microsoft.com/en-us/windows/win32/winauto/ui-accessibility-checker) from the Windows SDK documents a Tab check, but the command line in SDK 10.0.26100 did not offer it.
 
 ## Build
 
@@ -176,7 +160,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release
 ```
 
-On Windows the tests open small windows and need the keyboard for less than a minute. Built with Visual Studio's compiler on Windows and with GCC on Linux.
+On Windows the tests open small windows and need the keyboard for about two minutes. Built with Visual Studio's compiler on Windows and with GCC on Linux. On Linux the program can judge saved walks, nothing more.
 
 ## License
 

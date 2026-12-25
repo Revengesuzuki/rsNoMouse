@@ -248,19 +248,27 @@ struct Judge {
             add(Verdict::Unsure, at, "Tab and Ctrl+Tab do not leave it, Shift+Tab does");
             return true;
         }
-        const char* tried = "Tab, Shift+Tab and Ctrl+Tab all leave the focus here";
+        const std::string tried = "Tab, Shift+Tab" + std::string(r.leave.empty() ? " and Ctrl+Tab" : ", Ctrl+Tab and " + r.leave) + " all leave the focus here";
         // One window can draw many controls and move between them without telling anyone.
         const char* seen = w.drawn > w.still ? ", and its picture changes with Tab, so the focus seems to move inside" : ", so the focus may move inside unseen";
         switch (all[at].type) {
             case Type::Pane: case Type::Window: case Type::Group: case Type::Custom: case Type::Document: case Type::Unknown:
-                add(Verdict::Unsure, at, std::string(tried) + ". It is no known kind of control" + seen);
+                add(Verdict::Unsure, at, tried + ". It is no known kind of control" + seen);
                 return true;
             default: break;
         }
-        if (w.silent > 0 && w.typed == 0) add(Verdict::Trap, at, std::string(tried) + ", and Tab did not type anything either");
-        else if (w.typed > 0) add(Verdict::Unsure, at, std::string(tried) + ". It is an editor that uses Tab; check that people are told how to leave");
-        else add(Verdict::Unsure, at, std::string(tried) + ". Whether Tab typed something could not be read");
+        if (w.silent > 0 && w.typed == 0) add(Verdict::Trap, at, tried + ", and Tab did not type anything either");
+        else if (w.typed > 0) add(Verdict::Unsure, at, tried + ". It is an editor that uses Tab; check that people are told how to leave");
+        else add(Verdict::Unsure, at, tried + ". Whether Tab typed something could not be read");
         return true;
+    }
+
+    // What the user can do about a control that keeps Tab.
+    std::string leaveHint() const {
+        if (!r.leave.empty()) return "";
+        const std::string& c = all[size_t(out.walk.forward.stuckOn)].className;
+        if (c.find("cm-content") != std::string::npos || c.find("inputarea") != std::string::npos) return ". Editors of this kind let Tab go after Ctrl+M, unless the program uses that key itself: try --leave ctrl+m";
+        return ". If a key leads out of it, name it with --leave";
     }
 
     // Nothing to walk. All that is left is what Tab did to the picture.
@@ -335,6 +343,13 @@ struct Judge {
         });
     }
 
+    std::string dismissHint(int open) const {
+        std::string names;
+        int n = 0;
+        for (size_t i = size_t(open); i < all.size(); i++) if (all[i].type == Type::Button && all[i].clickable && all[i].enabled && !blank(all[i].name) && isInside(r, int(i), open) && n++ < 4) names += (names.empty() ? "" : ", ") + ("\"" + all[i].name + "\"");
+        return ". --dismiss presses a button before the walk" + (names.empty() ? "" : ", here there are " + names);
+    }
+
     std::string noFocus() const {
         const Step& s = r.steps.back();
         if (s.strange) return "the focus is on something outside the list";
@@ -367,6 +382,11 @@ struct Judge {
             default: out.complete = true;
         }
         names();
+        std::vector<int> freed;
+        for (auto& [i, key] : w.leftWith) if (key == Key::Leave && std::find(freed.begin(), freed.end(), i) == freed.end()) {
+            freed.push_back(i);
+            add(Verdict::OtherKey, i, "Tab stays here, " + r.leave + " leads out");
+        }
         out.unexplained = unexplained();
         bool blocked = out.complete && stuck();
         if (blocked) out.complete = false;
@@ -384,7 +404,7 @@ struct Judge {
         const size_t behind = before - missed.size();
         out.controls -= int(behind);
         if (behind || (open > 0 && out.unexplained >= maxUnexplained))
-            stop("a dialog in the window, " + describe(all[size_t(open)]) + ", keeps the focus. What is behind it was not checked" + (behind ? ", among it " + std::to_string(behind) + (behind == 1 ? " control" : " controls") : ""));
+            stop("a dialog in the window, " + describe(all[size_t(open)]) + ", keeps the focus. What is behind it was not checked" + (behind ? ", among it " + std::to_string(behind) + (behind == 1 ? " control" : " controls") : "") + dismissHint(open));
         if (out.controls == 0) {
             out.complete = false;
             // Without controls it says little that the focus was not on one.
@@ -392,11 +412,11 @@ struct Judge {
             if (!out.count(Verdict::NotChecked)) stop("the program shows no controls to UI Automation" + pictureText());
             return;
         }
-        if (out.complete && out.focused == 0) stop((w.forward.end == End::Stuck ? "Tab stays on " + describe(all[size_t(w.forward.stuckOn)]) + ", and" : std::string("Tab went round, but")) + " not one of the " + std::to_string(out.controls) + " controls got the focus");
+        if (out.complete && out.focused == 0) stop((w.forward.end == End::Stuck ? "Tab stays on " + describe(all[size_t(w.forward.stuckOn)]) + ", and" : std::string("Tab went round, but")) + " not one of the " + std::to_string(out.controls) + " controls got the focus" + (w.forward.end == End::Stuck ? leaveHint() : ""));
         // What the program draws by itself may hold controls that nobody told us about.
         if (open < 0 && out.unexplained >= maxUnexplained) stop(std::to_string(out.unexplained) + "% of what the window shows belongs to no control Windows knows of. If there are controls in it, they were not checked" + (blocked ? "" : pictureText()));
         if (!out.complete) {
-            if (blocked && !missed.empty()) add(Verdict::NotChecked, -1, "the walk could not get past that control; " + std::to_string(missed.size()) + " controls were not seen", int(missed.size()));
+            if (blocked && !missed.empty()) add(Verdict::NotChecked, -1, "the walk could not get past that control; " + std::to_string(missed.size()) + " controls were not checked" + (w.forward.stuckOn >= 0 ? leaveHint() : ""), int(missed.size()));
             return;
         }
         // A loop that leaves out earlier stops may be a trap or just a one-way first stop.

@@ -19,7 +19,7 @@ std::string_view verdictName(Verdict v);
 inline bool isFault(Verdict v) { return v == Verdict::Unreachable || v == Verdict::Trap || v == Verdict::NoName; }
 
 // From here on a window counts as not fully checked.
-constexpr int maxUnexplained = 50;
+constexpr int maxUnexplained = 55;
 
 struct Finding {
     Verdict verdict;

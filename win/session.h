@@ -5,9 +5,17 @@
 
 namespace nomouse {
 
+struct Options {
+    int waitMs = 3000;
+    std::vector<std::string> dismiss;            // buttons to press before anything else, by name
+    std::vector<Chord> open;                     // keys that open the window to walk
+    std::vector<Chord> leave;                    // keys that lead out of a control that keeps Tab
+    std::string leaveText;
+};
+
 // Starts the program, walks its front window and closes what it started.
 // Never throws for things that go wrong on the screen: those end up in Recording::problem.
-Recording recordProgram(const std::vector<std::string>& command, const std::vector<Chord>& open, int waitMs);
+Recording recordProgram(const std::vector<std::string>& command, const Options& options);
 
 std::string toUtf8(const wchar_t* s);
 std::wstring toWide(const std::string& s);

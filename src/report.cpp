@@ -36,6 +36,7 @@ std::string textReport(const Recording& r, const Report& rep) {
     std::string s = r.title.empty() ? clean(r.program) + "\n" : "window \"" + clean(r.title) + "\"\n";
     if (r.problem.empty()) s += "Tab: " + pass(rep.walk.forward) + ". Shift+Tab: " + pass(rep.walk.back) + ".\n";
     if (int added = addedCount(r)) s += std::to_string(added) + (added == 1 ? " element was" : " elements were") + " missing from UI Automation's list and came from the child windows.\n";
+    for (const std::string& n : r.notes) s += clean(n) + "\n";
     if (r.sameWindow) s += "The opening keys brought up no new window, so this is the one from the start.\n";
     bool quiet = false;
     std::map<std::string, int> same;
@@ -90,6 +91,8 @@ std::string jsonReport(const Recording& r, const Report& rep) {
         if (f.mark) s += ",\"mark\":" + std::to_string(f.mark);
         s += "}";
     }
+    s += "],\"notes\":[";
+    for (const std::string& n : r.notes) s += (&n == &r.notes.front() ? "" : ",") + quoteJson(n);
     s += "],\"notNeeded\":[";
     for (const std::string& i : rep.idle) s += (&i == &rep.idle.front() ? "" : ",") + quoteJson(i);
     return s + "]}\n";

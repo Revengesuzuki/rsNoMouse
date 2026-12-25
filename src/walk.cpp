@@ -37,6 +37,7 @@ Walk follow(const Recording& r) {
     auto pass = [&](Pass& p, Key key) {
         // Focus before the first Tab may be on something that is no Tab stop, so it is not a stop yet.
         Key now = key;
+        bool freed = false;
         same = lost = 0;
         for (;;) {
             if (used == r.steps.size()) { w.next = now; return false; }
@@ -61,11 +62,15 @@ Walk follow(const Recording& r) {
                     bool inside = s.drawn.value_or(false) && s.typed.value_or(1) == 0;
                     if (++same < (inside ? maxInside : 2)) continue;
                     if (&p == &w.back && w.forward.end == End::Stuck && w.forward.stuckOn == f) { p.end = End::Stuck; p.stuckOn = f; return true; }
+                    if (freed) { p.end = End::Stuck; p.stuckOn = f; return true; }
                     now = Key::CtrlTab;
-                } else { p.end = End::Stuck; p.stuckOn = f; return true; }
+                } else if (now == Key::CtrlTab && !r.leave.empty()) now = Key::Leave;
+                else if (now == Key::Leave && !freed) { freed = true; same = 1; now = key; }     // some editors let Tab go from now on
+                else { p.end = End::Stuck; p.stuckOn = f; return true; }
                 continue;
             }
-            if (now != key) { w.leftWith.push_back({here, now}); w.typed = w.silent = 0; now = key; }
+            if (now != key || freed) { w.leftWith.push_back({here, now != key ? now : Key::Leave}); w.typed = w.silent = 0; now = key; }
+            freed = false;
             same = 0;
             here = f;
             auto seen = std::find(p.stops.begin(), p.stops.end(), f);

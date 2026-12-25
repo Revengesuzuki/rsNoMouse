@@ -28,6 +28,8 @@ R"(rsNoMouse walks a window with Tab and lists the controls that never get focus
 
   --wait ms         time for the window to come up (default 3000)
   --open "keys"     press these first, for example "alt+t o" or "ctrl+f"
+  --dismiss name    press this button first, for example "Skip" in a welcome dialog
+  --leave "keys"    for editors that keep Tab: the keys that lead out, for example "ctrl+m"
   --record file     save the walk
   --accept file     faults listed there do not count, see below
   --accept-new file add the faults of this run to such a file, or start one
@@ -41,7 +43,7 @@ Exit code: 0 no new fault, 1 fault found, 2 something could not be checked,
 
 The file with accepted findings is JSON. Each entry has "verdict", "what" and "where"
 as in the report, and a "reason". A * in "what" and "where" stands for any text.
-Enter, Space and Esc are never sent.
+Enter, Space and Esc are never sent, and no button is pressed unless you name it.
 )";
 
 // Names come as UTF-8, also on Windows.
@@ -62,8 +64,8 @@ static std::optional<std::string> load(const std::string& path) {
 }
 
 static int run(const std::vector<std::string>& args) {
-    std::string replay, record, json, open, known, fresh, picture;
-    std::vector<std::string> program;
+    std::string replay, record, json, open, leave, known, fresh, picture;
+    std::vector<std::string> program, dismiss;
     int wait = 3000;
     bool github = false;
     auto wrong = [](const std::string& why) { std::fprintf(stderr, "rsnomouse: %s\n", why.c_str()); return 3; };
@@ -74,8 +76,13 @@ static int run(const std::vector<std::string>& args) {
         if (a == "--help" || a == "-h") { std::fputs(usage, stdout); return 0; }
         if (a == "--version") { std::puts("rsnomouse " RSNOMOUSE_VERSION); return 0; }
         if (a == "--github") { github = true; continue; }
+        if (a == "--dismiss") {
+            if (++i == args.size() || args[i].empty()) return wrong("--dismiss needs the name of a button");
+            dismiss.push_back(args[i]);
+            continue;
+        }
         std::string* to = a == "--replay" ? &replay : a == "--record" ? &record : a == "--json" ? &json : a == "--open" ? &open :
-            a == "--accept" ? &known : a == "--accept-new" ? &fresh : a == "--picture" ? &picture : nullptr;
+            a == "--leave" ? &leave : a == "--accept" ? &known : a == "--accept-new" ? &fresh : a == "--picture" ? &picture : nullptr;
         if (!to && a != "--wait") return wrong("unknown option " + a + " (see --help)");
         if (++i == args.size()) return wrong(a + " needs a value");
         if (to) { *to = args[i]; continue; }
@@ -101,8 +108,10 @@ static int run(const std::vector<std::string>& args) {
         std::string refused;
         auto keys = openingKeys(open, refused);
         if (!keys) return wrong("--open does not send \"" + refused + "\"");
+        auto out = openingKeys(leave, refused);
+        if (!out) return wrong("--leave does not send \"" + refused + "\"");
 #ifdef _WIN32
-        r = recordProgram(program, *keys, wait);
+        r = recordProgram(program, {wait, dismiss, *keys, *out, leave});
 #else
         (void)wait;
         return wrong("walking a program needs Windows; --replay works here");

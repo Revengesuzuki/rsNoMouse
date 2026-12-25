@@ -14,7 +14,7 @@ constexpr std::string_view types[] = {
     "ToolTip", "Tree", "TreeItem", "Custom", "Group", "Thumb", "DataGrid", "DataItem", "Document", "SplitButton",
     "Window", "Pane", "Header", "HeaderItem", "Table", "TitleBar", "Separator", "Unknown"};
 static_assert(std::size(types) == size_t(Type::Unknown) + 1);
-constexpr std::string_view keys[] = {"", "Tab", "Shift+Tab", "Ctrl+Tab"};
+constexpr std::string_view keys[] = {"", "Tab", "Shift+Tab", "Ctrl+Tab", "Leave"};
 
 std::string text(const Json& j, const char* k) { auto f = j.find(k); return f && f->kind == Json::String ? f->text : ""; }
 bool flag(const Json& j, const char* k, bool otherwise) { auto f = j.find(k); return f && f->kind == Json::Bool ? f->flag : otherwise; }
@@ -125,6 +125,8 @@ Recording readRecording(std::string_view json) {
     r.className = text(j, "class");
     r.problem = text(j, "problem");
     r.cut = text(j, "cut");
+    r.leave = text(j, "leave");
+    if (auto list = j.find("notes")) for (const Json& n : list->items) r.notes.push_back(n.text);
     r.sameWindow = flag(j, "sameWindow", false);
     if (auto p = j.find("picture")) r.picture = picture(*p);
     r.window = rect(j, "window");
@@ -170,6 +172,12 @@ std::string writeRecording(const Recording& r) {
     w.text("class", r.className);
     w.text("problem", r.problem);
     w.text("cut", r.cut);
+    w.text("leave", r.leave);
+    if (!r.notes.empty()) {
+        std::string notes;
+        for (const std::string& n : r.notes) notes += (notes.empty() ? "" : ",") + quoteJson(n);
+        w.raw("notes", "[" + notes + "]");
+    }
     w.flag("sameWindow", r.sameWindow, false);
     if (!r.picture.busy.empty()) w.raw("picture", pictureJson(r.picture));
     w.rect("window", r.window);

@@ -5,6 +5,7 @@
 #include "screen.h"
 #include "session.h"
 
+#include "../src/picture.h"
 #include "../src/walk.h"
 
 #include <chrono>
@@ -60,7 +61,7 @@ WORD code(const std::string& k) {
     return WORD(k[0] >= 'a' ? k[0] - 32 : k[0]);
 }
 
-// The walk can only ask for these three.
+// The walk can only ask for these three, and for the keys the user named.
 std::vector<WORD> codes(Key k) {
     switch (k) {
         case Key::Tab: return {VK_TAB};
@@ -82,18 +83,19 @@ Type typeOf(CONTROLTYPEID id) {
 
 class Walker {
 public:
-    Walker(Recording& r, screen::Program& p) : r_(r), program_(p) {}
+    Walker(Recording& r, screen::Program& p, const Options& o) : r_(r), program_(p), o_(o) {}
 
-    std::string go(const std::vector<Chord>& open, int waitMs) {
+    std::string go() {
+        const std::vector<Chord>& open = o_.open;
+        const int waitMs = o_.waitMs;
         std::string error;
         if (!tree_.open(error)) return error;
         if (std::string e = findWindow(waitMs); !e.empty()) return e;
+        for (const std::string& name : o_.dismiss) if (std::string e = dismiss(name); !e.empty()) return e;
         const HWND first = window_;
         for (const Chord& c : open) {
             if (!program_.owns(GetForegroundWindow())) return "the program lost the front before the opening keys were sent";
-            std::vector<WORD> v;
-            for (const std::string& k : c.keys) v.push_back(code(k));
-            screen::press(v);
+            send(c);
             Sleep(700);
         }
         if (!open.empty()) {
@@ -113,7 +115,8 @@ public:
         }
         if (!trouble.empty()) return trouble;
 
-        bool again = false;
+        r_.leave = o_.leaveText;
+        bool again = false, recalled = false, woken = false;
         const ULONGLONG end = GetTickCount64() + 90000;
         // A window that changes by itself tells us nothing when it changes after a key.
         screen::Shot before = screen::shoot(window_);
@@ -126,7 +129,21 @@ public:
         for (;;) {
             Key k = follow(r_).next;
             screen::alive();
-            if (k == Key::None) return "";
+            const HWND front = GetForegroundWindow();
+            if (!recalled && ((k != Key::None && front != window_) || (!r_.steps.empty() && r_.steps.back().away))) {
+                recalled = true;
+                if (recall(front)) { if (std::string e = restart(); !e.empty()) return e; continue; }
+            }
+            if (k == Key::None) {
+                // Some programs take keys only after they have been left and entered once.
+                const bool dead = asleep();
+                if (woken && !dead) r_.notes.push_back("Tab did nothing until the window had been left and entered again. Somebody who starts it without a mouse has to do the same.");
+                if (woken || !dead) return "";
+                woken = true;
+                if (!screen::leaveAndReturn(window_)) return "";
+                if (std::string e = restart(); !e.empty()) return e;
+                continue;
+            }
             if (GetTickCount64() > end) { r_.cut = "the walk took longer than 90 seconds"; return ""; }
             // The only place where a walk key is sent, right after making sure who gets it.
             if (GetForegroundWindow() != window_) { Step s; s.key = k; s.away = true; r_.steps.push_back(s); continue; }
@@ -134,7 +151,8 @@ public:
             if (quiet) before = screen::shoot(window_);
             const ULONGLONG sent = GetTickCount64();
             int from = r_.steps.empty() ? r_.start.uia : r_.steps.back().uia;
-            screen::press(codes(k));
+            if (k == Key::Leave) for (const Chord& c : o_.leave) { send(c); Sleep(100); }
+            else screen::press(codes(k));
             Step s = settle(k);
             s.ms = int(GetTickCount64() - sent);
             if (!s.away && s.uia == from && length) if (auto after = tree_.focusedTextLength()) s.typed = *after - *length;
@@ -143,10 +161,7 @@ public:
             // Some pages are filled in only when they are used. Read again and start over, once.
             if (!again && r_.elements.back().late) {
                 again = true;
-                r_.steps.clear();
-                if (std::string e = readTree(); !e.empty()) return e;
-                fillPicture(screen::shoot(window_));
-                r_.start = look(Key::None);
+                if (std::string e = restart(); !e.empty()) return e;
             }
         }
     }
@@ -155,20 +170,90 @@ private:
     static constexpr const char* gone = "the window closed before its controls were read";
     static constexpr int enough = 40;            // pixels, more than a blinking text cursor
 
+    static void send(const Chord& c) {
+        std::vector<WORD> v;
+        for (const std::string& k : c.keys) v.push_back(code(k));
+        screen::press(v);
+    }
+
+    std::string restart() {
+        r_.steps.clear();
+        if (std::string e = readTree(); !e.empty()) return e;
+        fillPicture(screen::shoot(window_));
+        r_.start = look(Key::None);
+        return "";
+    }
+
+    // Presses a button the user named. It may take a while to come up, and on the second start of a program it may never do.
+    std::string dismiss(const std::string& name) {
+        for (int i = 0; i < 20; i++) {
+            screen::alive();
+            HWND front = GetForegroundWindow();
+            if (program_.owns(front)) window_ = front;
+            int done = tree_.press(window_, toWide(name));
+            if (done < 0) return "the button \"" + name + "\" could not be pressed, or there is more than one";
+            if (done) {
+                r_.notes.push_back("Pressed \"" + name + "\" before the walk.");
+                Sleep(1500);
+                front = GetForegroundWindow();
+                window_ = program_.owns(front) ? front : program_.mainWindow();
+                return window_ && screen::bringToFront(window_) ? "" : "no window was left after \"" + name + "\" was pressed";
+            }
+            Sleep(500);
+        }
+        r_.notes.push_back("There was no button \"" + name + "\" to press.");
+        return "";
+    }
+
+    // The focus never left the window itself.
+    bool asleep() const {
+        if (r_.steps.empty() || follow(r_).forward.end != End::NoFocus) return false;
+        for (const Step& s : r_.steps) if (s.uia > 0 || s.win32 > 0 || s.strange || s.menu || s.away) return false;
+        return true;
+    }
+
+    // Another window came to the front. Notices go away by themselves, the rest is told to wait. Once.
+    bool recall(HWND other) {
+        if (IsIconic(window_)) {
+            // The keys the user named may mean something else here. Then the walk goes on without them.
+            ShowWindowAsync(window_, SW_RESTORE);
+            Sleep(500);
+            if (IsIconic(window_) || !screen::bringToFront(window_)) return false;
+            const bool ours = !r_.steps.empty() && (r_.steps.back().key == Key::Leave || (r_.steps.size() > 1 && r_.steps[r_.steps.size() - 2].key == Key::Leave));
+            r_.notes.push_back(ours ? r_.leave + " minimized the window, so the walk started again without it." : "The window was minimized, so it was restored and the walk started again.");
+            if (ours) r_.leave.clear();
+            return true;
+        }
+        const std::string who = screen::titleOf(other);
+        for (int i = 0; i < 30 && GetForegroundWindow() != window_; i++) { screen::alive(); Sleep(100); }
+        if (!IsWindow(window_) || !IsWindowVisible(window_)) {
+            HWND now = GetForegroundWindow();
+            if (!program_.owns(now)) return false;
+            window_ = now;
+        }
+        if (!screen::bringToFront(window_)) return false;
+        r_.notes.push_back("Another window" + (who.empty() ? std::string() : " (\"" + who + "\")") + " came to the front, so the walk started again.");
+        return true;
+    }
+
+    // Anything a person could use, apart from the frame and the menu?
+    bool hasControls() const {
+        for (const screen::Node& n : nodes_) {
+            bool control = false;
+            for (CONTROLTYPEID t : {UIA_ButtonControlTypeId, UIA_CheckBoxControlTypeId, UIA_ComboBoxControlTypeId, UIA_EditControlTypeId, UIA_HyperlinkControlTypeId, UIA_ListControlTypeId, UIA_RadioButtonControlTypeId,
+                                    UIA_SliderControlTypeId, UIA_SpinnerControlTypeId, UIA_TabControlTypeId, UIA_TreeControlTypeId, UIA_DataGridControlTypeId, UIA_SplitButtonControlTypeId}) control |= n.type == t;
+            if (!control || n.offscreen) continue;
+            bool frame = false;
+            for (int p = n.parent; p >= 0; p = nodes_[size_t(p)].parent) frame |= nodes_[size_t(p)].type == UIA_TitleBarControlTypeId || nodes_[size_t(p)].type == UIA_MenuBarControlTypeId;
+            if (!frame) return true;
+        }
+        return false;
+    }
+
     void fillPicture(const screen::Shot& s) {
         r_.shot = {s.x, s.y, s.w, s.h, {s.pixels.begin(), s.pixels.end()}};
         for (auto& p : r_.shot.pixels) p &= 0xFFFFFF;
-        Picture& p = r_.picture;
-        constexpr int c = Picture::cell;
-        p = {s.x, s.y, s.w / c, s.h / c, {}};
-        for (int row = 0; row < p.rows; row++) for (int col = 0; col < p.cols; col++) {
-            int low[3] = {255, 255, 255}, high[3] = {0, 0, 0};
-            for (int y = 0; y < c; y++) for (int x = 0; x < c; x++) {
-                DWORD v = s.pixels[size_t(row * c + y) * size_t(s.w) + size_t(col * c + x)];
-                for (int k = 0; k < 3; k++) { int b = int(v >> (8 * k) & 255); low[k] = std::min(low[k], b); high[k] = std::max(high[k], b); }
-            }
-            p.busy.push_back(high[0] - low[0] > 24 || high[1] - low[1] > 24 || high[2] - low[2] > 24);
-        }
+        r_.picture = busyCells(r_.shot);
     }
 
     std::string findWindow(int waitMs) {
@@ -190,6 +275,8 @@ private:
         // Chromium builds its tree only after somebody asked for it.
         Sleep(2500);
         bool whole = tree_.read(window_, nodes_);
+        // A page that is still loading has nothing to show yet.
+        for (int i = 0; i < 5 && whole && !nodes_.empty() && !hasControls() && IsWindow(window_); i++) { screen::alive(); Sleep(2500); whole = tree_.read(window_, nodes_); }
         if (nodes_.empty()) return "the window could not be read";
         if (!whole) return slow;
         wchar_t text[512] = L"";
@@ -270,6 +357,7 @@ private:
 
     Recording& r_;
     screen::Program& program_;
+    const Options& o_;
     screen::Tree tree_;
     std::vector<screen::Node> nodes_;
     HWND window_ = nullptr;
@@ -277,7 +365,7 @@ private:
 
 }
 
-Recording recordProgram(const std::vector<std::string>& command, const std::vector<Chord>& open, int waitMs) {
+Recording recordProgram(const std::vector<std::string>& command, const Options& options) {
     // The work runs in a thread of its own, so a program that hangs cannot take us along.
     struct Work { Recording r; screen::Program program; };
     auto work = std::make_shared<Work>();
@@ -291,11 +379,11 @@ Recording recordProgram(const std::vector<std::string>& command, const std::vect
     screen::alive();
     std::promise<void> done;
     auto finished = done.get_future();
-    std::thread([work, open, waitMs](std::promise<void> end) {
+    std::thread([work, options](std::promise<void> end) {
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         try {
-            Walker w(work->r, work->program);
-            work->r.problem = w.go(open, waitMs);
+            Walker w(work->r, work->program, options);
+            work->r.problem = w.go();
             end.set_value();
         } catch (...) { end.set_exception(std::current_exception()); }
         CoUninitialize();

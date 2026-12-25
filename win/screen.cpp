@@ -102,6 +102,26 @@ bool bringToFront(HWND w) {
     return GetForegroundWindow() == w;
 }
 
+std::string titleOf(HWND w) {
+    wchar_t text[200] = L"";
+    if (!SendMessageTimeoutW(w, WM_GETTEXT, 200, reinterpret_cast<LPARAM>(text), SMTO_ABORTIFHUNG, 300, nullptr)) return "";
+    char out[800] = "";
+    WideCharToMultiByte(CP_UTF8, 0, text, -1, out, 800, nullptr, nullptr);
+    return out;
+}
+
+bool leaveAndReturn(HWND w) {
+    HWND own = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"rsNoMouse", WS_POPUP | WS_VISIBLE | WS_BORDER, 0, 0, 40, 20, nullptr, nullptr, nullptr, nullptr);
+    auto pump = [] { MSG m; for (int i = 0; i < 30; i++) { while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); Sleep(10); } };
+    bool left = own && SetForegroundWindow(own);
+    pump();
+    left = left && GetForegroundWindow() == own;
+    const bool back = bringToFront(w);
+    if (own) DestroyWindow(own);
+    pump();
+    return left && back;
+}
+
 Shot shoot(HWND w) {
     Shot s;
     RECT c;
@@ -478,6 +498,57 @@ int Tree::focused(std::vector<Node>& list) {
         e = std::move(parent);
     }
     return -2;
+}
+
+int Tree::press(HWND w, const std::wstring& name) {
+    Com<IUIAutomationElement> root;
+    if (FAILED(ui_->ElementFromHandle(w, root.put())) || !root) return 0;
+    VARIANT v;
+    v.vt = VT_BSTR;
+    v.bstrVal = SysAllocStringLen(name.data(), UINT(name.size()));
+    Com<IUIAutomationCondition> named;
+    ui_->CreatePropertyCondition(UIA_NamePropertyId, v, named.put());
+    SysFreeString(v.bstrVal);
+    Com<IUIAutomationElementArray> list;
+    if (!named || FAILED(root->FindAll(TreeScope_Descendants, named.p, list.put())) || !list) return 0;
+    int count = 0;
+    list->get_Length(&count);
+    std::vector<Com<IUIAutomationElement>> plain, inDialog;
+    for (int i = 0; i < count; i++) {
+        alive();
+        Com<IUIAutomationElement> e;
+        CONTROLTYPEID type = 0;
+        BOOL enabled = FALSE, hidden = TRUE;
+        if (FAILED(list->GetElement(i, e.put())) || !e) continue;
+        e->get_CurrentControlType(&type);
+        e->get_CurrentIsEnabled(&enabled);
+        e->get_CurrentIsOffscreen(&hidden);
+        if ((type != UIA_ButtonControlTypeId && type != UIA_HyperlinkControlTypeId && type != UIA_SplitButtonControlTypeId) || !enabled || hidden) continue;
+        BSTR b = nullptr;
+        HRESULT hr = e->get_CurrentClassName(&b);
+        bool frame = take(hr, b) == L"WinCaptionButton", dialog = false;  // the buttons of the window itself
+        Com<IUIAutomationElement> up;
+        walker_->GetParentElement(e.p, up.put());
+        for (int k = 0; up && k < 60; k++) {
+            BOOL top = FALSE;
+            ui_->CompareElements(up.p, root.p, &top);
+            if (top) break;
+            CONTROLTYPEID t = 0;
+            up->get_CurrentControlType(&t);
+            frame |= t == UIA_TitleBarControlTypeId;
+            dialog |= t == UIA_WindowControlTypeId;
+            Com<IUIAutomationElement> next;
+            walker_->GetParentElement(up.p, next.put());
+            up = std::move(next);
+        }
+        if (!frame) (dialog ? inDialog : plain).push_back(std::move(e));
+    }
+    auto& found = inDialog.empty() ? plain : inDialog;
+    if (found.empty()) return 0;
+    if (found.size() > 1) return -1;
+    Com<IUIAutomationInvokePattern> button;
+    if (FAILED(found[0]->GetCurrentPatternAs(UIA_InvokePatternId, IID_IUIAutomationInvokePattern, reinterpret_cast<void**>(button.put()))) || !button) return -1;
+    return SUCCEEDED(button->Invoke()) ? 1 : -1;
 }
 
 std::optional<int> Tree::focusedTextLength() {

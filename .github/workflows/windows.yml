@@ -31,6 +31,19 @@ jobs:
           retention-days: 1
       - run: Copy-Item build/Release/rsnomouse.exe, LICENSE, NOTICE (New-Item -ItemType Directory out)
         shell: pwsh
+      # The package as somebody would use it: another folder, nothing of the build next to it.
+      - run: |
+          Compress-Archive out/* package.zip
+          $there = "$env:RUNNER_TEMP\try it"
+          Expand-Archive package.zip $there
+          Copy-Item build/Release/planted.exe, tests/example.json $there
+          Set-Location $there
+          .\rsnomouse.exe --version
+          .\rsnomouse.exe --replay example.json | Select-Object -Last 1
+          if ($LASTEXITCODE -ne 1) { exit 1 }
+          .\rsnomouse.exe --picture w.png --dismiss "Got it" -- planted.exe welcome
+          if ($LASTEXITCODE -or -not (Test-Path w.png)) { exit 1 }
+        shell: pwsh
       - uses: actions/upload-artifact@v6
         with:
           name: rsnomouse-windows-x64

@@ -44,7 +44,8 @@ struct Element {
 
 // The only keys the walk can send. Enter, Space and Esc have no value here on purpose,
 // and neither has F6: some file managers move files with it.
-enum class Key { None, Tab, ShiftTab, CtrlTab };
+// Leave stands for the keys the user named with --leave, for a control that keeps Tab.
+enum class Key { None, Tab, ShiftTab, CtrlTab, Leave };
 std::string_view keyName(Key k);
 Key keyFromName(std::string_view name);
 
@@ -92,6 +93,8 @@ struct Recording {
     Picture picture;                 // empty when it could not be taken
     Image shot;                      // for the picture with the findings, never saved with the walk
     bool sameWindow = false;         // the opening keys brought up no new window
+    std::string leave;               // the keys behind Key::Leave, empty when there are none
+    std::vector<std::string> notes;  // what had to be done before the walk could go on
     std::string cut;                 // why the recorder ended the walk early
     std::string problem;             // set when the recorder could not work at all
 };
