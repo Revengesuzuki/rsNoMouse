@@ -23,7 +23,7 @@ jobs:
         run: ctest --test-dir build -C Release -V
       - run: Copy-Item build/Release/rsnomouse.exe, LICENSE, NOTICE (New-Item -ItemType Directory out)
         shell: pwsh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: rsnomouse-windows-x64
           path: out
