@@ -38,6 +38,8 @@ enable_testing()
 add_executable(tests tests/main.cpp tests/judge_test.cpp tests/rest_test.cpp)
 target_link_libraries(tests PRIVATE core)
 add_test(NAME core COMMAND tests)
+add_test(NAME example COMMAND rsnomouse --replay ${CMAKE_SOURCE_DIR}/tests/example.json)
+set_tests_properties(example PROPERTIES PASS_REGULAR_EXPRESSION "1 unreachable, 0 trap, 1 without a name; 0 unsure")
 
 if(WIN32)
   add_executable(planted WIN32 tests/planted.cpp)
