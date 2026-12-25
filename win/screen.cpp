@@ -310,31 +310,41 @@ void Tree::addDialogKeys(HWND top, std::vector<Node>& out) {
     // WinForms, Delphi and Lazarus go through everything with the same parent and know no groups.
     const std::wstring& name = out[0].className;
     const bool groups = out[0].framework != L"WinForm" && name != L"Window" && !(name.size() > 1 && name[0] == L'T' && iswupper(name[1]));
-    struct Item { int at; bool walks; };
+    // How Windows does it was found out with tests/dialogs.cpp, which presses the keys.
+    struct Item { int at; bool live, starts, label, walks; };
     for (HWND parent : parents) {
-        std::vector<std::vector<Item>> all(1);
-        bool open = true;                                    // the first control starts no group of its own
-        int count = 0;
-        for (HWND w = GetWindow(parent, GW_CHILD); w && count < 500; w = GetWindow(w, GW_HWNDNEXT), count++) {
+        std::vector<Item> all;
+        for (HWND w = GetWindow(parent, GW_CHILD); w && all.size() < 500; w = GetWindow(w, GW_HWNDNEXT)) {
             LONG_PTR style = GetWindowLongPtrW(w, GWL_STYLE);
-            if (groups && (style & WS_GROUP)) { if (count == 0) open = false; else all.emplace_back(); }
-            if (!(style & WS_VISIBLE) || (style & WS_DISABLED)) continue;
-            DWORD_PTR code = ask(w, WM_GETDLGCODE);
+            bool live = (style & WS_VISIBLE) && !(style & WS_DISABLED);
+            DWORD_PTR code = live ? ask(w, WM_GETDLGCODE) : 0;
             auto it = known.find(w);
-            if ((code & DLGC_STATIC) || it == known.end()) continue;
             // An edit box or a list keeps the arrow keys for itself.
-            all.back().push_back({it->second, (code & (DLGC_WANTARROWS | DLGC_WANTALLKEYS)) == 0});
+            all.push_back({it == known.end() ? -1 : it->second, live, groups && (style & WS_GROUP), (code & DLGC_STATIC) != 0, (code & (DLGC_WANTARROWS | DLGC_WANTALLKEYS)) == 0});
         }
-        // Windows goes on from the last control to the first until it meets the start of a group.
-        if (open && all.size() > 1) {
-            all.back().insert(all.back().end(), all[0].begin(), all[0].end());
-            all.erase(all.begin());
-        }
-        for (const auto& group : all) for (size_t i = 0; group.size() > 1 && i < group.size(); i++) {
-            if (!group[i].walks) continue;
-            Node& n = out[size_t(group[i].at)];
-            n.down = group[(i + 1) % group.size()].at;
-            n.up = group[(i + group.size() - 1) % group.size()].at;
+        const size_t n = all.size();
+        auto after = [&](size_t i) { return (i + 1) % n; };
+        auto before = [&](size_t i) { return (i + n - 1) % n; };
+        // The last control of a group is followed by its first one. The end of the list counts as no border.
+        auto down = [&](size_t i) {
+            if (!all[after(i)].starts) return after(i);
+            for (size_t k = 0; k < n && !all[i].starts; k++) i = before(i);
+            return i;
+        };
+        auto up = [&](size_t i) {
+            if (!all[i].starts) return before(i);
+            for (size_t k = 0; k < n && !all[after(i)].starts; k++) i = after(i);
+            return i;
+        };
+        auto lead = [&](size_t from, auto&& next) {
+            size_t i = next(from);
+            // Hidden and disabled controls are passed over, a label in the way stops the key.
+            for (size_t k = 0; k < n && i != from && (!all[i].live || (all[i].label && !groups)); k++) i = next(i);
+            return i == from || !all[i].live || all[i].label ? -1 : all[i].at;
+        };
+        for (size_t i = 0; i < n; i++) if (all[i].live && all[i].walks && all[i].at >= 0) {
+            out[size_t(all[i].at)].down = lead(i, down);
+            out[size_t(all[i].at)].up = lead(i, up);
         }
     }
     if (name != L"#32770") return;
