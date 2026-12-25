@@ -51,6 +51,7 @@ struct Node {
     std::wstring name, className, automationId, framework, accessKey, shortcut, help;
     RECT rect{};
     bool enabled = true, offscreen = false, focusable = false, clickable = false;
+    bool added = false;              // UI Automation left it out, the list of child windows had it
     std::optional<bool> tabStop;
     HWND window = nullptr;
 };
@@ -58,7 +59,8 @@ struct Node {
 class Tree {
 public:
     bool open(std::string& error);
-    // Reads everything under the window. Returns false when it had to stop early.
+    // Reads everything under the window, then adds child windows that UI Automation left out.
+    // Returns false when it had to stop early.
     bool read(HWND w, std::vector<Node>& out);
     // Index of the focused element. One that the last read had missed is added to the list,
     // except items of lists and the like, which stand for their owner.
@@ -68,7 +70,8 @@ public:
 private:
     std::vector<int> id(IUIAutomationElement* e);
     Node describe(IUIAutomationElement* e, int parent);
-    void walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out);
+    void walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out, bool onlyNew = false);
+    void addChildWindows(HWND top, std::vector<Node>& out);
     Com<IUIAutomation> ui_;
     Com<IUIAutomationCacheRequest> wants_;
     Com<IUIAutomationTreeWalker> walker_;

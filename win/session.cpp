@@ -171,6 +171,7 @@ private:
         e.offscreen = n.offscreen;
         e.focusable = n.focusable;
         e.clickable = n.clickable;
+        e.added = n.added;
         // Only toolkits that use Win32 dialogs look at the style.
         if (e.framework == "Win32" || e.framework == "WinForm") e.tabStop = n.tabStop;
         return e;

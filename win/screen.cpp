@@ -111,7 +111,7 @@ bool Tree::open(std::string& error) {
     if (FAILED(hr) || FAILED(ui_->CreateCacheRequest(wants_.put())) || FAILED(ui_->get_ControlViewWalker(walker_.put()))) { error = "UI Automation is not available"; return false; }
     for (PROPERTYID p : {UIA_RuntimeIdPropertyId, UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_ClassNamePropertyId, UIA_AutomationIdPropertyId, UIA_FrameworkIdPropertyId,
                          UIA_AccessKeyPropertyId, UIA_AcceleratorKeyPropertyId, UIA_HelpTextPropertyId, UIA_BoundingRectanglePropertyId, UIA_IsEnabledPropertyId,
-                         UIA_IsOffscreenPropertyId, UIA_IsKeyboardFocusablePropertyId, UIA_NativeWindowHandlePropertyId, UIA_IsInvokePatternAvailablePropertyId})
+                         UIA_IsOffscreenPropertyId, UIA_IsKeyboardFocusablePropertyId, UIA_NativeWindowHandlePropertyId, UIA_IsControlElementPropertyId, UIA_IsInvokePatternAvailablePropertyId})
         wants_->AddProperty(p);
     return true;
 }
@@ -165,22 +165,67 @@ Node Tree::describe(IUIAutomationElement* e, int parent) {
     return n;
 }
 
-void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out) {
+void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out, bool onlyNew) {
     if (out.size() >= 5000 || depth > 60 || GetTickCount64() > deadline_) { cut_ = true; return; }
+    auto key = id(e);
+    if (onlyNew && index_.count(key)) return;
     Node n = describe(e, parent);
+    n.added = onlyNew;
     int me = int(out.size());
-    if (auto key = id(e); !key.empty()) index_.emplace(std::move(key), me);
+    if (!key.empty()) index_.emplace(std::move(key), me);
     out.push_back(std::move(n));
 
     Com<IUIAutomationElement> child;
     walker_->GetFirstChildElementBuildCache(e, wants_.p, child.put());
     for (int i = 0; child; i++) {
         if (i == 1000) { cut_ = true; break; }
-        walk(child.p, me, depth + 1, out);
+        walk(child.p, me, depth + 1, out, onlyNew);
         if (cut_) break;
         Com<IUIAutomationElement> next;
         walker_->GetNextSiblingElementBuildCache(child.p, wants_.p, next.put());
         child = std::move(next);
+    }
+}
+
+// True when something else in the same window lies over the middle of this one.
+static bool covered(HWND w, HWND top) {
+    RECT r;
+    if (!GetWindowRect(w, &r)) return false;
+    HWND seen = WindowFromPoint({r.left + (r.right - r.left) / 2, r.top + (r.bottom - r.top) / 2});
+    if (!seen || GetAncestor(seen, GA_ROOT) != top) return false;
+    return seen != w && !IsChild(w, seen) && !IsChild(seen, w);
+}
+
+void Tree::addChildWindows(HWND top, std::vector<Node>& out) {
+    std::vector<HWND> children;                                      // a window comes before its own children
+    EnumChildWindows(top, [](HWND w, LPARAM p) -> BOOL { reinterpret_cast<std::vector<HWND>*>(p)->push_back(w); return TRUE; }, reinterpret_cast<LPARAM>(&children));
+    std::map<HWND, int> known;
+    for (size_t i = 0; i < out.size(); i++) if (out[i].window) known.emplace(out[i].window, int(i));
+    for (HWND w : children) {
+        if (known.count(w) || !IsWindowVisible(w)) continue;
+        int parent = 0;
+        for (HWND p = GetAncestor(w, GA_PARENT); p && p != top; p = GetAncestor(p, GA_PARENT))
+            if (auto it = known.find(p); it != known.end()) { parent = it->second; break; }
+        // Anything else with child windows is a control, and those are its parts.
+        CONTROLTYPEID t = out[size_t(parent)].type;
+        if (t != UIA_WindowControlTypeId && t != UIA_PaneControlTypeId && t != UIA_GroupControlTypeId && t != UIA_TabControlTypeId && t != UIA_TabItemControlTypeId && t != UIA_CustomControlTypeId) continue;
+        Com<IUIAutomationElement> e;
+        if (FAILED(ui_->ElementFromHandleBuildCache(w, wants_.p, e.put())) || !e) continue;
+        if (auto it = index_.find(id(e.p)); it != index_.end()) { known.emplace(w, it->second); continue; }
+        BOOL control = TRUE;
+        e->get_CachedIsControlElement(&control);
+        BSTR b = nullptr;
+        HRESULT hr = e->get_CachedFrameworkId(&b);
+        std::wstring framework = take(hr, b);
+        // Browsers and the like keep helper windows here that nobody can use.
+        if (!control || (framework != L"Win32" && framework != L"WinForm")) { known.emplace(w, parent); continue; }
+        size_t from = out.size();
+        walk(e.p, parent, 1, out, true);
+        if (cut_) return;
+        for (size_t i = from; i < out.size(); i++) if (out[i].window) {
+            known.emplace(out[i].window, int(i));
+            if (covered(out[i].window, top)) out[i].offscreen = true;
+        }
     }
 }
 
@@ -192,6 +237,7 @@ bool Tree::read(HWND w, std::vector<Node>& out) {
     Com<IUIAutomationElement> root;
     if (FAILED(ui_->ElementFromHandleBuildCache(w, wants_.p, root.put())) || !root) return false;
     walk(root.p, -1, 0, out);
+    if (!cut_ && !out.empty()) addChildWindows(w, out);
     return !cut_;
 }
 
@@ -200,6 +246,9 @@ int Tree::focused(std::vector<Node>& list) {
     if (FAILED(ui_->GetFocusedElementBuildCache(wants_.p, focus.put())) || !focus) return -1;
     auto key = id(focus.p);
     if (auto it = index_.find(key); it != index_.end()) return it->second;
+    UIA_HWND own = nullptr;
+    if (SUCCEEDED(focus->get_CachedNativeWindowHandle(&own)) && own)
+        for (size_t i = 0; i < list.size(); i++) if (list[i].window == static_cast<HWND>(own)) return int(i);
     Com<IUIAutomationElement> e;
     walker_->GetParentElement(focus.p, e.put());
     for (int up = 0; e && up < 60; up++) {
