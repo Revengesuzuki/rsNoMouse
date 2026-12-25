@@ -207,19 +207,23 @@ struct Judge {
         }
     }
 
-    // Share of the drawn cells, in percent, that no element accounts for. -1 without a picture.
+    // Of the 40 pixel squares with something drawn in them, the share in percent that no element touches.
+    // -1 without a picture.
     int unexplained() const {
+        constexpr int side = 5;
         const Picture& p = r.picture;
         int busy = 0, left = 0;
         std::vector<Rect> known;
         for (size_t i = 1; i < all.size(); i++) if (explains(int(i))) known.push_back(all[i].rect);
-        for (int y = 0; y < p.rows; y++) for (int x = 0; x < p.cols; x++) {
-            if (!p.busy[size_t(y) * size_t(p.cols) + size_t(x)]) continue;
+        for (int y = 0; y < p.rows; y += side) for (int x = 0; x < p.cols; x += side) {
+            int cells = 0;
+            for (int j = y; j < std::min(y + side, p.rows); j++) for (int i = x; i < std::min(x + side, p.cols); i++) cells += p.busy[size_t(j) * size_t(p.cols) + size_t(i)];
+            if (cells < 2) continue;
             busy++;
-            Rect c{p.x + x * Picture::cell, p.y + y * Picture::cell, Picture::cell, Picture::cell};
-            left += std::none_of(known.begin(), known.end(), [&](const Rect& k) { return k.touches(c); });
+            Rect s{p.x + x * Picture::cell, p.y + y * Picture::cell, side * Picture::cell, side * Picture::cell};
+            left += std::none_of(known.begin(), known.end(), [&](const Rect& k) { return k.touches(s); });
         }
-        return busy < 40 ? -1 : left * 100 / busy;
+        return busy < 10 ? -1 : left * 100 / busy;
     }
 
     std::string noFocus() const {
@@ -269,6 +273,7 @@ struct Judge {
             if (!out.count(Verdict::NotChecked)) stop("the program shows no controls to UI Automation" + pictureText());
             return;
         }
+        if (out.complete && out.focused == 0) stop("Tab went round, but not one of the " + std::to_string(out.controls) + " controls got the focus");
         // What the program draws by itself may hold controls that nobody told us about.
         if (out.unexplained >= maxUnexplained) stop(std::to_string(out.unexplained) + "% of what the window shows belongs to no control Windows knows of. If there are controls in it, they were not checked" + (blocked ? "" : pictureText()));
         if (!out.complete) {
@@ -363,6 +368,7 @@ struct Judge {
         if (w.strange || w.late) return say(Verdict::Unsure, "Tab did not stop here, but the focus also went to controls that were missing from the list");
         std::string self = cannotFocus(e);
         if (self.empty()) return say(Verdict::Unsure, "Tab did not stop here, yet the control says it can take focus");
+        if (e.framework == "DirectUI") return say(Verdict::Unsure, "Tab did not stop here, but this part is Windows' own, not the program's");
         if (e.type == Type::Image || e.type == Type::Custom) return say(Verdict::Unsure, "it reacts to a click and Tab did not stop here, but it does not claim to be a control");
         if (holder(e.type)) return say(Verdict::Unsure, "Tab did not stop here; lists and tab strips often have another way in");
         if (blank(e.name)) return say(Verdict::Unsure, "Tab did not stop here; without a name it may be part of something else");
