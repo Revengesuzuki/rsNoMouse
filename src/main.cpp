@@ -90,6 +90,7 @@ static int run(const std::vector<std::string>& args) {
         wait = std::stoi(args[i]);
     }
     if (replay.empty() == program.empty()) { std::fputs(usage, stderr); return 3; }
+    if (picture == "-") return wrong("--picture needs the name of a file");
     if (!known.empty() && !fresh.empty()) return wrong("--accept-new reads the file as well, leave out --accept");
 
     // Before the walk, so that a typing error in the file does not cost one.

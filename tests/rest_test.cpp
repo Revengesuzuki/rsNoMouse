@@ -154,6 +154,7 @@ TEST("accepted findings") {
                    R"({"format":1,"accepted":[{"verdict":"trap","what":"a"}]})", R"({"format":1,"accepted":[{"verdict":"trap","what":"a","where":"b","times":2}]})",
                    R"({"format":1,"accepted":[{"verdict":"trap","what":"a","where":"b","count":0}]})"}) CHECK(throws([&] { readAccepted(t); }));
     CHECK(readAccepted(R"({"format":1,"accepted":[]})").empty());
+    CHECK(readAccepted("\xEF\xBB\xBF{\"format\":1,\"accepted\":[]}").empty());
 }
 
 TEST("a list of accepted findings holds in the next run") {

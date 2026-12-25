@@ -215,6 +215,9 @@ TEST("controls that show up late") {
     CHECK(!about(r, a) && !about(r, b));
     CHECK(is(r, c, Verdict::Unsure));
     CHECK(r.exitCode() == 2);
+    // Something without a size was left out because nobody can see it, so the list is not worse for it.
+    w[b].rect = {0, 0, 0, 0};
+    CHECK(is(w.run(), c, Verdict::Unreachable));
 }
 
 TEST("nameless control outside the window") {
@@ -246,7 +249,12 @@ TEST("menu items as Tab stops") {
     int bar = w.add(Type::MenuBar, ""), file = w.stop(Type::MenuItem, "File", bar);
     w.stop(Type::Button, "Run");
     int lost = w.dead(Type::Button, "Lost");
+    // Its entries cannot be seen, and one of them may do what the button does.
+    CHECK(is(w.run(), lost, Verdict::Unsure));
+    CHECK(about(w.run(), lost)->why.find("(File)") != std::string::npos);
+    w.r.menu = {{"File > Open", "Open", "Alt+F O", "", 0}};
     CHECK(is(w.run(), lost, Verdict::Unreachable));
+    w.r.menu.clear();
     w.now = file;
     w.swallows = {file};
     Report r = w.run();
@@ -291,6 +299,20 @@ TEST("an area that may draw its own controls is no trap") {
 
 static void allDrawn(FakeWindow& w, int x, int y, int cols, int rows) {
     w.r.picture = {x, y, cols, rows, std::vector<bool>(size_t(cols) * size_t(rows), true)};
+}
+
+TEST("Tab that goes from cell to cell") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    int table = w.stop(Type::Table, "Files");
+    w.now = table;
+    w.swallows = {table};
+    CHECK(is(w.run(), table, Verdict::Trap));
+    // The picture says that something moves, and nobody walked to the last cell.
+    for (Step& s : w.r.steps) { s.drawn = true; s.typed.reset(); }
+    w.r.steps.back().drawn = false;
+    Report r = judge(w.r);
+    CHECK(r.exitCode() == 2 && r.count(Verdict::Trap) == 0);
 }
 
 TEST("a drawn area is walked until the focus comes out") {
@@ -802,4 +824,31 @@ TEST("an editor with a key of its own to leave it") {
     CHECK(!r.complete && is(r, box, Verdict::Unsure) && !about(r, lost));
     CHECK(r.findings.back().why.find("--leave") == std::string::npos);
     CHECK(int(w.r.steps.size()) < 20);
+}
+
+TEST("number pads") {
+    FakeWindow w;
+    w.stop(Type::Edit, "Sum");
+    w.stop(Type::Button, "Copy");
+    int pad = w.add(Type::Group, "Keys"), first = -1;
+    for (const char* k : {"7", "8", "9", "4", "5", "6", "1", "2", "3", "0", "cos"}) { int b = w.dead(Type::Button, k, pad); if (first < 0) first = b; }
+    int other = w.dead(Type::Button, "Reset");
+    Report r = w.run();
+    CHECK(r.count(Verdict::Unreachable) == 1 && is(r, other, Verdict::Unreachable));
+    CHECK(r.count(Verdict::Unsure) == 1 && is(r, first, Verdict::Unsure) && about(r, first)->count == 11);
+    // Nine digits are not a keypad, they may be pages.
+    w[first].name = "Next";
+    CHECK(w.run().count(Verdict::Unreachable) == 12);
+}
+
+TEST("ids that change with every run") {
+    Element e;
+    e.type = Type::Edit;
+    e.automationId = "QApplication.window-4e43b725-b440-46ab-9d27-0123456789ab.Editor";
+    e.className = "Editor";
+    CHECK(describe(e) == "Edit without a name, class Editor");
+    e.className = "Avalonia-7c649a48-9b97-4566-a5e8-4d411624d39a";
+    CHECK(describe(e) == "Edit without a name");
+    e.automationId = "page-12345678-tab";
+    CHECK(describe(e) == "Edit without a name, id page-12345678-tab");
 }

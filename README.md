@@ -4,7 +4,7 @@ Unplug the mouse and open your own Windows program. Can you still press every bu
 
 rsNoMouse does that round for you. It starts the program, presses Tab until it is back where it began, does the same with Shift+Tab, and lists the buttons and boxes that never got the focus. It runs on the command line and as a GitHub Action.
 
-> **State:** 0.4.0, an early version. It is right about three times out of four when it says "unreachable" in a real program, see [How often is it wrong?](#how-often-is-it-wrong)
+> **State:** 0.4.1, an early version. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong)
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
@@ -81,7 +81,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build && cmake --build build --config Release
-      - uses: Revengesuzuki/rsNoMouse@v0.4.0
+      - uses: Revengesuzuki/rsNoMouse@v0.4.1
         with:
           program: build\Release\MyApp.exe
 ```
@@ -123,15 +123,23 @@ Use test data. Moving the focus can have effects: it can select a radio button, 
 
 ## How often is it wrong?
 
-In real programs we do not know well yet, because `unreachable` is rare. More than 200 open-source programs were started and walked on 25 December 2026:
+More than 300 open-source programs were started and walked on 25 December 2026. Every finding counts here as the version of that moment reported it:
 
 | Result | Looked up in the source code | Right | Wrong |
 |---|---|---|---|
-| `unreachable` | 8 | 6 | 2 |
+| `unreachable` | 56 | 11 | 45 |
 | `trap` | 1 | 1 | 0 |
-| `no name` | 58 | 56 | 2 |
+| `no name` | 130 | 115 | 15 |
 
-The four wrong ones led to new rules and are `unsure` now. The other `no name` were not looked up. The six right `unreachable` come from only two programs.
+40 of the 45 wrong `unreachable` are the buttons of one calculator, whose keys you can type. The other five come from four programs, and most had a key or a menu entry. The right ones come from six programs.
+
+13 of the 15 wrong `no name` had a tooltip that Qt hands out in a place where rsNoMouse did not look.
+
+0.4.1 has rules for these cases. The last 109 programs were picked because their source code seems to take buttons out of the Tab order. Judged with the new rules they give five `unreachable`, four right and one wrong. The wrong one is a button whose command also sits in the menu of another button.
+
+36 of these programs were walked only after the rules were written. They gave one `unreachable`, which is right, and 33 `no name`. 21 of those were looked up, all right.
+
+Five are too few for a rate. In 43 windows that were not picked this way, `unreachable` did not come up at all.
 
 To see more cases, 31 dialogs were taken from the source code of other programs and shown on their own, most of them chosen because a control there has no Tab stop. `unreachable` came up 70 times: 55 right, 8 wrong and 7 not looked up. The wrong ones have a key that the program handles by itself, a media key for example.
 
@@ -141,7 +149,7 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 
 - Programs that draw everything themselves show no controls to Windows and end as `not checked`. So does a walk that takes longer than 90 seconds.
 - A key that the program handles by itself cannot be seen from outside. If your program has one for a control that is called unreachable, put it on the list.
-- Menus drawn by the program are not read, and neither are entries that it adds when a menu opens.
+- Menus drawn by the program are not read, and neither are entries that it adds when a menu opens. Qt, WPF and WinForms draw theirs. If the window has such a menu bar, a control that Tab leaves out is `unsure` at most, because an entry may do the same.
 - Focus that gets lost after a button was pressed is not found.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.
 - Not tried: Windows 10, Windows on ARM, high contrast, several screens, right-to-left windows.

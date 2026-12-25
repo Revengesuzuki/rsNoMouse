@@ -29,7 +29,7 @@ Walk follow(const Recording& r) {
         w.strange |= s.strange;
         if (s.uia > 0 && s.win32 > 0 && !isInside(r, s.uia, s.win32) && !isInside(r, s.win32, s.uia)) w.conflict = true;
         int f = focusOf(r, s);
-        if (f >= 0) { w.reached[f] = true; w.late |= r.elements[f].late; }
+        if (f >= 0) { w.reached[f] = true; w.late |= r.elements[f].late && r.elements[f].rect.w > 0 && r.elements[f].rect.h > 0; }
         return f;
     };
     look(r.start);

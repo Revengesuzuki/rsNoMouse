@@ -14,12 +14,16 @@
 // "planted loading" stays empty for seven seconds.
 // "planted visitor" gets another window in front of it after the second Tab, for a second.
 // "planted asleep" ignores Tab until it has been left and entered again.
+// "planted described" has a button without a Tab stop and one without a name, and both have a description as Qt makes them from tooltips.
 // "planted keeper" has an editor that types Tab until Ctrl+M is pressed.
 #ifndef UNICODE
 #define UNICODE
 #endif
 #include <windows.h>
+#include <initguid.h>
 #include <commctrl.h>
+#include <oleacc.h>
+#include <uiautomation.h>
 #include <cwchar>
 
 static WNDPROC edit;
@@ -156,7 +160,8 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     bool good = wcsstr(args, L"good") || wcsstr(args, L"greeting") || wcsstr(args, L"menu") || commands;
     const bool keep = wcsstr(args, L"keeper"), welcome = wcsstr(args, L"welcome"), visitor = wcsstr(args, L"visitor");
     asleep = wcsstr(args, L"asleep");
-    good |= keep || welcome || visitor || asleep || wcsstr(args, L"loading");
+    const bool described = wcsstr(args, L"described");
+    good |= described || keep || welcome || visitor || asleep || wcsstr(args, L"loading");
     HWND first = add(L"BUTTON", L"Reachable", WS_TABSTOP | (commands ? WS_GROUP : 0), 10, 10);
     add(L"BUTTON", L"&Printed key", 0, 10, 80);
     add(L"BUTTON", L"Switched off", WS_TABSTOP | WS_DISABLED, 10, 115);
@@ -171,6 +176,12 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         add(L"BUTTON", L"Forgotten tick", WS_GROUP | BS_AUTOCHECKBOX, 200, 140);
         add(L"BUTTON", L"", WS_GROUP | WS_TABSTOP, 10, 185);
         add(L"BUTTON", L"Arrows only", 0, 350, 10, 130);
+    }
+    if (described) {
+        IAccPropServices* about = nullptr;
+        if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)) || FAILED(CoCreateInstance(CLSID_AccPropServices, nullptr, CLSCTX_INPROC_SERVER, IID_IAccPropServices, reinterpret_cast<void**>(&about)))) return 1;
+        about->SetHwndPropStr(add(L"BUTTON", L"Print", WS_GROUP, 10, 45), DWORD(OBJID_CLIENT), CHILDID_SELF, FullDescription_Property_GUID, L"Print the list (Ctrl+P)");
+        about->SetHwndPropStr(add(L"BUTTON", L"", WS_GROUP | WS_TABSTOP, 10, 185), DWORD(OBJID_CLIENT), CHILDID_SELF, FullDescription_Property_GUID, L"Clear the list");
     }
     bool trap = wcsstr(args, L"trap"), editor = wcsstr(args, L"editor"), hold = wcsstr(args, L"held");
     if (trap || editor || hold || keep) {

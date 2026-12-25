@@ -78,6 +78,13 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 33. If the focus never leaves the window itself, the window is left and entered once, as with Alt+Tab. If Tab works after that, the report says so.
 34. Straight lines do not count as something drawn. Since then the limit in rule 14 is 55%: of 43 windows, the ones that draw everything have 59 to 100, the others at most 50.
 35. Ids that are window handles or addresses change with every run and stay out of the names in the report. Of the classes of a web page only the first one is used.
+36. Qt puts the tooltip into the full description and leaves the help text empty. Both are read. A key in the tooltip makes it "other key", a nameless control with a tooltip is "unsure".
+37. If the window has a menu bar whose entries cannot be read, a control that Tab leaves out is "unsure" at most.
+38. Buttons next to all ten digits are a number pad, "unsure" in one line.
+39. A control that comes up late but has no size does not make the list incomplete.
+40. Qt before 5.12 writes the key behind the name of a button, and that key changes with the focus. The name without it decides.
+41. An id or a class with a GUID in it is made up anew in every run and stays out of the names in the report.
+42. A table or list that keeps Tab and changes its picture with it is "unsure". Tab may go from cell to cell.
 
 ## Safety
 
@@ -98,7 +105,7 @@ C++20 and CMake, no third-party libraries.
 
 ## Dates
 
-- Done on 25 December: `core`, recordings, planted-fault window, the Windows side, the Action, field runs, 0.1.0 to 0.4.0, accepted findings, the picture, the way past dialogs and editors.
+- Done on 25 December: `core`, recordings, planted-fault window, the Windows side, the Action, field runs, 0.1.0 to 0.4.1, accepted findings, the picture, the way past dialogs and editors.
 - 10 January: if wrong alarms are well above 1 in 10 by then, the README says so.
 - 20 January: end of new work. The field test on at least 20 programs with every finding checked by hand is done.
 - From 21 January: checks and fixes only. Final version ready on 23 January, last day 25 January.
@@ -209,8 +216,27 @@ More programs:
 - "Unreachable" did not come up in any of these 43 windows. The count stays at 8, 6 right and 2 wrong. One "trap", the first in a real program, and it is right: the box drops every key that is not a digit, Tab included.
 - 52 "no name". 29 were looked up and are right.
 
+## Looking in the source first, 25 December, night
+
+A random draw does not find "unreachable" often enough, so the search went the other way round.
+
+- The start was a list of 1255 programs, all those of a public package list that have a start menu entry and a release on GitHub. Their window descriptions (XAML, Qt Designer, WinForms, Delphi and Lazarus forms, resource files, web markup) and code were fetched and searched for named controls that are taken out of the Tab order. The search matched 170 programs with a desktop toolkit and 100 with a `tabindex="-1"` in web markup. The matches were not checked one by one. The second kind never becomes "unreachable", because a web page then still says that the control can take focus.
+- 109 programs, nearly all from these, were started in three runs of 44, 47 and 36 walks. 46 walks ended as "not checked", mostly programs that draw everything themselves and Qt windows whose focus stays on the window for UI Automation.
+- A third of the first run stopped at a welcome or language dialog. `--dismiss` got past most of them in the second run.
+- "Unreachable" came up 48 times, 5 right and 43 wrong. 40 are one calculator, two had a key in a menu, one had a twin in a menu that a tool button opens. Rules 36 to 38 are the answer. They cost one right finding, which is "unsure" now because of the menu bar.
+- The third run came after rules 36 to 41 were written, with programs that had not been walked before: one "unreachable", right. Rule 42 comes from a "trap" in that run that four keys were too little for. Whether it is one was not found out.
+- The 23 "no name" that were open from the last session: 21 right, 2 wrong, both tooltips of Qt. In one more Qt window 10 of 11 were wrong for the same reason, and one of the older ones was as well. After rule 36, 39 more were looked up and are right.
+- Three more things were fixed on the way: a list of accepted findings that starts with a byte order mark is read, `--picture -` is refused instead of writing a broken file, and places far off the screen no longer make a saved walk unreadable.
+- 23000 damaged copies of saved walks were judged with the address and undefined behaviour checks of GCC. Nothing came up.
+
+Decisions:
+
+- Rule 37 makes the tool weaker for Qt, WPF and WinForms programs with a menu bar. Without it, every tool button with a twin in the menu would be a wrong alarm unless its tooltip names the key. A wrong alarm in a build costs more than a doubt in a list.
+- The names of the programs are not kept here, as before.
+
 ## Next
 
-1. Try the Action from another repository once this one is public.
-2. "Unreachable" is too rare in start windows and dialogs to give a rate. More of the same will not change that. Programs that declare buttons without a Tab stop in their source are the better place to look.
-3. From 21 January: checks and fixes only. Final version on 23 January.
+1. Until 10 January no new features, only fixes. Two loose ends: menus that a tool button opens (the one wrong finding that is left), and Qt windows where UI Automation says that the window itself has the focus.
+2. Try the Action from another repository once this one is public.
+3. Windows minutes: all runs of 25 December together took about three and a half hours, and Windows counts double. The next run should be the one before the final version, without programs.
+4. From 21 January: checks and fixes only. Final version on 23 January.

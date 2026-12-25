@@ -8,6 +8,7 @@
 #include "../src/picture.h"
 #include "../src/walk.h"
 
+#include <algorithm>
 #include <chrono>
 #include <future>
 #include <memory>
@@ -322,7 +323,11 @@ private:
         return e;
     }
 
-    static Rect box(const RECT& r) { return {int(r.left), int(r.top), int(r.right - r.left), int(r.bottom - r.top)}; }
+    // Some programs report places far beyond any screen. A saved walk takes numbers up to a million.
+    static Rect box(const RECT& r) {
+        auto held = [](long long v) { return int(std::clamp(v, -1000000LL, 1000000LL)); };
+        return {held(r.left), held(r.top), held((long long)r.right - r.left), held((long long)r.bottom - r.top)};
+    }
 
     Step look(Key k) {
         Step s;
