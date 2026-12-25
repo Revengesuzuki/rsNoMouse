@@ -10,6 +10,12 @@ inputs:
   open:
     description: Keys that open the window you want, for example ctrl+f
     default: ''
+  dismiss:
+    description: Buttons to press before the walk, by name, one per line, for example in a welcome dialog
+    default: ''
+  leave:
+    description: Keys that lead out of an editor that keeps Tab, for example ctrl+m
+    default: ''
   wait:
     description: Milliseconds until the window is ready
     default: '3000'
@@ -49,6 +55,8 @@ runs:
       env:
         PROGRAM: ${{ inputs.program }}
         ARGUMENTS: ${{ inputs.arguments }}
+        DISMISS: ${{ inputs.dismiss }}
+        LEAVE: ${{ inputs.leave }}
         KEYS: ${{ inputs.open }}
         WAIT: ${{ inputs.wait }}
         ACCEPT: ${{ inputs.accept }}
@@ -61,6 +69,8 @@ runs:
         $all = @('--github', '--json', $report, '--picture', $picture, '--wait', $env:WAIT)
         if ($env:ACCEPT) { $all += '--accept', $env:ACCEPT }
         if ($env:KEYS) { $all += '--open', $env:KEYS }
+        if ($env:LEAVE) { $all += '--leave', $env:LEAVE }
+        foreach ($name in $env:DISMISS -split '\r?\n' | Where-Object { $_ }) { $all += '--dismiss', $name }
         $all += '--', $program
         $all += @($env:ARGUMENTS -split '\r?\n' | Where-Object { $_ })
         $text = @(& "$env:RUNNER_TEMP\rsnomouse\Release\rsnomouse.exe" @all)
