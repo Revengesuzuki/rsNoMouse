@@ -33,11 +33,13 @@ struct Element {
     bool enabled = true, offscreen = false;
     bool focusable = false;          // what the control says about itself, not what we saw
     bool clickable = false;          // has the Invoke pattern
+    bool late = false;               // missing from the list until it got focus
     std::optional<bool> tabStop;     // WS_TABSTOP, only for controls with their own window
 };
 
-// The only keys the walk can send. Enter, Space and Esc have no value here on purpose.
-enum class Key { None, Tab, ShiftTab, CtrlTab, F6 };
+// The only keys the walk can send. Enter, Space and Esc have no value here on purpose,
+// and neither has F6: some file managers move files with it.
+enum class Key { None, Tab, ShiftTab, CtrlTab };
 std::string_view keyName(Key k);
 Key keyFromName(std::string_view name);
 

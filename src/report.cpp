@@ -28,9 +28,19 @@ std::string pass(const Pass& p) {
 std::string textReport(const Recording& r, const Report& rep) {
     std::string s = r.title.empty() ? clean(r.program) + "\n" : "window \"" + clean(r.title) + "\"\n";
     if (r.problem.empty()) s += "Tab: " + pass(rep.walk.forward) + ". Shift+Tab: " + pass(rep.walk.back) + ".\n";
+    bool quiet = false;
     for (const Finding& f : rep.findings) {
         std::string v(verdictName(f.verdict));
-        s += "\n" + v + std::string(v.size() < 13 ? 13 - v.size() : 1, ' ') + clean(f.what) + "\n";
+        std::string gap(v.size() < 13 ? 13 - v.size() : 1, ' ');
+        // Faults get room. The rest is one line each, or it would bury them.
+        if (!isFault(f.verdict)) {
+            s += (quiet ? "" : "\n") + v + gap + clean(f.what);
+            if (f.element >= 0) s += " at " + std::to_string(r.elements[f.element].rect.x) + "," + std::to_string(r.elements[f.element].rect.y);
+            s += ": " + clean(f.why) + "\n";
+            quiet = true;
+            continue;
+        }
+        s += "\n" + v + gap + clean(f.what) + "\n";
         if (f.element >= 0) s += "    at " + place(r.elements[f.element].rect) + "\n";
         if (!f.where.empty()) s += "    in " + clean(f.where) + "\n";
         s += "    " + clean(f.why) + "\n";

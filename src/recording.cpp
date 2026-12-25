@@ -14,7 +14,7 @@ constexpr std::string_view types[] = {
     "ToolTip", "Tree", "TreeItem", "Custom", "Group", "Thumb", "DataGrid", "DataItem", "Document", "SplitButton",
     "Window", "Pane", "Header", "HeaderItem", "Table", "TitleBar", "Separator", "Unknown"};
 static_assert(std::size(types) == size_t(Type::Unknown) + 1);
-constexpr std::string_view keys[] = {"", "Tab", "Shift+Tab", "Ctrl+Tab", "F6"};
+constexpr std::string_view keys[] = {"", "Tab", "Shift+Tab", "Ctrl+Tab"};
 
 std::string text(const Json& j, const char* k) { auto f = j.find(k); return f && f->kind == Json::String ? f->text : ""; }
 bool flag(const Json& j, const char* k, bool otherwise) { auto f = j.find(k); return f && f->kind == Json::Bool ? f->flag : otherwise; }
@@ -111,6 +111,7 @@ Recording readRecording(std::string_view json) {
         x.offscreen = flag(e, "offscreen", false);
         x.focusable = flag(e, "focusable", false);
         x.clickable = flag(e, "clickable", false);
+        x.late = flag(e, "late", false);
         if (e.find("tabStop")) x.tabStop = flag(e, "tabStop", false);
         r.elements.push_back(std::move(x));
     }
@@ -145,6 +146,7 @@ std::string writeRecording(const Recording& r) {
         x.flag("offscreen", e.offscreen, false);
         x.flag("focusable", e.focusable, false);
         x.flag("clickable", e.clickable, false);
+        x.flag("late", e.late, false);
         if (e.tabStop) x.raw("tabStop", *e.tabStop ? "true" : "false");
         list += (list.size() > 1 ? ",\n " : "\n ") + x.end();
     }

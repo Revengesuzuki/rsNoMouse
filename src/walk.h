@@ -19,6 +19,7 @@ struct Walk {
     std::vector<bool> reached;       // per element
     std::vector<std::pair<int, Key>> leftWith;  // Tab did not leave this one, the other key did
     bool strange = false;            // focus went somewhere the element list does not know
+    bool late = false;               // a control got focus that the first reading had missed
     bool conflict = false;           // UI Automation and Win32 named unrelated controls
     int typed = 0;                   // Tab presses that changed the text of the control we got stuck on
     int silent = 0;                  // Tab presses there that did not

@@ -129,7 +129,9 @@ struct Judge {
                 case Type::RadioButton: case Type::Slider: case Type::Spinner: case Type::SplitButton: control = true; break;
                 default: break;
             }
-            if (!control) {
+            // Hidden panels keep their old place. A name matters less than how the focus got there.
+            if (r.window.w > 0 && !r.window.touches(e.rect)) add(Verdict::Unsure, int(i), "it got focus although its place is outside the window, and it has no name");
+            else if (!control) {
                 if (holder(e.type) || e.type == Type::Custom) add(Verdict::Unsure, int(i), "it got focus and has no name, but a screen reader may read what is inside");
             } else if (!blank(e.help)) add(Verdict::Unsure, int(i), "it got focus and has no name, only the help text \"" + e.help + "\"");
             else add(Verdict::NoName, int(i), "it got focus, and its name is empty");
@@ -148,10 +150,10 @@ struct Judge {
                      (all[i].tabStop ? *all[i].tabStop : all[i].focusable);
         if (!others) return false;                                   // the only stop in the window
         if (w.back.end != End::Stuck || w.back.stuckOn != at) {
-            add(Verdict::Unsure, at, "Tab, Ctrl+Tab and F6 do not leave it, Shift+Tab does");
+            add(Verdict::Unsure, at, "Tab and Ctrl+Tab do not leave it, Shift+Tab does");
             return true;
         }
-        const char* tried = "Tab, Shift+Tab, Ctrl+Tab and F6 all leave the focus here";
+        const char* tried = "Tab, Shift+Tab and Ctrl+Tab all leave the focus here";
         if (w.silent > 0 && w.typed == 0) add(Verdict::Trap, at, std::string(tried) + ", and Tab did not type anything either");
         else if (w.typed > 0) add(Verdict::Unsure, at, std::string(tried) + ". It is an editor that uses Tab; check that people are told how to leave");
         else add(Verdict::Unsure, at, std::string(tried) + ". Whether Tab typed something could not be read");
@@ -208,6 +210,10 @@ struct Judge {
             if (shut) add(Verdict::Unsure, f.stops[f.loopFrom], "from here Tab goes round in a loop that never returns to " + std::to_string(shut) + " earlier controls", shut);
         }
         judgeMissed(missed);
+        if (w.late || w.strange) {
+            stop("some controls got focus that were missing from the list, so more may be missing");
+            out.complete = false;
+        }
     }
 
     void judgeMissed(const std::vector<int>& missed) {
@@ -280,7 +286,7 @@ struct Judge {
             }
 
         if (w.conflict) return say(Verdict::Unsure, "Tab did not stop here, but UI Automation and Win32 disagreed about the focus during the walk");
-        if (w.strange) return say(Verdict::Unsure, "Tab did not stop here, but the focus also went to controls that are not in the list");
+        if (w.strange || w.late) return say(Verdict::Unsure, "Tab did not stop here, but the focus also went to controls that were missing from the list");
         std::string self = cannotFocus(e);
         if (self.empty()) return say(Verdict::Unsure, "Tab did not stop here, yet the control says it can take focus");
         if (e.type == Type::Image || e.type == Type::Custom) return say(Verdict::Unsure, "it reacts to a click and Tab did not stop here, but it does not claim to be a control");

@@ -29,7 +29,7 @@ Walk follow(const Recording& r) {
         w.strange |= s.strange;
         if (s.uia > 0 && s.win32 > 0 && !isInside(r, s.uia, s.win32) && !isInside(r, s.win32, s.uia)) w.conflict = true;
         int f = focusOf(r, s);
-        if (f >= 0) w.reached[f] = true;
+        if (f >= 0) { w.reached[f] = true; w.late |= r.elements[f].late; }
         return f;
     };
     look(r.start);
@@ -59,8 +59,7 @@ Walk follow(const Recording& r) {
                     if (++same < 2) continue;
                     if (&p == &w.back && w.forward.end == End::Stuck && w.forward.stuckOn == f) { p.end = End::Stuck; p.stuckOn = f; return true; }
                     now = Key::CtrlTab;
-                } else if (now == Key::CtrlTab) now = Key::F6;
-                else { p.end = End::Stuck; p.stuckOn = f; return true; }
+                } else { p.end = End::Stuck; p.stuckOn = f; return true; }
                 continue;
             }
             if (now != key) { w.leftWith.push_back({here, now}); w.typed = w.silent = 0; now = key; }
