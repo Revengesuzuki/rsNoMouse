@@ -8,23 +8,8 @@
 namespace nomouse {
 namespace {
 
+bool web(const Element& e) { return e.framework == "Chrome" || e.framework == "Gecko"; }
 bool blank(const std::string& s) { return s.find_first_not_of(" \t\r\n") == std::string::npos; }
-
-std::string describe(const Element& e) {
-    std::string s(typeName(e.type));
-    if (!blank(e.name)) {
-        std::string n = e.name;
-        if (n.size() > 80) {
-            size_t cut = 77;
-            while (cut > 0 && (static_cast<unsigned char>(n[cut]) & 0xC0) == 0x80) cut--;
-            n = n.substr(0, cut) + "...";
-        }
-        return s + " \"" + n + "\"";
-    }
-    if (!e.automationId.empty()) return s + " without a name, id " + e.automationId;
-    if (!e.className.empty()) return s + " without a name, class " + e.className;
-    return s + " without a name";
-}
 
 // Same words, whatever the case, spacing or access key mark.
 std::string plain(const std::string& s) {
@@ -37,6 +22,27 @@ std::string plain(const std::string& s) {
     }
     while (!out.empty() && out.back() == ' ') out.pop_back();
     return out;
+}
+
+// Without the dots and the key behind it: "Open... (Ctrl+O)" and "Open" are the same words.
+std::string bare(const std::string& s) {
+    std::string out = plain(s);
+    if (size_t at = out.find('('); at != std::string::npos && at > 0) out.erase(at);
+    for (std::string_view dots : {"...", "\xE2\x80\xA6"}) if (size_t at = out.find(dots); at != std::string::npos) out.erase(at);
+    while (!out.empty() && (out.back() == ' ' || out.back() == ':')) out.pop_back();
+    return out;
+}
+bool shareWord(const std::string& a, const std::string& b) {
+    if (a.find(b) != std::string::npos || b.find(a) != std::string::npos) return true;
+    auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || static_cast<unsigned char>(c) >= 0x80; };
+    for (size_t i = 0; i < a.size();) {
+        size_t end = i;
+        while (end < a.size() && letter(a[end])) end++;
+        if (end - i >= 3) for (size_t at = b.find(a.substr(i, end - i)); at != std::string::npos; at = b.find(a.substr(i, end - i), at + 1))
+            if ((at == 0 || !letter(b[at - 1])) && (at + end - i == b.size() || !letter(b[at + end - i]))) return true;
+        i = end + 1;
+    }
+    return false;
 }
 
 // Qt gives a combo box the "access key" Down, which only opens it once it has the focus.
@@ -87,6 +93,66 @@ struct Judge {
         }
     }
 
+    // The number of the command this control sends to the window, 0 when it is not known.
+    int command(int i) const {
+        const Element& e = all[i];
+        // WinForms, Delphi and Lazarus hand out numbers of their own to controls and menus alike.
+        const std::string& c = r.className;
+        if (all[0].framework == "WinForm" || c == "Window" || (c.size() > 1 && c[0] == 'T' && c[1] >= 'A' && c[1] <= 'Z')) return 0;
+        if (e.command) return e.command;
+        const std::string& id = e.automationId;                      // for a control right in the window, its number there
+        if (e.parent != 0 || e.framework != "Win32" || id.empty() || id.size() > 6 || id.find_first_not_of("0123456789") != std::string::npos) return 0;
+        return std::stoi(id);
+    }
+    struct InMenu { const MenuEntry* entry = nullptr; bool sure = false; };
+    // Sure means that the entry sends the same command and that the names do not speak against it.
+    InMenu menuFor(int i) const {
+        const int id = command(i);
+        const std::string name = bare(all[i].name);
+        InMenu found;
+        for (const MenuEntry& m : r.menu) {
+            const std::string other = bare(m.name);
+            if (id && m.id == id && (name.empty() || other.empty() || shareWord(name, other))) return {&m, true};
+            if (!found.entry && !name.empty() && name == other) found.entry = &m;
+        }
+        return found;
+    }
+    static std::string menuText(const MenuEntry& m) {
+        std::string keys = m.keys;
+        if (!m.shortcut.empty()) keys += (keys.empty() ? "" : ", or ") + m.shortcut;
+        return "\"" + m.path + "\"" + (keys.empty() ? "" : " (" + keys + ")");
+    }
+    // A key the control or its text declares. Empty without one.
+    static std::string declared(const Element& e) {
+        if (opensFrom(e.accessKey)) return e.accessKey;
+        if (!e.shortcut.empty()) return e.shortcut;
+        std::string k = shortcutIn(e.name);
+        return k.empty() ? shortcutIn(e.help) : k;
+    }
+
+    void closedGroup(int g, const std::vector<int>& list) {
+        const std::string n = std::to_string(list.size()) + (list.size() == 1 ? " control" : " controls");
+        const std::string start = "no key we sent got into this group with " + n;
+        if (int from = arrowsFrom[size_t(g)]; from > 0) return add(Verdict::ArrowKeys, g, "Tab does not stop here; in a dialog the arrow keys lead here from " + describe(all[size_t(from)]) + ". They were not tried", int(list.size()));
+        std::string example;
+        std::vector<int> rest;
+        size_t named = 0;
+        for (int i : list) {
+            const InMenu m = menuFor(i);
+            const std::string key = declared(all[i]);
+            if (example.empty()) example = m.sure ? "the menu entry " + menuText(*m.entry) : !key.empty() ? key + " for " + describe(all[i]) : "";
+            if (m.sure || !key.empty()) continue;
+            if (m.entry) named++; else rest.push_back(i);
+        }
+        if (rest.empty() && !named) return add(Verdict::OtherKey, g, "Tab does not enter this group; everything in it has another key, for example " + example, int(list.size()));
+        if (rest.empty()) return add(Verdict::Unsure, g, start + "; the menu has entries with the same names", int(list.size()));
+        if (rest.size() == list.size() && r.menu.empty()) return add(Verdict::Unsure, g, start + "; a menu may offer the same commands", int(list.size()));
+        std::string names;
+        for (size_t k = 0; k < rest.size() && k < 5; k++) names += (k ? ", " : "") + describe(all[rest[k]]);
+        if (rest.size() > 5) names += " and " + std::to_string(rest.size() - 5) + " more";
+        add(Verdict::Unsure, g, start + ". No other key and no menu entry was found for " + names, int(list.size()));
+    }
+
     static bool holder(Type t) { return t == Type::List || t == Type::Tree || t == Type::DataGrid || t == Type::Tab; }
 
     // Is this a control a person would want to use? Parts and decoration are left out here.
@@ -96,6 +162,10 @@ struct Judge {
             case Type::Button: case Type::CheckBox: case Type::ComboBox: case Type::Edit: case Type::Hyperlink:
             case Type::List: case Type::RadioButton: case Type::Slider: case Type::Spinner: case Type::Tab:
             case Type::Tree: case Type::DataGrid: case Type::SplitButton: break;
+            case Type::MenuItem:
+                // What Windows calls the buttons of a toolbar that has only words on them.
+                if (e.parent <= 0 || all[size_t(e.parent)].type != Type::ToolBar || all[size_t(e.parent)].framework != "Win32") return false;
+                break;
             case Type::Custom: case Type::Image:
                 // Qt gives every label an Invoke pattern.
                 if (!e.clickable || e.framework == "Qt") return false;
@@ -238,11 +308,31 @@ struct Judge {
             int cells = 0;
             for (int j = y; j < std::min(y + side, p.rows); j++) for (int i = x; i < std::min(x + side, p.cols); i++) cells += p.busy[size_t(j) * size_t(p.cols) + size_t(i)];
             if (cells < 2) continue;
+            // A thin line from top to bottom divides the window, no text is that narrow.
+            int across = 0;
+            for (int i = x; i < std::min(x + side, p.cols); i++) {
+                bool any = false;
+                for (int j = y; j < std::min(y + side, p.rows); j++) any |= p.busy[size_t(j) * size_t(p.cols) + size_t(i)];
+                across += any;
+            }
+            if (across == 1 && x + 1 < p.cols) continue;
             busy++;
             Rect s{p.x + x * Picture::cell, p.y + y * Picture::cell, side * Picture::cell, side * Picture::cell};
             left += std::none_of(known.begin(), known.end(), [&](const Rect& k) { return k.touches(s); });
         }
         return busy < 10 ? -1 : left * 100 / busy;
+    }
+
+    // The dialog of a web page that held every stop, -1 without one. Child windows of a Win32 program are something else.
+    int dialog() const {
+        const Walk& w = out.walk;
+        if (w.forward.stops.empty()) return -1;
+        return above(w.forward.stops[0], [&](const Element& e) {
+            if (e.type != Type::Window || !web(e)) return false;
+            const int d = int(&e - all.data());
+            for (const Pass* p : {&w.forward, &w.back}) for (int s : p->stops) if (!isInside(r, s, d)) return false;
+            return true;
+        });
     }
 
     std::string noFocus() const {
@@ -287,6 +377,14 @@ struct Judge {
             out.controls++;
             if (gotFocus(int(i))) out.focused++; else missed.push_back(int(i));
         }
+        // What lies behind an open dialog is locked away on purpose.
+        const int open = out.complete ? dialog() : -1;
+        const size_t before = missed.size();
+        if (open > 0) std::erase_if(missed, [&](int i) { return !isInside(r, i, open); });
+        const size_t behind = before - missed.size();
+        out.controls -= int(behind);
+        if (behind || (open > 0 && out.unexplained >= maxUnexplained))
+            stop("a dialog in the window, " + describe(all[size_t(open)]) + ", keeps the focus. What is behind it was not checked" + (behind ? ", among it " + std::to_string(behind) + (behind == 1 ? " control" : " controls") : ""));
         if (out.controls == 0) {
             out.complete = false;
             // Without controls it says little that the focus was not on one.
@@ -294,9 +392,9 @@ struct Judge {
             if (!out.count(Verdict::NotChecked)) stop("the program shows no controls to UI Automation" + pictureText());
             return;
         }
-        if (out.complete && out.focused == 0) stop("Tab went round, but not one of the " + std::to_string(out.controls) + " controls got the focus");
+        if (out.complete && out.focused == 0) stop((w.forward.end == End::Stuck ? "Tab stays on " + describe(all[size_t(w.forward.stuckOn)]) + ", and" : std::string("Tab went round, but")) + " not one of the " + std::to_string(out.controls) + " controls got the focus");
         // What the program draws by itself may hold controls that nobody told us about.
-        if (out.unexplained >= maxUnexplained) stop(std::to_string(out.unexplained) + "% of what the window shows belongs to no control Windows knows of. If there are controls in it, they were not checked" + (blocked ? "" : pictureText()));
+        if (open < 0 && out.unexplained >= maxUnexplained) stop(std::to_string(out.unexplained) + "% of what the window shows belongs to no control Windows knows of. If there are controls in it, they were not checked" + (blocked ? "" : pictureText()));
         if (!out.complete) {
             if (blocked && !missed.empty()) add(Verdict::NotChecked, -1, "the walk could not get past that control; " + std::to_string(missed.size()) + " controls were not seen", int(missed.size()));
             return;
@@ -334,7 +432,7 @@ struct Judge {
         for (auto& [g, list] : groups) {
             std::string n = std::to_string(list.size()) + (list.size() == 1 ? " control" : " controls");
             if (gotFocus(g)) add(Verdict::ArrowKeys, g, "Tab enters this group; the arrow keys were not tried for " + n + " inside", int(list.size()));
-            else add(Verdict::Unsure, g, "no key we sent got into this group with " + n + "; a menu may offer the same commands", int(list.size()));
+            else closedGroup(g, list);
         }
         for (auto& [p, list] : radios) {
             bool any = false;
@@ -386,6 +484,8 @@ struct Judge {
             if (all[k].type == Type::Text && opensFrom(all[k].accessKey)) return say(Verdict::OtherKey, "Tab does not stop here; the label in front declares " + all[k].accessKey);
             break;
         }
+        const InMenu menu = menuFor(i);
+        if (menu.sure) return say(Verdict::OtherKey, "Tab does not stop here; the menu entry " + menuText(*menu.entry) + " sends the same command");
         if (int from = arrowsFrom[size_t(i)]; from > 0) return say(Verdict::ArrowKeys, "Tab does not stop here; in a dialog the arrow keys lead here from " + describe(all[size_t(from)]) + ". They were not tried");
 
         if (w.conflict) return say(Verdict::Unsure, "Tab did not stop here, but UI Automation and Win32 disagreed about the focus during the walk");
@@ -403,6 +503,9 @@ struct Judge {
         // A combo box holds its own box and arrow.
         for (size_t j = 1; j < all.size() && e.type != Type::ComboBox; j++) inside += int(j) != i && isInside(r, int(j), i) && all[j].clickable && !blank(all[j].name) && all[j].type != Type::Image;
         if (inside) return say(Verdict::Unsure, "it is a clickable area around " + std::to_string(inside) + " other controls, and Tab did not stop at the area itself");
+        if (menu.entry) return say(Verdict::Unsure, "Tab did not stop here, but the menu entry " + menuText(*menu.entry) + " has the same name");
+        for (size_t j = 1; j < all.size(); j++)
+            if (all[j].type == Type::MenuItem && all[j].enabled && bare(all[j].name) == bare(e.name)) return say(Verdict::Unsure, "Tab did not stop here, but a menu entry has the same name");
         for (size_t j = 1; j < all.size(); j++)
             if (int(j) != i && w.reached[j] && plain(all[j].name) == plain(e.name)) return say(Verdict::Unsure, "Tab did not stop here, but it did at another control with the same name");
         say(Verdict::Unreachable, walkText() + " without stopping here, and " + self);
@@ -411,8 +514,28 @@ struct Judge {
 
 }
 
+std::string describe(const Element& e) {
+    std::string s(typeName(e.type));
+    if (!blank(e.name)) {
+        std::string n = e.name;
+        if (n.size() > 80) {
+            size_t cut = 77;
+            while (cut > 0 && (static_cast<unsigned char>(n[cut]) & 0xC0) == 0x80) cut--;
+            n = n.substr(0, cut) + "...";
+        }
+        return s + " \"" + n + "\"";
+    }
+    // Some toolkits make the window handle or an address the id of a control without a name, and that is another number in every run.
+    const bool digits = e.automationId.find_first_not_of("-0123456789") == std::string::npos;
+    const bool handle = digits && (e.framework == "WinForm" || e.automationId.size() > 5 || e.automationId[0] == '-');
+    if (!e.automationId.empty() && !handle) return s + " without a name, id " + e.automationId;
+    // Web pages give a whole list of classes, and the later ones only say how it looks.
+    if (!e.className.empty()) return s + " without a name, class " + (web(e) ? e.className.substr(0, e.className.find(' ')) : e.className);
+    return s + " without a name";
+}
+
 std::string_view verdictName(Verdict v) {
-    static constexpr std::string_view n[] = {"unreachable", "trap", "no name", "unsure", "other key", "arrow keys", "not checked"};
+    static constexpr std::string_view n[] = {"unreachable", "trap", "no name", "unsure", "other key", "arrow keys", "accepted", "not checked"};
     return n[size_t(v)];
 }
 
@@ -429,8 +552,11 @@ int Report::exitCode() const {
 Report judge(const Recording& r) {
     Judge j(r);
     j.run();
-    std::stable_sort(j.out.findings.begin(), j.out.findings.end(), [](const Finding& a, const Finding& b) { return a.verdict < b.verdict; });
+    sortFindings(j.out.findings);
     return std::move(j.out);
+}
+void sortFindings(std::vector<Finding>& list) {
+    std::stable_sort(list.begin(), list.end(), [](const Finding& a, const Finding& b) { return a.verdict < b.verdict; });
 }
 
 }

@@ -151,8 +151,10 @@ Recording readRecording(std::string_view json) {
         x.down = number(e, "down", -1);
         x.up = number(e, "up", -1);
         x.readOnly = flag(e, "readOnly", false);
+        x.command = number(e, "command", 0);
         r.elements.push_back(std::move(x));
     }
+    if (auto list = j.find("menu")) for (const Json& e : list->items) r.menu.push_back({text(e, "path"), text(e, "name"), text(e, "keys"), text(e, "shortcut"), number(e, "id", 0)});
     int count = int(r.elements.size());
     for (const Element& e : r.elements) if (e.down >= count || e.up >= count) throw std::runtime_error("recording: an arrow key leads past the element list");
     if (auto s = j.find("start")) r.start = step(*s, count);
@@ -194,9 +196,23 @@ std::string writeRecording(const Recording& r) {
         x.number("down", e.down, -1);
         x.number("up", e.up, -1);
         x.flag("readOnly", e.readOnly, false);
+        x.number("command", e.command, 0);
         list += (list.size() > 1 ? ",\n " : "\n ") + x.end();
     }
     w.raw("elements", list + "]");
+    if (!r.menu.empty()) {
+        list = "[";
+        for (const MenuEntry& m : r.menu) {
+            Writer x;
+            x.text("path", m.path);
+            x.text("name", m.name);
+            x.text("keys", m.keys);
+            x.text("shortcut", m.shortcut);
+            x.number("id", m.id, 0);
+            list += (list.size() > 1 ? ",\n " : "\n ") + x.end();
+        }
+        w.raw("menu", list + "]");
+    }
     w.raw("start", stepJson(r.start));
     list = "[";
     for (const Step& s : r.steps) list += (list.size() > 1 ? ",\n " : "\n ") + stepJson(s);

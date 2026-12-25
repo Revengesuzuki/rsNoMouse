@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,6 +39,7 @@ struct Element {
     std::optional<bool> tabStop;     // WS_TABSTOP, only for controls with their own window
     int down = -1, up = -1;          // where these arrow keys lead from here in a dialog
     bool readOnly = false;           // an edit box that only shows text
+    int command = 0;                 // a toolbar button sends the menu command with this number
 };
 
 // The only keys the walk can send. Enter, Space and Esc have no value here on purpose,
@@ -65,13 +67,30 @@ struct Picture {
     std::vector<bool> busy;
 };
 
+// The inside of the window as it was on the screen, 0xRRGGBB per pixel.
+struct Image {
+    int x = 0, y = 0, w = 0, h = 0;
+    std::vector<std::uint32_t> pixels;
+};
+
+// An entry of the menu bar, read without opening anything.
+struct MenuEntry {
+    std::string path;                // File > Open...
+    std::string name;                // Open...
+    std::string keys;                // Alt+F O, empty when an entry on the way has no letter
+    std::string shortcut;            // Ctrl+O
+    int id = 0;                      // the command it sends
+};
+
 struct Recording {
     std::string program, title, className;
     Rect window;
     std::vector<Element> elements;   // parents come before their children, 0 is the window
     Step start;                      // focus before the first key
     std::vector<Step> steps;
+    std::vector<MenuEntry> menu;
     Picture picture;                 // empty when it could not be taken
+    Image shot;                      // for the picture with the findings, never saved with the walk
     bool sameWindow = false;         // the opening keys brought up no new window
     std::string cut;                 // why the recorder ended the walk early
     std::string problem;             // set when the recorder could not work at all

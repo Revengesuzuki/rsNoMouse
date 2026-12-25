@@ -41,6 +41,7 @@ std::string textReport(const Recording& r, const Report& rep) {
     std::map<std::string, int> same;
     for (const Finding& f : rep.findings) if (f.verdict == Verdict::Unsure) same[f.why]++;
     std::map<std::string, int> shown;
+    auto mark = [](const Finding& f) { return f.mark ? ", number " + std::to_string(f.mark) + " in the picture" : ""; };
     for (const Finding& f : rep.findings) {
         std::string v(verdictName(f.verdict));
         std::string gap(v.size() < 13 ? 13 - v.size() : 1, ' ');
@@ -54,19 +55,21 @@ std::string textReport(const Recording& r, const Report& rep) {
             }
             s += (quiet ? "" : "\n") + v + gap + clean(f.what);
             if (f.element >= 0) s += " at " + std::to_string(r.elements[f.element].rect.x) + "," + std::to_string(r.elements[f.element].rect.y);
-            s += ": " + clean(f.why) + "\n";
+            s += mark(f) + ": " + clean(f.was ? std::string(verdictName(*f.was)) + ", " + (f.reason.empty() ? "accepted without a reason" : f.reason) : f.why) + "\n";
             quiet = true;
             continue;
         }
         s += "\n" + v + gap + clean(f.what) + "\n";
-        if (f.element >= 0) s += "    at " + place(r.elements[f.element].rect) + "\n";
+        if (f.element >= 0) s += "    at " + place(r.elements[f.element].rect) + mark(f) + "\n";
         if (!f.where.empty()) s += "    in " + clean(f.where) + "\n";
         s += "    " + clean(f.why) + "\n";
     }
+    for (const std::string& i : rep.idle) s += (quiet ? "" : "\n") + ("not needed   " + clean(i)) + ": on the list of accepted findings, but it did not come up\n", quiet = true;
     s += "\n";
     int faults = rep.count(Verdict::Unreachable) + rep.count(Verdict::Trap) + rep.count(Verdict::NoName);
     if (faults) s += std::to_string(rep.count(Verdict::Unreachable)) + " unreachable, " + std::to_string(rep.count(Verdict::Trap)) + " trap, " + std::to_string(rep.count(Verdict::NoName)) + " without a name";
-    else s += rep.exitCode() == 2 ? "could not check everything" : "no fault found";
+    else s += rep.exitCode() == 2 ? "could not check everything" : rep.count(Verdict::Accepted) ? "no new fault" : "no fault found";
+    if (int n = rep.count(Verdict::Accepted)) s += ", " + std::to_string(n) + " accepted";
     s += "; " + std::to_string(rep.count(Verdict::Unsure)) + " unsure. ";
     return s + std::to_string(rep.focused) + " of " + std::to_string(rep.controls) + " controls got focus.\n";
 }
@@ -83,8 +86,12 @@ std::string jsonReport(const Recording& r, const Report& rep) {
             const Rect& b = r.elements[f.element].rect;
             s += ",\"rect\":[" + std::to_string(b.x) + "," + std::to_string(b.y) + "," + std::to_string(b.w) + "," + std::to_string(b.h) + "]";
         }
+        if (f.was) s += ",\"was\":" + quoteJson(verdictName(*f.was)) + ",\"reason\":" + quoteJson(f.reason);
+        if (f.mark) s += ",\"mark\":" + std::to_string(f.mark);
         s += "}";
     }
+    s += "],\"notNeeded\":[";
+    for (const std::string& i : rep.idle) s += (&i == &rep.idle.front() ? "" : ",") + quoteJson(i);
     return s + "]}\n";
 }
 
@@ -103,10 +110,11 @@ std::string githubReport(const Recording& r, const Report& rep) {
     };
     std::string s;
     for (const Finding& f : rep.findings) {
-        if (f.verdict == Verdict::OtherKey || f.verdict == Verdict::ArrowKeys) continue;
+        if (f.verdict == Verdict::OtherKey || f.verdict == Verdict::ArrowKeys || f.verdict == Verdict::Accepted) continue;
         const char* level = isFault(f.verdict) ? "error" : f.verdict == Verdict::NotChecked ? "warning" : "notice";
         s += std::string("::") + level + " title=" + escape("rsNoMouse: " + std::string(verdictName(f.verdict)), true) + "::" + escape(f.what + " in window \"" + r.title + "\": " + f.why, false) + "\n";
     }
+    for (const std::string& i : rep.idle) s += "::notice title=rsNoMouse%3A accepted finding not needed::" + escape(i + " in window \"" + r.title + "\" is on the list, but it did not come up", false) + "\n";
     return s;
 }
 

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "../src/accept.h"
 #include "../src/json.h"
 #include "../src/keys.h"
+#include "../src/picture.h"
 #include "../src/report.h"
 #include "check.h"
 #include "window.h"
@@ -63,13 +65,17 @@ TEST("a recording survives writing and reading") {
     w[a].help = "h";
     w[a].framework = "Win32";
     w[a].added = true;
+    w[a].command = 7;
     w.stop(Type::Edit, "x");
     w.r.picture = {-8, 4, 3, 3, {1, 0, 0, 1, 1, 0, 0, 0, 1}};
+    w.r.menu = {{"File > Open...", "Open...", "Alt+F O", "Ctrl+O", 57601}, {"View > entry 3", "", "", "", 0}};
     w.r.cut = "slow";
     w.r.sameWindow = true;
     w.run();
     CHECK(w.r.picture.busy == std::vector<bool>({1, 0, 0, 1, 1, 0, 0, 0, 1}));
     CHECK(w.r.picture.x == -8 && w.r.cut == "slow" && w.r.sameWindow);
+    CHECK(w.r.menu.size() == 2 && w.r.menu[0].id == 57601 && w.r.menu[0].keys == "Alt+F O" && w.r.menu[1].path == "View > entry 3");
+    CHECK(w[a].command == 7);
     std::string once = writeRecording(w.r);
     CHECK(writeRecording(readRecording(once)) == once);
 }
@@ -96,6 +102,121 @@ TEST("reports") {
     std::string clean = textReport(ok.r, ok.run());
     CHECK(clean.find("no fault found") != std::string::npos);
     CHECK(clean.find("passed") == std::string::npos);
+}
+
+TEST("accepted findings") {
+    FakeWindow w("Setup > new*");
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    w.dead(Type::Button, "Reset");
+    int far = w.dead(Type::Button, "Reset");
+    w[far].rect = {600, 600, 80, 24};
+    Report r = w.run();
+    CHECK(r.count(Verdict::Unreachable) == 2);
+
+    std::vector<Accepted> list;
+    CHECK(addAccepted(r, list) == 2);
+    CHECK(list.size() == 1 && list[0].count == 2 && list[0].where == "Window \"Setup > new*\"");
+    list = readAccepted(writeAccepted(list));
+    CHECK(list.size() == 1 && list[0].count == 2);
+    Report all = r;
+    accept(w.r, all, list);
+    CHECK(all.exitCode() == 0 && all.count(Verdict::Accepted) == 2 && all.idle.empty());
+    CHECK(textReport(w.r, all).find("no fault found") == std::string::npos);
+    CHECK(textReport(w.r, all).find("no new fault, 2 accepted") != std::string::npos);
+    CHECK(githubReport(w.r, all).empty());
+    CHECK(addAccepted(all, list) == 0);
+
+    // One is fine, a second one like it is news.
+    list[0].count = 1;
+    list[0].reason = "Ctrl+R";
+    Report one = r;
+    accept(w.r, one, list);
+    CHECK(one.exitCode() == 1 && one.count(Verdict::Accepted) == 1 && one.count(Verdict::Unreachable) == 1);
+    Json j = parseJson(jsonReport(w.r, one));
+    CHECK(j.find("findings")->items[1].find("was")->text == "unreachable" && j.find("findings")->items[1].find("reason")->text == "Ctrl+R");
+
+    // Text that changes, another verdict, another window, an entry nobody needs any more.
+    auto tries = [&](Accepted a) { Report c = r; accept(w.r, c, {a}); return std::pair(c.count(Verdict::Accepted), c.idle.size()); };
+    CHECK(tries({Verdict::Unreachable, "Button *", "Window \"Set*\"", "", 9}) == std::pair(2, size_t(0)));
+    CHECK(tries({Verdict::NoName, "Button \"Reset\"", "Window \"Set*\"", "", 9}) == std::pair(0, size_t(1)));
+    CHECK(tries({Verdict::Unreachable, "Button \"Reset\"", "Window \"Options\"", "", 9}) == std::pair(0, size_t(0)));
+    CHECK(tries({Verdict::Unreachable, "Button \"Gone\"", "Window \"Setup > new*\" > Group \"A\"", "", 1}) == std::pair(0, size_t(1)));
+    // After an unfinished walk a missing fault says nothing.
+    w.awayAt = 1;
+    Report half = w.run();
+    accept(w.r, half, {{Verdict::Unreachable, "Button \"Gone\"", "*", "", 1}});
+    CHECK(half.idle.empty() && half.exitCode() == 2);
+
+    for (auto t : {"{}", R"({"format":1})", R"({"format":2,"accepted":[]})", R"({"format":1,"accepted":[{}]})", R"({"format":1,"accepted":[{"verdict":"unsure","what":"a","where":"b"}]})",
+                   R"({"format":1,"accepted":[{"verdict":"trap","what":"a"}]})", R"({"format":1,"accepted":[{"verdict":"trap","what":"a","where":"b","times":2}]})",
+                   R"({"format":1,"accepted":[{"verdict":"trap","what":"a","where":"b","count":0}]})"}) CHECK(throws([&] { readAccepted(t); }));
+    CHECK(readAccepted(R"({"format":1,"accepted":[]})").empty());
+}
+
+TEST("a list of accepted findings holds in the next run") {
+    // WinForms gives a control without a name its window handle as an id.
+    Element tab;
+    tab.type = Type::Tab;
+    tab.className = "Tabs";
+    tab.automationId = "-1171126280";
+    CHECK(describe(tab) == "Tab without a name, class Tabs");
+    tab.automationId = "1007";
+    CHECK(describe(tab) == "Tab without a name, id 1007");
+    auto look = [](const char* handle) {
+        FakeWindow w;
+        w.stop(Type::Button, "OK");
+        int b = w.stop(Type::Button, "");
+        w[b].framework = "WinForm";
+        w[b].className = "WindowsForms10.BUTTON";
+        w[b].automationId = handle;
+        return std::pair(w.run(), w.r);
+    };
+    std::vector<Accepted> list;
+    addAccepted(look("394712").first, list);
+    auto [next, r] = look("1180034");
+    accept(r, next, list);
+    CHECK(next.exitCode() == 0 && next.count(Verdict::Accepted) == 1);
+}
+
+TEST("the picture") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int a = w.dead(Type::Button, "Reset"), out = w.dead(Type::Button, "Corner"), doubt = w.add(Type::Button, "Doubt");
+    w[a].rect = {100, 100, 80, 24};
+    w[out].rect = {970, 780, 80, 60};
+    w[doubt].rect = {300, 100, 80, 24};
+    Report r = w.run();
+    Image plain = drawFindings(w.r, r);
+    CHECK(plain.w == 1000 && plain.h == 800);
+    CHECK(r.findings.size() == 3 && r.findings[0].mark == 1 && r.findings[1].mark == 2 && r.findings[2].mark == 3);
+    auto at = [](const Image& i, int x, int y) { return i.pixels[size_t(y - i.y) * size_t(i.w) + size_t(x - i.x)]; };
+    CHECK(at(plain, 98, 110) == 0xC8102E && at(plain, 140, 112) == 0xFFFFFF);
+    CHECK(at(plain, 999, 790) == 0xC8102E);
+    CHECK(at(plain, 302, 98) == 0xB35900);
+    CHECK(textReport(w.r, r).find("size 80x24, number 1 in the picture") != std::string::npos);
+    CHECK(jsonReport(w.r, r).find("\"mark\":3") != std::string::npos);
+
+    // With a real picture the place on the screen counts, and what lies outside gets no number.
+    w.r.shot = {50, 60, 200, 100, std::vector<std::uint32_t>(200 * 100, 0x102030)};
+    for (auto& f : r.findings) f.mark = 0;
+    Image real = drawFindings(w.r, r);
+    CHECK(real.w == 200 && at(real, 98, 110) == 0xC8102E && at(real, 140, 112) == 0x102030);
+    CHECK(r.findings[0].mark == 1 && r.findings[1].mark == 0 && r.findings[2].mark == 0);
+
+    w.r.shot = {};
+    w.r.window = {0, 0, 1000000, 1000000};
+    CHECK(drawFindings(w.r, r).pixels.empty());
+    w.r.window = {};
+    CHECK(drawFindings(w.r, r).pixels.empty());
+
+    // Another decoder has read these bytes: four rows of three pixels, the last row in another colour.
+    Image small{0, 0, 3, 4, std::vector<std::uint32_t>(12, 0xF0F0F0)};
+    for (size_t i = 9; i < 12; i++) small.pixels[i] = 0x0A141E;
+    std::string hex;
+    for (char c : writePng(small)) { char b[3]; std::snprintf(b, sizeof b, "%02x", static_cast<unsigned char>(c)); hex += b; }
+    CHECK(hex == "89504e470d0a1a0a0000000d4948445200000003000000040802000000c44f12500000001549444154780163f800034c0c3080c49252d18320002e1709bb26de57d30000000049454e44ae426082");
 }
 
 TEST("fifty doubts of one kind") {
@@ -158,6 +279,11 @@ TEST("damaged recordings do not crash") {
     for (int i = 0; i < 20000; i++) {
         std::string bad = good;
         for (int k = 0; k < 1 + int(rnd() % 3); k++) bad[rnd() % bad.size()] = "{}[]\",:0129-tfn\\ "[rnd() % 17];
-        try { Recording r = readRecording(bad); textReport(r, judge(r)); } catch (const std::runtime_error&) {}
+        try {
+            Recording r = readRecording(bad);
+            Report rep = judge(r);
+            if (i % 100 == 0 && r.window.w < 2000 && r.window.h < 2000) drawFindings(r, rep);
+            textReport(r, rep);
+        } catch (const std::runtime_error&) {}
     }
 }

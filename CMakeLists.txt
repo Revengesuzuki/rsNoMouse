@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(rsNoMouse VERSION 0.2.0 LANGUAGES CXX)
+project(rsNoMouse VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,7 +21,7 @@ else()
   endif()
 endif()
 
-add_library(core STATIC src/json.cpp src/recording.cpp src/walk.cpp src/keys.cpp src/judge.cpp src/report.cpp)
+add_library(core STATIC src/json.cpp src/recording.cpp src/walk.cpp src/keys.cpp src/judge.cpp src/report.cpp src/accept.cpp src/picture.cpp)
 
 add_executable(rsnomouse src/main.cpp)
 target_compile_definitions(rsnomouse PRIVATE RSNOMOUSE_VERSION="${PROJECT_VERSION}")
@@ -40,6 +40,8 @@ target_link_libraries(tests PRIVATE core)
 add_test(NAME core COMMAND tests)
 add_test(NAME example COMMAND rsnomouse --replay ${CMAKE_SOURCE_DIR}/tests/example.json)
 set_tests_properties(example PROPERTIES PASS_REGULAR_EXPRESSION "1 unreachable, 0 trap, 1 without a name; 0 unsure")
+add_test(NAME accepted COMMAND rsnomouse --replay ${CMAKE_SOURCE_DIR}/tests/example.json --accept ${CMAKE_SOURCE_DIR}/tests/accepted.json --picture accepted.png)
+set_tests_properties(accepted PROPERTIES PASS_REGULAR_EXPRESSION "0 unreachable, 0 trap, 1 without a name, 1 accepted")
 
 if(WIN32)
   # Only for the field run: looks up the keys that open a program's settings.
@@ -55,10 +57,11 @@ if(WIN32)
     target_link_options(dialogs PRIVATE -municode -static)
   endif()
   add_executable(planted WIN32 tests/planted.cpp)
+  target_link_libraries(planted PRIVATE comctl32)
   if(MINGW)
     target_link_options(planted PRIVATE -municode -static)
   endif()
-  foreach(mode good faults page trap editor held canvas painting hang greeting menu)
+  foreach(mode good faults page trap editor held canvas painting hang greeting menu commands)
     add_test(NAME planted-${mode} COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DPLANTED=$<TARGET_FILE:planted>
       -DMODE=${mode} -P ${CMAKE_SOURCE_DIR}/tests/planted.cmake)
     # The window needs the keyboard for itself.

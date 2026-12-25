@@ -34,7 +34,10 @@ Missing names are already covered by axe-windows, so that check stays small here
 | unsure | only one piece of evidence, or a likely other way | 0, listed |
 | other key | not reached by Tab, but an access key or shortcut is declared, or Enter or Esc does it in a dialog; the key was not tried | 0, listed |
 | arrow keys | member of a toolbar, tab strip, list, radio group or dialog group; arrows were not tried | 0, listed |
+| accepted | a fault that the user put on a list with a reason | 0, listed |
 | not checked | menu open, focus lost, empty tree, program running as administrator, step limit | 2 |
+
+A wrong option or an unreadable file ends with 3, so `unchecked: warn` in the Action cannot hide it.
 
 A run with any "not checked" window never prints that it passed. If a run has both, 1 wins and the unchecked part is still listed.
 
@@ -65,6 +68,12 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 23. A box that only shows text is "unsure" at most.
 24. If the first window is gone before its list was read, the tool looks for the window once more. With `--open` it does not.
 25. If the opening keys end in a menu, the report says so and no key is sent.
+26. A control that sends the same command as a menu entry is "other key", unless the two names have no word in common. The numbers of WinForms, Delphi and Lazarus are not used, they give out their own. The same name alone makes it "unsure".
+27. If every stop lies inside one dialog of a web page, the dialog holds the focus on purpose. What is behind it is "not checked", in one line.
+28. In rule 14, a column of squares with nothing but a vertical line in it does not count.
+29. Buttons of a toolbar that has only words on it are menu items to UI Automation. They count as controls when the toolbar is one of Windows' own.
+30. A picture that reports clicks (SS_NOTIFY) and that Tab leaves out is "unsure".
+31. Ids that are window handles or addresses change with every run and stay out of the names in the report. Of the classes of a web page only the first one is used.
 
 ## Safety
 
@@ -85,9 +94,9 @@ C++20 and CMake, no third-party libraries.
 
 ## Dates
 
-- Done on 25 December: `core`, recordings, planted-fault window, the Windows side, the Action, field runs, 0.1.0 and 0.2.0.
+- Done on 25 December: `core`, recordings, planted-fault window, the Windows side, the Action, field runs, 0.1.0 to 0.3.0, accepted findings, the picture.
 - 10 January: if wrong alarms are well above 1 in 10 by then, the README says so.
-- 20 January: accepted-findings file, a picture that marks each finding, field test on at least 20 programs with every finding checked by hand.
+- 20 January: end of new work. The field test on at least 20 programs with every finding checked by hand is done.
 - From 21 January: checks and fixes only. Final version ready on 23 January, last day 25 January.
 
 Target for the field test: at most 1 wrong alarm in 10 "unreachable" verdicts. If it is not met, the README prints the measured number and the weak toolkits stay in "not checked".
@@ -139,10 +148,40 @@ Decisions:
 - The arrow keys, Enter and Esc are still not sent. The styles tell where they lead.
 - The 7 open controls stay open. Looking them up would not change the picture.
 
+## Accepted findings, picture, menus, 25 December, night
+
+All Windows tests pass, and the Action was tried with an accepted list, with a list that does not exist and with its picture.
+
+Accepted findings:
+
+- The file is JSON, because the reader is there already and a reason needs a place. An entry has the verdict, the control and where it is, in the words of the report. No positions: they differ from machine to machine.
+- One entry covers one finding unless it says otherwise. Three nameless buttons in one panel have the same words, and a fourth one must not slip through.
+- "Not checked" and "unsure" cannot be accepted. The first has its own switch in the Action, the second never fails a build.
+- `--accept-new` writes an empty reason. The report then says "accepted without a reason".
+
+Picture:
+
+- PNG, with an encoder of our own of about a hundred lines. It was compared with another decoder on 300 pictures.
+- Faults, doubts and accepted findings get a frame. "Other key" and "arrow keys" do not, nobody has to do anything about them.
+- The picture is never part of a saved walk, because it may show private things. A replay draws the controls as boxes instead.
+
+Menus:
+
+- Windows hands out the entries of a classic menu bar to anybody (GetMenu, GetSubMenu, GetMenuString), without opening it and without asking the program.
+- UI Automation does not give the command number of a toolbar button. It gives the position, and TB_COMMANDTOINDEX tells which position a command has, without a pointer into the other program.
+- Four programs have a toolbar that Tab does not enter. In one, 31 of 32 buttons were matched by command. In two others most buttons only share a name with an entry, because their toolbars use numbers of their own. The fourth draws its menu itself.
+
+Web technology:
+
+- 46 open-source programs from a public list, without browsers, network clients and programs that need an account. The 33 with a download below 150 MB were taken, in the order of the seed 20261225. Two more tries went to programs that had not come up in time, and both worked with a wait of 15 seconds.
+- Two "unreachable" and 16 "no name". All 18 were looked up in the source code and are right.
+- Three programs greeted us with a dialog and hid everything behind it. Rule 27 is the answer. Before, one of them ended with 21 doubts and exit code 0.
+- Eight classic programs in the same runs gave two more "no name", both right.
+- All runs with real programs so far: "unreachable" 8 times, 6 right and 2 wrong. "No name" since the settings run: 27 right, 2 wrong.
+
 ## Next
 
-1. Accepted-findings file, so a known finding does not fail the build again. This is also the way out when a program has a key of its own.
-2. A picture that marks each finding.
-3. Programs with a menu bar: could the menu entries be read without opening them, to find another way to the same command?
-4. The four confirmed cases in real programs come from one program built with web technology. Walk more of that kind.
-5. Try the Action from another repository once this one is public.
+1. Try the Action from another repository once this one is public.
+2. Welcome dialogs stop many walks. `--open` cannot close them, and Esc and Enter stay forbidden. Perhaps a second run with a prepared profile is the honest answer; the README could say how.
+3. Editors that keep Tab end as "not checked" together with everything around them. See whether Ctrl+Tab or F6 is worth a word in the report when the program declares it.
+4. From 21 January: checks and fixes only.

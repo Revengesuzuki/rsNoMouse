@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "accept.h"
+#include "json.h"
+
+#include <algorithm>
+#include <stdexcept>
+
+namespace nomouse {
+namespace {
+
+bool matches(std::string_view pattern, std::string_view text) {
+    size_t p = 0, t = 0, star = std::string_view::npos, from = 0;
+    while (t < text.size()) {
+        if (p < pattern.size() && pattern[p] == '*') { star = p++; from = t; }
+        else if (p < pattern.size() && pattern[p] == text[t]) { p++; t++; }
+        else if (star != std::string_view::npos) { p = star + 1; t = ++from; }
+        else return false;
+    }
+    while (p < pattern.size() && pattern[p] == '*') p++;
+    return p == pattern.size();
+}
+
+// "where" starts with the window. A name may hold " > " too, so every one of them may be the end.
+bool sameWindow(std::string_view where, std::string_view window) {
+    for (size_t at = where.find(" > "); at != std::string_view::npos; at = where.find(" > ", at + 1)) if (matches(where.substr(0, at), window)) return true;
+    return matches(where, window);
+}
+
+}
+
+std::vector<Accepted> readAccepted(std::string_view json) {
+    auto wrong = [](const std::string& why) { return std::runtime_error("accepted findings: " + why); };
+    Json j = parseJson(json);
+    const Json *format = j.find("format"), *entries = j.find("accepted");
+    if (!format || format->number != 1 || !entries || entries->kind != Json::Array) throw wrong("the file needs \"format\": 1 and a list named \"accepted\"");
+    std::vector<Accepted> out;
+    for (const Json& e : entries->items) {
+        const std::string at = "entry " + std::to_string(out.size() + 1);
+        Accepted a;
+        std::string verdict;
+        for (auto& [key, value] : e.fields) {
+            std::string* to = key == "verdict" ? &verdict : key == "what" ? &a.what : key == "where" ? &a.where : key == "reason" ? &a.reason : nullptr;
+            if (to && value.kind == Json::String) *to = value.text;
+            else if (key == "count" && value.kind == Json::Number && value.number >= 1 && value.number <= 10000) a.count = int(value.number);
+            else throw wrong(at + ": \"" + key + "\" is unknown or has the wrong kind of value");
+        }
+        for (Verdict v : {Verdict::Unreachable, Verdict::Trap, Verdict::NoName}) if (verdict == verdictName(v)) { a.verdict = v; verdict.clear(); }
+        if (!verdict.empty() || !e.find("verdict")) throw wrong(at + ": \"verdict\" must be unreachable, trap or no name");
+        if (a.what.empty() || a.where.empty()) throw wrong(at + ": \"what\" and \"where\" are needed, * stands for any text");
+        out.push_back(std::move(a));
+    }
+    return out;
+}
+
+std::string writeAccepted(const std::vector<Accepted>& list) {
+    std::string s = "{\"format\": 1, \"accepted\": [";
+    for (size_t i = 0; i < list.size(); i++) {
+        const Accepted& a = list[i];
+        s += std::string(i ? "," : "") + "\n  {\"verdict\": " + quoteJson(verdictName(a.verdict)) + ",\n   \"what\": " + quoteJson(a.what) + ",\n   \"where\": " + quoteJson(a.where);
+        if (a.count != 1) s += ",\n   \"count\": " + std::to_string(a.count);
+        s += ",\n   \"reason\": " + quoteJson(a.reason) + "}";
+    }
+    return s + "\n]}\n";
+}
+
+void accept(const Recording& r, Report& rep, const std::vector<Accepted>& list) {
+    std::vector<int> left;
+    for (const Accepted& a : list) left.push_back(a.count);
+    for (Finding& f : rep.findings) if (isFault(f.verdict)) for (size_t i = 0; i < list.size(); i++) {
+        const Accepted& a = list[i];
+        if (!left[i] || a.verdict != f.verdict || !matches(a.what, f.what) || !matches(a.where, f.where)) continue;
+        left[i]--;
+        f.was = f.verdict;
+        f.verdict = Verdict::Accepted;
+        f.reason = a.reason;
+        break;
+    }
+    sortFindings(rep.findings);
+    if (!rep.complete || r.elements.empty()) return;
+    const std::string window = describe(r.elements[0]);
+    for (size_t i = 0; i < list.size(); i++) if (left[i] == list[i].count && sameWindow(list[i].where, window)) rep.idle.push_back(std::string(verdictName(list[i].verdict)) + " " + list[i].what);
+}
+
+int addAccepted(const Report& rep, std::vector<Accepted>& list) {
+    int added = 0;
+    for (const Finding& f : rep.findings) {
+        if (!isFault(f.verdict)) continue;
+        added++;
+        auto same = std::find_if(list.begin(), list.end(), [&](const Accepted& a) { return a.verdict == f.verdict && a.what == f.what && a.where == f.where; });
+        if (same != list.end()) same->count++;
+        else list.push_back({f.verdict, f.what, f.where, "", 1});
+    }
+    return added;
+}
+
+}

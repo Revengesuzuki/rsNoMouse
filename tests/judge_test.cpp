@@ -666,3 +666,115 @@ TEST("boxes that Tab leaves out") {
     int help = w.dead(Type::Button, "?");
     CHECK(is(w.run(), help, Verdict::Unsure));
 }
+
+TEST("the menu has the same command") {
+    using P = std::pair<Verdict, std::string>;
+    auto look = [](const char* name, const char* id, const char* framework = "Win32", const char* window = "Main") {
+        FakeWindow w;
+        w.r.className = window;
+        w.r.menu = {{"File > Open...", "Open...", "Alt+F O", "Ctrl+O", 101}, {"Edit > Reset", "Reset", "Alt+E R", "", 102}, {"View > entry 1", "", "", "", 103}};
+        w.stop(Type::Button, "OK");
+        w.stop(Type::Button, "Cancel");
+        int b = w.add(Type::Button, name);
+        w[b].tabStop = false;
+        w[b].automationId = id;
+        w[b].framework = framework;
+        Report r = w.run();
+        return r.findings.empty() ? P{Verdict::Trap, ""} : P{r.findings[0].verdict, r.findings[0].why};
+    };
+    CHECK(look("Open a file", "101") == P(Verdict::OtherKey, "Tab does not stop here; the menu entry \"File > Open...\" (Alt+F O, or Ctrl+O) sends the same command"));
+    CHECK(look("", "102").first == Verdict::OtherKey);
+    CHECK(look("Anything", "103").first == Verdict::OtherKey);
+    // One number can mean two things when the names have nothing in common.
+    CHECK(look("Delete", "102").first == Verdict::Unreachable);
+    CHECK(look("Reset", "7").first == Verdict::Unsure);
+    CHECK(look("Reset (all)", "7").first == Verdict::Unsure);
+    CHECK(look("Reset", "102", "WinForm").first == Verdict::Unsure);
+    CHECK(look("Reset", "102", "Win32", "TMainForm").first == Verdict::Unsure);
+    CHECK(look("Delete", "7").first == Verdict::Unreachable);
+}
+
+TEST("a toolbar that Tab does not enter") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int bar = w.dead(Type::ToolBar, "Standard");
+    int open = w.dead(Type::Button, "Open", bar);
+    w.dead(Type::Button, "Save (Ctrl+S)", bar);
+    w[bar].framework = "Win32";
+    w[open].command = 101;
+    Report r = w.run();
+    CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::Unsure && r.findings[0].why.find("No other key and no menu entry was found for Button \"Open\"") != std::string::npos);
+    w.r.menu = {{"File > Open...", "Open...", "Alt+F O", "", 101}};
+    r = w.run();
+    CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::OtherKey && r.findings[0].count == 2);
+    CHECK(r.findings[0].why == "Tab does not enter this group; everything in it has another key, for example the menu entry \"File > Open...\" (Alt+F O)");
+    // The same word alone is no proof.
+    w.r.menu[0].id = 5;
+    r = w.run();
+    CHECK(r.findings[0].verdict == Verdict::Unsure && r.findings[0].why.find("same names") != std::string::npos);
+    w[bar].tabStop = false;
+    w[1].down = bar;
+    r = w.run();
+    CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::ArrowKeys);
+}
+
+TEST("a toolbar with nothing but words on it") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int bar = w.dead(Type::ToolBar, "");
+    w.dead(Type::MenuItem, "Paste", bar);
+    CHECK(w.run().findings.empty());
+    w[bar].framework = "Win32";
+    Report r = w.run();
+    CHECK(r.findings.size() == 1 && r.findings[0].element == bar && r.findings[0].verdict == Verdict::Unsure);
+}
+
+TEST("a menu entry that only UI Automation knows") {
+    FakeWindow w;
+    int menu = w.dead(Type::MenuBar, "Menu");
+    w.dead(Type::MenuItem, "Reset...", menu);
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    w.dead(Type::Button, "Reset");
+    Report r = w.run();
+    CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::Unsure);
+}
+
+TEST("a dialog inside a web page") {
+    FakeWindow w;
+    int page = w.dead(Type::Document, "App");
+    w.add(Type::Button, "Behind", page);
+    int box = w.dead(Type::Window, "Welcome", page);
+    w.stop(Type::Button, "Next", box);
+    w.stop(Type::Button, "Skip", box);
+    w.dead(Type::Hyperlink, "More", box);
+    for (auto& e : w.r.elements) e.framework = "Chrome";
+    Report r = w.run();
+    CHECK(r.findings.size() == 2 && r.findings[0].verdict == Verdict::Unreachable && r.findings[0].what == "Hyperlink \"More\"");
+    CHECK(r.findings[1].verdict == Verdict::NotChecked && r.findings[1].why.find("Window \"Welcome\", keeps the focus. What is behind it was not checked, among it 1 control") != std::string::npos);
+    CHECK(r.controls == 3 && r.focused == 2);
+    // The focus gets out, so it is no such dialog.
+    w.order.push_back(2);
+    CHECK(w.run().count(Verdict::NotChecked) == 0);
+    w.order.pop_back();
+    // A child window of an ordinary program.
+    for (auto& e : w.r.elements) e.framework = "Win32";
+    r = w.run();
+    CHECK(r.count(Verdict::NotChecked) == 0 && r.count(Verdict::Unsure) == 1);
+}
+
+TEST("a dividing line is nothing to look for") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    for (int i : {1, 2}) w[i].rect = {0, 0, 80, 40};
+    Picture& p = w.r.picture;
+    p = {0, 0, 50, 100, std::vector<bool>(5000)};
+    for (int y = 0; y < 100; y++) p.busy[size_t(y) * 50 + 22] = true;
+    for (int x = 0; x < 50; x++) p.busy[size_t(x)] = true;
+    CHECK(w.run().unexplained == 80);
+    for (int y = 0; y < 100; y++) p.busy[size_t(y) * 50 + 23] = true;
+    CHECK(w.run().unexplained > 80);
+}

@@ -5,6 +5,9 @@
 #include <initguid.h>
 #include "screen.h"
 
+#include <commctrl.h>
+
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cwctype>
@@ -160,6 +163,63 @@ void press(const std::vector<WORD>& keys) {
     SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
 }
 
+static void readMenu(HMENU menu, const std::wstring& path, const std::wstring& keys, int depth, std::vector<Entry>& out) {
+    struct Line { std::wstring name, shortcut; wchar_t letter; UINT state; };
+    std::vector<Line> lines;
+    std::map<wchar_t, int> uses;
+    const int count = std::min(GetMenuItemCount(menu), 500);
+    for (int i = 0; i < count; i++) {
+        wchar_t text[512] = L"";
+        GetMenuStringW(menu, UINT(i), text, 512, MF_BYPOSITION);
+        Line l{L"", L"", 0, GetMenuState(menu, UINT(i), MF_BYPOSITION)};
+        for (const wchar_t* c = text; *c; c++) {
+            if (*c == L'\t') { l.shortcut = c + 1; break; }
+            if (*c == L'&' && c[1]) { c++; if (*c != L'&' && !l.letter) l.letter = wchar_t(std::towupper(*c)); }
+            l.name += *c;
+        }
+        if (l.letter) uses[l.letter]++;
+        lines.push_back(std::move(l));
+    }
+    for (int i = 0; i < count && out.size() < 3000; i++) {
+        const Line& l = lines[size_t(i)];
+        HMENU below = GetSubMenu(menu, i);
+        // The bitmaps that a maximized child window puts into the bar have no text either.
+        if ((!below && (l.state & MF_SEPARATOR)) || (l.name.empty() && depth == 0)) continue;
+        Entry e;
+        e.name = l.name;
+        e.path = path + (path.empty() ? L"" : L" > ") + (l.name.empty() ? L"entry " + std::to_wstring(i + 1) : l.name);
+        // Two entries with one letter take turns, so the letter alone does not choose.
+        if (l.letter && uses[l.letter] == 1 && (depth == 0 || !keys.empty())) e.keys = depth == 0 ? std::wstring(L"Alt+") + l.letter : keys + L" " + l.letter;
+        if (below) { if (depth < 6) readMenu(below, e.path, e.keys, depth + 1, out); continue; }
+        e.shortcut = l.shortcut;
+        const UINT id = GetMenuItemID(menu, i);
+        e.id = id < 0x10000 ? int(id) : 0;
+        out.push_back(std::move(e));
+    }
+}
+
+std::vector<Entry> menuOf(HWND w) {
+    std::vector<Entry> out;
+    if (HMENU bar = (GetWindowLongPtrW(w, GWL_STYLE) & WS_CHILD) ? nullptr : GetMenu(w)) readMenu(bar, L"", L"", 0, out);
+    return out;
+}
+
+void matchToolbars(std::vector<Node>& nodes, const std::vector<Entry>& menu) {
+    for (size_t bar = 0; bar < nodes.size(); bar++) {
+        if (nodes[bar].className != L"ToolbarWindow32" || !nodes[bar].window) continue;
+        std::map<int, Node*> places;
+        for (size_t i = bar + 1; i < nodes.size(); i++) if (nodes[i].parent == int(bar) && nodes[i].place > 0) places.emplace(nodes[i].place, &nodes[i]);
+        if (places.empty()) continue;
+        for (const Entry& e : menu) {
+            if (!e.id) continue;
+            alive();
+            DWORD_PTR at = 0;
+            if (!SendMessageTimeoutW(nodes[bar].window, TB_COMMANDTOINDEX, WPARAM(e.id), 0, SMTO_ABORTIFHUNG, 500, &at)) break;
+            if (auto it = places.find(int(at) + 1); int(at) >= 0 && it != places.end()) it->second->command = e.id;
+        }
+    }
+}
+
 // The older of the two clients. The newer one calls a box with several lines a document,
 // and all our rules were measured with this one.
 bool Tree::open(std::string& error) {
@@ -222,7 +282,10 @@ Node Tree::describe(IUIAutomationElement* e, int parent) {
     UIA_HWND h = nullptr;
     if (SUCCEEDED(e->get_CachedNativeWindowHandle(&h)) && h) {
         n.window = static_cast<HWND>(h);
-        if (parent >= 0) n.tabStop = (GetWindowLongPtrW(n.window, GWL_STYLE) & WS_TABSTOP) != 0;
+        const LONG_PTR style = GetWindowLongPtrW(n.window, GWL_STYLE);
+        if (parent >= 0) n.tabStop = (style & WS_TABSTOP) != 0;
+        // A picture that tells its window about clicks is often used as a button.
+        if (n.type == UIA_ImageControlTypeId && n.className == L"Static" && (style & SS_NOTIFY)) n.clickable = true;
     }
     return n;
 }
@@ -234,6 +297,12 @@ void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node
     if (onlyNew && index_.count(key)) return;
     Node n = describe(e, parent);
     n.added = onlyNew;
+    if (parent >= 0 && out[size_t(parent)].className == L"ToolbarWindow32") {
+        VARIANT v;
+        VariantInit(&v);
+        if (SUCCEEDED(e->GetCurrentPropertyValue(UIA_LegacyIAccessibleChildIdPropertyId, &v)) && v.vt == VT_I4) n.place = v.lVal;
+        VariantClear(&v);
+    }
     int me = int(out.size());
     if (!key.empty()) index_.emplace(std::move(key), me);
     out.push_back(std::move(n));

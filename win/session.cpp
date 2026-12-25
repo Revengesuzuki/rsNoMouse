@@ -145,6 +145,7 @@ public:
                 again = true;
                 r_.steps.clear();
                 if (std::string e = readTree(); !e.empty()) return e;
+                fillPicture(screen::shoot(window_));
                 r_.start = look(Key::None);
             }
         }
@@ -155,6 +156,8 @@ private:
     static constexpr int enough = 40;            // pixels, more than a blinking text cursor
 
     void fillPicture(const screen::Shot& s) {
+        r_.shot = {s.x, s.y, s.w, s.h, {s.pixels.begin(), s.pixels.end()}};
+        for (auto& p : r_.shot.pixels) p &= 0xFFFFFF;
         Picture& p = r_.picture;
         constexpr int c = Picture::cell;
         p = {s.x, s.y, s.w / c, s.h / c, {}};
@@ -197,8 +200,12 @@ private:
         RECT w;
         GetWindowRect(window_, &w);
         r_.window = box(w);
+        const auto menu = screen::menuOf(window_);
+        screen::matchToolbars(nodes_, menu);
         r_.elements.clear();
         for (const screen::Node& n : nodes_) r_.elements.push_back(element(n));
+        r_.menu.clear();
+        for (const screen::Entry& e : menu) r_.menu.push_back({toUtf8(e.path.c_str()), toUtf8(e.name.c_str()), toUtf8(e.keys.c_str()), toUtf8(e.shortcut.c_str()), e.id});
         return "";
     }
 
@@ -222,6 +229,7 @@ private:
         e.down = n.down;
         e.up = n.up;
         e.readOnly = n.readOnly;
+        e.command = n.command;
         // Only toolkits that use Win32 dialogs look at the style.
         if (e.framework == "Win32" || e.framework == "WinForm") e.tabStop = n.tabStop;
         return e;
