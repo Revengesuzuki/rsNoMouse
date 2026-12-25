@@ -56,6 +56,9 @@ int differences(const Shot& a, const Shot& b);   // pixels that differ clearly, 
 
 bool elevatedAbove(HWND w);          // runs with higher rights than we do, so it ignores our keys
 bool bringToFront(HWND w);
+std::string titleOf(HWND w);
+// Gives the front to a small window of our own for a moment, as if somebody had switched to another program and back.
+bool leaveAndReturn(HWND w);
 void press(const std::vector<WORD>& keys);
 
 // The entries of the menu bar with everything below them. Windows keeps this list, so nothing is opened
@@ -95,6 +98,8 @@ public:
     // -1: UI Automation says nothing. -2: focus is outside the window.
     int focused(std::vector<Node>& list);
     std::optional<int> focusedTextLength();
+    // Presses the button with this name. 1 done, 0 there is none, -1 there are several or it did not work.
+    int press(HWND w, const std::wstring& name);
 private:
     std::vector<int> id(IUIAutomationElement* e);
     Node describe(IUIAutomationElement* e, int parent);
