@@ -753,7 +753,7 @@ TEST("a dialog inside a web page") {
     for (auto& e : w.r.elements) e.framework = "Chrome";
     Report r = w.run();
     CHECK(r.findings.size() == 2 && r.findings[0].verdict == Verdict::Unreachable && r.findings[0].what == "Hyperlink \"More\"");
-    CHECK(r.findings[1].verdict == Verdict::NotChecked && r.findings[1].why.find("Window \"Welcome\", keeps the focus. What is behind it was not checked, among it 1 control") != std::string::npos);
+    CHECK(r.findings[1].verdict == Verdict::NotChecked && r.findings[1].why.find("here there are \"Next\", \"Skip\"") != std::string::npos && r.findings[1].why.find("Window \"Welcome\", keeps the focus. What is behind it was not checked, among it 1 control") != std::string::npos);
     CHECK(r.controls == 3 && r.focused == 2);
     // The focus gets out, so it is no such dialog.
     w.order.push_back(2);
@@ -777,4 +777,29 @@ TEST("a dividing line is nothing to look for") {
     CHECK(w.run().unexplained == 80);
     for (int y = 0; y < 100; y++) p.busy[size_t(y) * 50 + 23] = true;
     CHECK(w.run().unexplained > 80);
+}
+
+TEST("an editor with a key of its own to leave it") {
+    FakeWindow w;
+    w.stop(Type::Button, "One");
+    int box = w.stop(Type::Edit, "Code");
+    w.stop(Type::Button, "Last");
+    int lost = w.dead(Type::Button, "Lost");
+    w.swallows = w.types = w.opens = {box};
+    // Without the key the rest is not checked, and the report says how to go on.
+    Report r = w.run();
+    CHECK(r.exitCode() == 2 && is(r, box, Verdict::Unsure) && !about(r, lost));
+    CHECK(r.findings.back().verdict == Verdict::NotChecked && r.findings.back().why.find("name it with --leave") != std::string::npos);
+    w[box].className = "cm-content cm-lineWrapping";
+    r = w.run();
+    CHECK(r.findings.back().why.find("try --leave ctrl+m") != std::string::npos);
+    w.r.leave = "ctrl+m";
+    r = w.run();
+    CHECK(r.complete && r.focused == 3 && is(r, lost, Verdict::Unreachable) && is(r, box, Verdict::OtherKey));
+    // The wrong key.
+    w.opens.clear();
+    r = w.run();
+    CHECK(!r.complete && is(r, box, Verdict::Unsure) && !about(r, lost));
+    CHECK(r.findings.back().why.find("--leave") == std::string::npos);
+    CHECK(int(w.r.steps.size()) < 20);
 }

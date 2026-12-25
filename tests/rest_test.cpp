@@ -69,13 +69,15 @@ TEST("a recording survives writing and reading") {
     w.stop(Type::Edit, "x");
     w.r.picture = {-8, 4, 3, 3, {1, 0, 0, 1, 1, 0, 0, 0, 1}};
     w.r.menu = {{"File > Open...", "Open...", "Alt+F O", "Ctrl+O", 57601}, {"View > entry 3", "", "", "", 0}};
+    w.r.leave = "ctrl+m";
+    w.r.notes = {"One \"note\"", "two"};
     w.r.cut = "slow";
     w.r.sameWindow = true;
     w.run();
     CHECK(w.r.picture.busy == std::vector<bool>({1, 0, 0, 1, 1, 0, 0, 0, 1}));
     CHECK(w.r.picture.x == -8 && w.r.cut == "slow" && w.r.sameWindow);
     CHECK(w.r.menu.size() == 2 && w.r.menu[0].id == 57601 && w.r.menu[0].keys == "Alt+F O" && w.r.menu[1].path == "View > entry 3");
-    CHECK(w[a].command == 7);
+    CHECK(w[a].command == 7 && w.r.leave == "ctrl+m" && w.r.notes.size() == 2 && w.r.notes[0] == "One \"note\"");
     std::string once = writeRecording(w.r);
     CHECK(writeRecording(readRecording(once)) == once);
 }
@@ -210,6 +212,16 @@ TEST("the picture") {
     CHECK(drawFindings(w.r, r).pixels.empty());
     w.r.window = {};
     CHECK(drawFindings(w.r, r).pixels.empty());
+
+    // Borders and dividers are straight lines, letters are not.
+    Image page{8, 16, 24, 16, std::vector<std::uint32_t>(24 * 16, 0xFFFFFF)};
+    auto dot = [&](int x, int y) { page.pixels[size_t(y) * 24 + size_t(x)] = 0; };
+    for (int x = 0; x < 24; x++) dot(x, 3);
+    for (int y = 0; y < 16; y++) dot(20, y);
+    for (int k = 0; k < 6; k++) dot(9 + k, 9 + k);
+    Picture seen = busyCells(page);
+    CHECK(seen.x == 8 && seen.cols == 3 && seen.rows == 2);
+    CHECK(seen.busy == std::vector<bool>({0, 0, 1, 0, 1, 0}));
 
     // Another decoder has read these bytes: four rows of three pixels, the last row in another colour.
     Image small{0, 0, 3, 4, std::vector<std::uint32_t>(12, 0xF0F0F0)};

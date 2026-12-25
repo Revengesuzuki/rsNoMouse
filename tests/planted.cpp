@@ -10,6 +10,11 @@
 // "planted greeting" shows a small window first and closes it while its list is being read.
 // "planted menu" has a menu that Alt+F opens.
 // "planted commands" has buttons and toolbars without a Tab stop, some of them with a menu entry for the same command.
+// "planted welcome" shows a dialog in front of the window until its button is pressed.
+// "planted loading" stays empty for seven seconds.
+// "planted visitor" gets another window in front of it after the second Tab, for a second.
+// "planted asleep" ignores Tab until it has been left and entered again.
+// "planted keeper" has an editor that types Tab until Ctrl+M is pressed.
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -37,6 +42,25 @@ static LRESULT CALLBACK typing(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS;
     return CallWindowProcW(edit, h, m, w, l);
 }
+static bool freed = false;
+static LRESULT CALLBACK keeper(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_GETDLGCODE && !freed) return DLGC_WANTALLKEYS;
+    if (m == WM_KEYDOWN && w == 'M' && GetKeyState(VK_CONTROL) < 0) { freed = !freed; return 0; }
+    if (m == WM_CHAR && w == VK_RETURN) return 0;
+    return CallWindowProcW(edit, h, m, w, l);
+}
+static HWND mainWindow, firstControl;
+static LRESULT CALLBACK notice(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_COMMAND || m == WM_TIMER) {
+        EnableWindow(mainWindow, TRUE);
+        DestroyWindow(h);
+        SetFocus(firstControl);
+        return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static int tabs = 0;
+static bool asleep = false;
 static int lit = 0;
 static LRESULT CALLBACK canvas(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS;
@@ -56,6 +80,7 @@ static LRESULT CALLBACK canvas(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 static LRESULT CALLBACK window(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_TIMER) Sleep(INFINITE);
+    if (m == WM_ACTIVATE && asleep && tabs > 0 && LOWORD(w) != WA_INACTIVE) { asleep = false; SetFocus(firstControl); return 0; }
     if (m == WM_DESTROY && !(GetWindowLongPtrW(h, GWL_STYLE) & WS_CHILD)) { PostQuitMessage(0); return 0; }
     return DefWindowProcW(h, m, w, l);
 }
@@ -68,6 +93,9 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     c.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     c.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     RegisterClassW(&c);
+    c.lpfnWndProc = notice;
+    c.lpszClassName = L"rsNotice";
+    RegisterClassW(&c);
     c.lpfnWndProc = canvas;
     c.lpszClassName = L"rsCanvas";
     RegisterClassW(&c);
@@ -78,6 +106,10 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         DestroyWindow(hello);
     }
     HWND top = CreateWindowW(L"rsPlanted", L"Planted faults", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 60, 520, 420, nullptr, nullptr, app, nullptr);
+    if (wcsstr(args, L"loading")) {
+        MSG m;
+        for (ULONGLONG end = GetTickCount64() + 7000; GetTickCount64() < end; Sleep(10)) while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+    }
     auto add = [&](const wchar_t* kind, const wchar_t* text, DWORD style, int x, int y, int w = 140, int h = 26) {
         return CreateWindowW(kind, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, top, nullptr, app, nullptr);
     };
@@ -122,6 +154,9 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         SetMenu(top, bar);
     }
     bool good = wcsstr(args, L"good") || wcsstr(args, L"greeting") || wcsstr(args, L"menu") || commands;
+    const bool keep = wcsstr(args, L"keeper"), welcome = wcsstr(args, L"welcome"), visitor = wcsstr(args, L"visitor");
+    asleep = wcsstr(args, L"asleep");
+    good |= keep || welcome || visitor || asleep || wcsstr(args, L"loading");
     HWND first = add(L"BUTTON", L"Reachable", WS_TABSTOP | (commands ? WS_GROUP : 0), 10, 10);
     add(L"BUTTON", L"&Printed key", 0, 10, 80);
     add(L"BUTTON", L"Switched off", WS_TABSTOP | WS_DISABLED, 10, 115);
@@ -138,10 +173,10 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         add(L"BUTTON", L"Arrows only", 0, 350, 10, 130);
     }
     bool trap = wcsstr(args, L"trap"), editor = wcsstr(args, L"editor"), hold = wcsstr(args, L"held");
-    if (trap || editor || hold) {
+    if (trap || editor || hold || keep) {
         add(L"STATIC", L"Notes:", 0, 10, 220);
         HWND box = add(L"EDIT", L"text", WS_TABSTOP | WS_BORDER | ES_MULTILINE, 10, 246, 300, 50);
-        edit = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(box, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(trap ? swallow : hold ? held : typing)));
+        edit = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(box, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(trap ? swallow : hold ? held : keep ? keeper : typing)));
     }
     if (wcsstr(args, L"page")) {
         HWND host = add(L"rsPlanted", L"", 0, 350, 10, 150, 200);
@@ -154,9 +189,21 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         SetWindowPos(page, HWND_TOP, 0, 0, 150, 200, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     }
     add(L"BUTTON", L"Last", WS_TABSTOP | WS_GROUP, 10, 310);
-    SetFocus(first);
+    mainWindow = top;
+    firstControl = first;
+    if (!asleep) SetFocus(first);
+    auto show = [&](const wchar_t* title) { return CreateWindowW(L"rsNotice", title, WS_POPUP | WS_CAPTION | WS_VISIBLE, 160, 160, 260, 140, top, nullptr, app, nullptr); };
+    HWND other = nullptr;
+    if (welcome) {
+        other = show(L"Welcome");
+        SetFocus(CreateWindowW(L"BUTTON", L"Got it", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 20, 40, 100, 26, other, nullptr, app, nullptr));
+        EnableWindow(top, FALSE);
+    }
     if (wcsstr(args, L"hang")) SetTimer(top, 1, 1000, nullptr);
     MSG m;
-    while (GetMessageW(&m, nullptr, 0, 0) > 0) if (!IsDialogMessageW(top, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    while (GetMessageW(&m, nullptr, 0, 0) > 0) {
+        if (m.message == WM_KEYDOWN && m.wParam == VK_TAB && ++tabs == 2 && visitor) SetTimer(show(L"News"), 1, 1000, nullptr);
+        if (asleep || !IsDialogMessageW(top, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    }
     return 0;
 }

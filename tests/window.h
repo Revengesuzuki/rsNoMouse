@@ -13,6 +13,7 @@ struct FakeWindow {
     std::set<int> swallows;                       // keeps the focus whatever we press
     std::map<int, nomouse::Key> leaves;           // keeps Tab, but this key gets out
     std::map<int, int> inside;                    // draws its own parts, this many Tabs until the focus leaves
+    std::set<int> opens, freed;                   // lets Tab go once the keys of the user came
     std::set<int> types;                          // Tab types a character here
     std::set<int> silentUia;                      // UI Automation says nothing about the focus here
     std::map<int, int> win32Says;                 // Win32 names another control
@@ -59,6 +60,7 @@ struct FakeWindow {
         r.steps.clear();
         r.start = see(Key::None);
         int spent = 0;
+        freed.clear();
         for (;;) {
             Key k = nomouse::follow(r).next;
             if (k == Key::None) break;
@@ -67,6 +69,8 @@ struct FakeWindow {
             bool moves = inside.count(now) && k != Key::CtrlTab && ++spent < inside[now];
             held |= moves || (inside.count(now) && k == Key::CtrlTab);
             if (!held) spent = 0;
+            if (k == Key::Leave && opens.count(now)) freed.insert(now);
+            if (freed.count(now)) held = k == Key::Leave || k == Key::CtrlTab;
             bool plainTab = k == Key::Tab || k == Key::ShiftTab || (leaves.count(now) && leaves[now] == k);
             if (!held && plainTab && !order.empty()) {
                 auto at = std::find(order.begin(), order.end(), now);
