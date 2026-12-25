@@ -701,6 +701,7 @@ TEST("a toolbar that Tab does not enter") {
     int bar = w.dead(Type::ToolBar, "Standard");
     int open = w.dead(Type::Button, "Open", bar), save = w.dead(Type::Button, "Save (Ctrl+S)", bar);
     for (int i : {open, save}) w[i].framework = "Win32";
+    w[bar].framework = "Win32";
     w[open].automationId = "Item 101";
     Report r = w.run();
     CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::Unsure && r.findings[0].why.find("No other key and no menu entry was found for Button \"Open\"") != std::string::npos);
@@ -718,6 +719,18 @@ TEST("a toolbar that Tab does not enter") {
     CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::ArrowKeys);
 }
 
+TEST("a toolbar with nothing but words on it") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int bar = w.dead(Type::ToolBar, "");
+    w.dead(Type::MenuItem, "Paste", bar);
+    CHECK(w.run().findings.empty());
+    w[bar].framework = "Win32";
+    Report r = w.run();
+    CHECK(r.findings.size() == 1 && r.findings[0].element == bar && r.findings[0].verdict == Verdict::Unsure);
+}
+
 TEST("a menu entry that only UI Automation knows") {
     FakeWindow w;
     int menu = w.dead(Type::MenuBar, "Menu");
@@ -727,4 +740,41 @@ TEST("a menu entry that only UI Automation knows") {
     w.dead(Type::Button, "Reset");
     Report r = w.run();
     CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::Unsure);
+}
+
+TEST("a dialog inside a web page") {
+    FakeWindow w;
+    int page = w.dead(Type::Document, "App");
+    w.add(Type::Button, "Behind", page);
+    int box = w.dead(Type::Window, "Welcome", page);
+    w.stop(Type::Button, "Next", box);
+    w.stop(Type::Button, "Skip", box);
+    w.dead(Type::Hyperlink, "More", box);
+    for (auto& e : w.r.elements) e.framework = "Chrome";
+    Report r = w.run();
+    CHECK(r.findings.size() == 2 && r.findings[0].verdict == Verdict::Unreachable && r.findings[0].what == "Hyperlink \"More\"");
+    CHECK(r.findings[1].verdict == Verdict::NotChecked && r.findings[1].why.find("Window \"Welcome\", keeps the focus. What is behind it was not checked, among it 1 control") != std::string::npos);
+    CHECK(r.controls == 3 && r.focused == 2);
+    // The focus gets out, so it is no such dialog.
+    w.order.push_back(2);
+    CHECK(w.run().count(Verdict::NotChecked) == 0);
+    w.order.pop_back();
+    // A child window of an ordinary program.
+    for (auto& e : w.r.elements) e.framework = "Win32";
+    r = w.run();
+    CHECK(r.count(Verdict::NotChecked) == 0 && r.count(Verdict::Unsure) == 1);
+}
+
+TEST("a dividing line is nothing to look for") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    for (int i : {1, 2}) w[i].rect = {0, 0, 80, 40};
+    Picture& p = w.r.picture;
+    p = {0, 0, 50, 100, std::vector<bool>(5000)};
+    for (int y = 0; y < 100; y++) p.busy[size_t(y) * 50 + 22] = true;
+    for (int x = 0; x < 50; x++) p.busy[size_t(x)] = true;
+    CHECK(w.run().unexplained == 80);
+    for (int y = 0; y < 100; y++) p.busy[size_t(y) * 50 + 23] = true;
+    CHECK(w.run().unexplained > 80);
 }

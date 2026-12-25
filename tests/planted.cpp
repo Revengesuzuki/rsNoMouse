@@ -94,21 +94,23 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         SetMenu(top, bar);
         SetWindowLongPtrW(add(L"BUTTON", L"Reset all", WS_GROUP, 10, 45), GWLP_ID, 71);
         SetWindowLongPtrW(add(L"BUTTON", L"Same words", WS_GROUP, 10, 150), GWLP_ID, 90);
-        auto bar2 = [&](int y, int first, const wchar_t* a, int second, const wchar_t* b) {
+        auto tools = [&](int y, int first, const wchar_t* a, int second, const wchar_t* b) {
             HWND t = add(TOOLBARCLASSNAMEW, L"", WS_GROUP | CCS_NOPARENTALIGN | CCS_NORESIZE | CCS_NODIVIDER | TBSTYLE_LIST | TBSTYLE_FLAT, 200, y, 280, 30);
             TBBUTTON buttons[2]{};
             for (int i = 0; i < 2; i++) {
-                buttons[i].iBitmap = I_IMAGENONE;
+                buttons[i].iBitmap = i ? STD_COPY : STD_CUT;    // without pictures UI Automation calls them menu items
                 buttons[i].idCommand = i ? second : first;
                 buttons[i].fsState = TBSTATE_ENABLED;
                 buttons[i].fsStyle = BTNS_BUTTON | BTNS_AUTOSIZE | BTNS_SHOWTEXT;
                 buttons[i].iString = reinterpret_cast<INT_PTR>(i ? b : a);
             }
             SendMessageW(t, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);
+            TBADDBITMAP pictures{HINST_COMMCTRL, IDB_STD_SMALL_COLOR};
+            SendMessageW(t, TB_ADDBITMAP, 0, reinterpret_cast<LPARAM>(&pictures));
             SendMessageW(t, TB_ADDBUTTONSW, 2, reinterpret_cast<LPARAM>(buttons));
         };
-        bar2(180, 73, L"Cut", 74, L"Copy");
-        bar2(220, 73, L"Cut", 75, L"Paste");
+        tools(180, 73, L"Cut", 74, L"Copy");
+        tools(220, 73, L"Cut", 75, L"Paste");
     }
     if (wcsstr(args, L"menu")) {
         HMENU bar = CreateMenu(), file = CreatePopupMenu();
@@ -118,7 +120,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         SetMenu(top, bar);
     }
     bool good = wcsstr(args, L"good") || wcsstr(args, L"greeting") || wcsstr(args, L"menu") || commands;
-    HWND first = add(L"BUTTON", L"Reachable", WS_TABSTOP, 10, 10);
+    HWND first = add(L"BUTTON", L"Reachable", WS_TABSTOP | (commands ? WS_GROUP : 0), 10, 10);
     add(L"BUTTON", L"&Printed key", 0, 10, 80);
     add(L"BUTTON", L"Switched off", WS_TABSTOP | WS_DISABLED, 10, 115);
     add(L"BUTTON", L"Red", WS_TABSTOP | WS_GROUP | BS_AUTORADIOBUTTON, 200, 10);
