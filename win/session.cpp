@@ -7,6 +7,11 @@
 
 #include "../src/walk.h"
 
+#include <chrono>
+#include <future>
+#include <memory>
+#include <thread>
+
 namespace nomouse {
 
 std::string toUtf8(const wchar_t* s) {
@@ -103,6 +108,7 @@ public:
         r_.start = look(Key::None);
         for (;;) {
             Key k = follow(r_).next;
+            screen::alive();
             if (k == Key::None) return "";
             if (GetTickCount64() > end) return "the walk did not end within 90 seconds";
             // The only place where a walk key is sent, right after making sure who gets it.
@@ -127,7 +133,7 @@ private:
     std::string findWindow(int waitMs) {
         ULONGLONG until = GetTickCount64() + ULONGLONG(waitMs);
         // Splash screens come and go, so the whole time is used.
-        while (GetTickCount64() < until) Sleep(100);
+        while (GetTickCount64() < until) { screen::alive(); Sleep(100); }
         for (int i = 0; i < 50 && !(window_ = program_.mainWindow()); i++) Sleep(200);
         if (!window_) return "the program did not show a window";
         HWND front = GetForegroundWindow();
@@ -223,20 +229,37 @@ private:
 }
 
 Recording recordProgram(const std::vector<std::string>& command, const std::vector<Chord>& open, int waitMs) {
-    Recording r;
+    // The work runs in a thread of its own, so a program that hangs cannot take us along.
+    struct Work { Recording r; screen::Program program; };
+    auto work = std::make_shared<Work>();
+    Recording& r = work->r;
     std::wstring line;
     for (const std::string& a : command) line += (line.empty() ? L"" : L" ") + quoted(toWide(a));
     size_t slash = command[0].find_last_of("/\\");
     r.program = slash == std::string::npos ? command[0] : command[0].substr(slash + 1);
-    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    {
-        screen::Program program;
-        if (program.start(line, r.problem)) {
-            Walker w(r, program);
-            r.problem = w.go(open, waitMs);
-        }
+    const std::string name = r.program;
+    if (!work->program.start(line, r.problem)) return r;
+    screen::alive();
+    std::promise<void> done;
+    auto finished = done.get_future();
+    std::thread([work, open, waitMs](std::promise<void> end) {
+        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        try {
+            Walker w(work->r, work->program);
+            work->r.problem = w.go(open, waitMs);
+            end.set_value();
+        } catch (...) { end.set_exception(std::current_exception()); }
+        CoUninitialize();
+    }, std::move(done)).detach();
+    while (finished.wait_for(std::chrono::milliseconds(200)) != std::future_status::ready) {
+        if (screen::quietFor() < 20000) continue;
+        work->program.stop();
+        Recording hung;
+        hung.program = name;
+        hung.problem = "the program stopped answering Windows for 20 seconds";
+        return hung;
     }
-    CoUninitialize();
+    finished.get();
     return r;
 }
 

@@ -37,9 +37,14 @@ public:
     bool start(const std::wstring& commandLine, std::string& error);
     bool owns(HWND w);
     HWND mainWindow();
+    void stop();                     // may be called from another thread
 private:
     HANDLE job_ = nullptr, process_ = nullptr;
 };
+
+// Calls into a program that hangs never come back. Whoever waits for us can ask how long we have been quiet.
+void alive();
+ULONGLONG quietFor();
 
 bool elevatedAbove(HWND w);          // runs with higher rights than we do, so it ignores our keys
 bool bringToFront(HWND w);

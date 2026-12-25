@@ -5,8 +5,15 @@
 #include <initguid.h>
 #include "screen.h"
 
+#include <atomic>
+
 namespace screen {
 
+static std::atomic<ULONGLONG> lastSign{0};
+void alive() { lastSign = GetTickCount64(); }
+ULONGLONG quietFor() { return GetTickCount64() - lastSign; }
+
+void Program::stop() { if (job_) TerminateJobObject(job_, 0); }
 Program::~Program() {
     if (job_) { TerminateJobObject(job_, 0); CloseHandle(job_); }
     if (process_) CloseHandle(process_);
@@ -106,15 +113,11 @@ void press(const std::vector<WORD>& keys) {
     SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
 }
 
+// The older of the two clients. The newer one calls a box with several lines a document,
+// and all our rules were measured with this one.
 bool Tree::open(std::string& error) {
-    HRESULT hr = CoCreateInstance(CLSID_CUIAutomation8, nullptr, CLSCTX_INPROC_SERVER, IID_IUIAutomation, reinterpret_cast<void**>(ui_.put()));
+    HRESULT hr = CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_IUIAutomation, reinterpret_cast<void**>(ui_.put()));
     if (FAILED(hr) || FAILED(ui_->CreateCacheRequest(wants_.put())) || FAILED(ui_->get_ControlViewWalker(walker_.put()))) { error = "UI Automation is not available"; return false; }
-    // A program that hangs must not hang us.
-    Com<IUIAutomation2> limits;
-    if (SUCCEEDED(ui_->QueryInterface(IID_IUIAutomation2, reinterpret_cast<void**>(limits.put()))) && limits) {
-        limits->put_ConnectionTimeout(3000);
-        limits->put_TransactionTimeout(3000);
-    }
     for (PROPERTYID p : {UIA_RuntimeIdPropertyId, UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_ClassNamePropertyId, UIA_AutomationIdPropertyId, UIA_FrameworkIdPropertyId,
                          UIA_AccessKeyPropertyId, UIA_AcceleratorKeyPropertyId, UIA_HelpTextPropertyId, UIA_BoundingRectanglePropertyId, UIA_IsEnabledPropertyId,
                          UIA_IsOffscreenPropertyId, UIA_IsKeyboardFocusablePropertyId, UIA_NativeWindowHandlePropertyId, UIA_IsControlElementPropertyId, UIA_IsInvokePatternAvailablePropertyId})
@@ -173,6 +176,7 @@ Node Tree::describe(IUIAutomationElement* e, int parent) {
 
 void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out, bool onlyNew) {
     if (out.size() >= 5000 || depth > 60 || GetTickCount64() > deadline_) { cut_ = true; return; }
+    alive();
     auto key = id(e);
     if (onlyNew && index_.count(key)) return;
     Node n = describe(e, parent);
