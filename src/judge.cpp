@@ -380,6 +380,7 @@ struct Judge {
         if (!e.shortcut.empty()) return say(Verdict::OtherKey, "Tab does not stop here; it declares the shortcut " + e.shortcut);
         for (const std::string* s : {&e.name, &e.help}) if (std::string k = shortcutIn(*s); !k.empty()) return say(Verdict::OtherKey, "Tab does not stop here; its text mentions " + k);
         if (windowButton(e, r.window)) return say(Verdict::OtherKey, "Tab does not stop here; Windows offers Alt+Space and Alt+F4 for this");
+        if (plain(e.name) == "?") return say(Verdict::Unsure, "Tab did not stop here; F1 usually opens the help, or the question mark is the key itself");
         // "&Name:" moves the focus to the control behind it.
         for (int k = i - 1; k > 0; k--) if (all[k].parent == e.parent) {
             if (all[k].type == Type::Text && opensFrom(all[k].accessKey)) return say(Verdict::OtherKey, "Tab does not stop here; the label in front declares " + all[k].accessKey);
