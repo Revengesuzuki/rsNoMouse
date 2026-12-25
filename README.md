@@ -4,7 +4,7 @@ Unplug the mouse and open your own Windows program. Can you still press every bu
 
 rsNoMouse does that round for you. It starts the program, presses Tab until it is back where it began, does the same with Shift+Tab, and lists the buttons and boxes that never got the focus. It runs on the command line and as a GitHub Action.
 
-> **State:** 0.4.1, an early version. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong)
+> **State:** 0.4.2, an early version. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong)
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
@@ -81,7 +81,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build && cmake --build build --config Release
-      - uses: Revengesuzuki/rsNoMouse@v0.4.1
+      - uses: Revengesuzuki/rsNoMouse@v0.4.2
         with:
           program: build\Release\MyApp.exe
 ```
@@ -135,11 +135,11 @@ More than 300 open-source programs were started and walked on 25 December 2026. 
 
 13 of the 15 wrong `no name` had a tooltip that Qt hands out in a place where rsNoMouse did not look.
 
-0.4.1 has rules for these cases. The last 109 programs were picked because their source code seems to take buttons out of the Tab order. Judged with the new rules they give five `unreachable`, four right and one wrong. The wrong one is a button whose command also sits in the menu of another button.
+0.4.1 and 0.4.2 have rules for these cases. The last 109 programs were picked because their source code seems to take buttons out of the Tab order. Judged again with the rules of today they give four `unreachable`, all right. The rules were made from these same programs, so that says little about yours. No real program has been walked with 0.4.2 yet, only the saved walks were judged again.
 
-36 of these programs were walked only after the rules were written. They gave one `unreachable`, which is right, and 33 `no name`. 21 of those were looked up, all right.
+36 of these programs were walked only after the rules of 0.4.1 were written. They gave one `unreachable`, which is right, and 33 `no name`. 21 of those were looked up, all right.
 
-Five are too few for a rate. In 43 windows that were not picked this way, `unreachable` did not come up at all.
+Four are too few for a rate. In 43 windows that were not picked this way, `unreachable` did not come up at all.
 
 To see more cases, 31 dialogs were taken from the source code of other programs and shown on their own, most of them chosen because a control there has no Tab stop. `unreachable` came up 70 times: 55 right, 8 wrong and 7 not looked up. The wrong ones have a key that the program handles by itself, a media key for example.
 
@@ -147,9 +147,10 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 
 ## Where it does not work
 
-- Programs that draw everything themselves show no controls to Windows and end as `not checked`. So does a walk that takes longer than 90 seconds.
+- Programs that draw everything themselves show no controls to Windows and end as `not checked`. A single list or map that draws itself is `unsure` if Tab stops at it. So does a walk that takes longer than 90 seconds.
 - A key that the program handles by itself cannot be seen from outside. If your program has one for a control that is called unreachable, put it on the list.
-- Menus drawn by the program are not read, and neither are entries that it adds when a menu opens. Qt, WPF and WinForms draw theirs. If the window has such a menu bar, a control that Tab leaves out is `unsure` at most, because an entry may do the same.
+- Menus drawn by the program are not read, and neither are entries that it adds when a menu opens. Qt, WPF and WinForms draw theirs. If the window has such a menu bar, a control that Tab leaves out is `unsure` at most, because an entry may do the same. A button that Tab leaves out is `unsure` as well if another button opens a menu.
+- Some programs give the focus to parts that Windows only knows as the window itself, WPF programs most of all. Tab goes on from there, but the report cannot say what the part is.
 - Focus that gets lost after a button was pressed is not found.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.
 - Not tried: Windows 10, Windows on ARM, high contrast, several screens, right-to-left windows.
@@ -157,6 +158,8 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 ## Other tools
 
 [Accessibility Insights](https://accessibilityinsights.io/docs/windows/getstarted/fastpass/) shows the Tab stops while you press the keys yourself, and it checks much more than the keyboard. [axe-windows](https://github.com/microsoft/axe-windows) reads the properties of controls without pressing keys. The old [AccChecker](https://learn.microsoft.com/en-us/windows/win32/winauto/ui-accessibility-checker) from the Windows SDK documents a Tab check, but the command line in SDK 10.0.26100 did not offer it.
+
+What changed from version to version is in the [changelog](CHANGELOG.md).
 
 ## Build
 
