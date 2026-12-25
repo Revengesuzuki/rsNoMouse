@@ -1,0 +1,432 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Most cases here are wrong alarms that the first trial on real programs produced.
+#include "check.h"
+#include "window.h"
+
+using namespace nomouse;
+
+static const Finding* about(const Report& r, int element) {
+    for (auto& f : r.findings) if (f.element == element) return &f;
+    return nullptr;
+}
+static bool is(const Report& r, int element, Verdict v) { auto f = about(r, element); return f && f->verdict == v; }
+
+TEST("a window where Tab reaches everything") {
+    FakeWindow w;
+    w.stop(Type::Edit, "Name");
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    Report r = w.run();
+    CHECK(r.findings.empty());
+    CHECK(r.exitCode() == 0);
+    CHECK(r.controls == 3 && r.focused == 3);
+}
+
+TEST("a button without a Tab stop is unreachable") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int b = w.add(Type::Button, "Reset");
+    w[b].tabStop = false;                          // Win32 still says it is focusable
+    Report r = w.run();
+    CHECK(is(r, b, Verdict::Unreachable));
+    CHECK(r.findings.size() == 1);
+    CHECK(r.exitCode() == 1);
+}
+
+TEST("a control that says it can take focus is only unsure") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int a = w.add(Type::Button, "New profile");
+    w[a].tabStop = true;
+    int b = w.add(Type::Button, "Import");
+    Report r = w.run();
+    CHECK(is(r, a, Verdict::Unsure));
+    CHECK(is(r, b, Verdict::Unsure));
+    CHECK(r.exitCode() == 0);
+}
+
+TEST("a declared access key or shortcut is another way") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int a = w.dead(Type::Button, "Print"), b = w.dead(Type::Button, "Play (Space)"), c = w.dead(Type::Button, "Next");
+    w[a].accessKey = "Alt+P";
+    w[c].help = "Next frame (Alt+\xE2\x86\x92)";
+    int d = w.dead(Type::Button, "Save");
+    w[d].shortcut = "Ctrl+S";
+    int label = w.add(Type::Text, "Path:");
+    w[label].accessKey = "Alt+A";
+    int e = w.dead(Type::Edit, "Path:");
+    Report r = w.run();
+    for (int i : {a, b, c, d, e}) CHECK(is(r, i, Verdict::OtherKey));
+    CHECK(r.exitCode() == 0);
+}
+
+TEST("parts of a control are not controls") {
+    FakeWindow w;
+    int split = w.stop(Type::Button, "Browse...");
+    w.stop(Type::Button, "OK");
+    int arrow = w.dead(Type::SplitButton, "More ways to browse", split);
+    int slider = w.stop(Type::Slider, "Volume");
+    int page = w.dead(Type::Button, "Page left", slider);
+    int combo = w.stop(Type::ComboBox, "Unit");
+    int open = w.dead(Type::Button, "Open", combo);
+    int spin = w.stop(Type::Spinner, "Count");
+    int more = w.dead(Type::Button, "More", spin);
+    Report r = w.run();
+    for (int i : {arrow, page, open, more}) CHECK(!about(r, i));
+    CHECK(r.exitCode() == 0);
+}
+
+TEST("controls outside the window are skipped") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int b = w.dead(Type::Button, "Float");
+    w[b].rect = {-526, -595, 16, 16};
+    int c = w.dead(Type::Button, "Hidden");
+    w[c].offscreen = true;
+    int d = w.dead(Type::Button, "Disabled");
+    w[d].enabled = false;
+    int e = w.dead(Type::Button, "Flat");
+    w[e].rect.h = 0;
+    Report r = w.run();
+    CHECK(r.findings.empty());
+    CHECK(r.controls == 2);
+}
+
+TEST("window buttons drawn by the program") {
+    FakeWindow w;
+    w.stop(Type::Button, "Start");
+    w.stop(Type::Button, "Help");
+    int c = w.dead(Type::Button, "");
+    w[c].automationId = "CloseButton";
+    w[c].rect = {950, 2, 46, 30};
+    int far = w.dead(Type::Button, "Close");      // same word, but down in the page
+    w[far].rect = {400, 500, 80, 30};
+    Report r = w.run();
+    CHECK(is(r, c, Verdict::OtherKey));
+    CHECK(is(r, far, Verdict::Unreachable));
+}
+
+TEST("an icon and its text count once") {
+    FakeWindow w;
+    w.stop(Type::Button, "Export");
+    w.stop(Type::Button, "Help");
+    int icon = w.dead(Type::Image, "Advanced view"), text = w.dead(Type::Button, "Advanced view");
+    w[icon].clickable = true;
+    w[icon].rect = {100, 600, 20, 20};
+    w[text].rect = {124, 600, 120, 20};
+    Report r = w.run();
+    CHECK(r.findings.size() == 1);
+    CHECK(is(r, text, Verdict::Unreachable));
+    CHECK(about(r, text)->count == 2);
+}
+
+TEST("two buttons with one name in different places count twice") {
+    FakeWindow w;
+    w.stop(Type::Button, "Export");
+    w.stop(Type::Button, "Help");
+    int a = w.dead(Type::Button, "Remove"), b = w.dead(Type::Button, "Remove");
+    w[a].rect = {100, 100, 80, 20};
+    w[b].rect = {100, 400, 80, 20};
+    Report r = w.run();
+    CHECK(is(r, a, Verdict::Unreachable) && is(r, b, Verdict::Unreachable));
+}
+
+TEST("nested clickable pieces") {
+    FakeWindow w;
+    w.stop(Type::Button, "Export");
+    w.stop(Type::Button, "Help");
+    int area = w.dead(Type::Button, "Drop files here");
+    w[area].rect = {100, 100, 700, 400};
+    int nameless = w.dead(Type::Button, "", area), inner = w.dead(Type::Button, "Show more", area), icon = w.dead(Type::Image, "Show more", inner);
+    w[icon].clickable = true;
+    Report r = w.run();
+    CHECK(is(r, area, Verdict::Unsure));
+    CHECK(is(r, inner, Verdict::Unreachable));
+    CHECK(!about(r, nameless) && !about(r, icon));
+}
+
+TEST("a clickable picture is not claimed to be a control") {
+    FakeWindow w;
+    w.stop(Type::Button, "Export");
+    w.stop(Type::Button, "Help");
+    int icon = w.dead(Type::Image, "Logo");
+    w[icon].clickable = true;
+    Report r = w.run();
+    CHECK(is(r, icon, Verdict::Unsure));
+}
+
+TEST("the same command somewhere else") {
+    FakeWindow w;
+    w.stop(Type::Button, "Export");
+    w.stop(Type::Button, "Help");
+    int b = w.dead(Type::Button, "&Export");
+    w[b].rect = {600, 600, 80, 20};
+    CHECK(is(w.run(), b, Verdict::Unsure));
+}
+
+TEST("UI Automation is silent but Win32 knows the focus") {
+    FakeWindow w;
+    int a = w.stop(Type::Edit, "Filter"), b = w.stop(Type::Tab, "Pages"), c = w.stop(Type::List, "Log");
+    w.silentUia = {b, c};
+    Report r = w.run();
+    CHECK(r.complete);
+    CHECK(r.focused == 3);
+    CHECK(!about(r, a) && !about(r, b) && !about(r, c));
+}
+
+TEST("the two focus sources disagree") {
+    FakeWindow w;
+    int a = w.stop(Type::Button, "One"), b = w.stop(Type::Button, "Two");
+    int c = w.dead(Type::Button, "Three");
+    w.win32Says[b] = a;
+    CHECK(is(w.run(), c, Verdict::Unsure));
+}
+
+TEST("Win32 names the box, UI Automation the item inside") {
+    FakeWindow w;
+    int list = w.add(Type::List, "Files"), item = w.stop(Type::ListItem, "a.txt", list);
+    w.stop(Type::Button, "OK");
+    int c = w.dead(Type::Button, "Three");
+    w.win32Says[item] = list;
+    Report r = w.run();
+    CHECK(is(r, c, Verdict::Unreachable));
+    CHECK(!about(r, list));
+}
+
+TEST("focus on something that is not in the list") {
+    FakeWindow w;
+    w.stop(Type::Button, "One");
+    w.stop(Type::Button, "Two");
+    int c = w.dead(Type::Button, "Three");
+    w.strangeAt = 1;
+    CHECK(is(w.run(), c, Verdict::Unsure));
+}
+
+TEST("an interrupted walk never blames a control") {
+    for (int kind = 0; kind < 3; kind++) {
+        FakeWindow w;
+        w.stop(Type::Button, "One");
+        w.stop(Type::Button, "Two");
+        int c = w.dead(Type::Button, "Three");
+        if (kind == 0) w.menuAt = 1;
+        if (kind == 1) w.awayAt = 1;
+        if (kind == 2) w.order.clear();
+        Report r = w.run();
+        CHECK(!about(r, c));
+        CHECK(r.exitCode() == 2);
+        CHECK(!r.complete);
+    }
+}
+
+TEST("menu items as Tab stops") {
+    FakeWindow w;
+    int bar = w.add(Type::MenuBar, ""), file = w.stop(Type::MenuItem, "File", bar);
+    w.stop(Type::Button, "Run");
+    int lost = w.dead(Type::Button, "Lost");
+    CHECK(is(w.run(), lost, Verdict::Unreachable));
+    w.now = file;
+    w.swallows = {file};
+    Report r = w.run();
+    CHECK(!about(r, lost) && r.count(Verdict::Trap) == 0);
+    CHECK(r.exitCode() == 2);
+}
+
+TEST("a walk in both directions is needed") {
+    FakeWindow w;
+    w.stop(Type::Button, "One");
+    w.stop(Type::Button, "Two");
+    int c = w.dead(Type::Button, "Three");
+    w.menuAt = 4;                                  // the way back
+    Report r = w.run();
+    CHECK(!about(r, c));
+    CHECK(r.exitCode() == 2);
+}
+
+TEST("a control that swallows Tab is a trap") {
+    FakeWindow w;
+    w.stop(Type::Button, "One");
+    int box = w.stop(Type::Edit, "Notes");
+    w.stop(Type::Button, "Last");
+    w.swallows = {box};
+    int behind = w.dead(Type::Button, "Behind");
+    Report r = w.run();
+    CHECK(is(r, box, Verdict::Trap));
+    CHECK(!about(r, behind));                      // not seen, so not judged
+    CHECK(r.count(Verdict::NotChecked) == 1);
+    CHECK(r.exitCode() == 1);
+}
+
+TEST("an editor that types a tab is not called a trap") {
+    FakeWindow w;
+    w.stop(Type::Button, "One");
+    int box = w.stop(Type::Edit, "Notes");
+    w.stop(Type::Button, "Last");
+    w.swallows = {box};
+    w.types = {box};
+    Report r = w.run();
+    CHECK(is(r, box, Verdict::Unsure));
+    CHECK(r.count(Verdict::Trap) == 0);
+    CHECK(r.exitCode() == 2);
+}
+
+TEST("Ctrl+Tab or F6 gets out of an editor") {
+    for (Key k : {Key::CtrlTab, Key::F6}) {
+        FakeWindow w;
+        w.stop(Type::Button, "One");
+        int box = w.stop(Type::Edit, "Notes");
+        w.stop(Type::Button, "Last");
+        w.leaves[box] = k;
+        w.types = {box};
+        int lost = w.dead(Type::Button, "Lost");
+        Report r = w.run();
+        CHECK(r.complete);
+        CHECK(r.focused == 3);
+        CHECK(!r.walk.leftWith.empty() && r.walk.leftWith[0].second == k);
+        CHECK(is(r, lost, Verdict::Unreachable));
+        CHECK(!about(r, box));
+    }
+}
+
+TEST("a window with one stop is not a trap") {
+    FakeWindow w;
+    int list = w.stop(Type::List, "Files");
+    int path = w.add(Type::ComboBox, "");
+    w[path].tabStop = false;
+    Report r = w.run();
+    CHECK(r.count(Verdict::Trap) == 0);
+    CHECK(!about(r, list));
+    CHECK(is(r, path, Verdict::Unsure));
+    CHECK(r.exitCode() == 0);
+}
+
+TEST("stuck on the first control while others wait") {
+    FakeWindow w;
+    int a = w.stop(Type::Edit, "Code");
+    int b = w.stop(Type::Button, "Run");
+    w.now = a;
+    w.swallows = {a};
+    Report r = w.run();
+    CHECK(is(r, a, Verdict::Trap));
+    CHECK(!about(r, b));
+}
+
+TEST("a toolbar is one line") {
+    FakeWindow w;
+    w.stop(Type::Edit, "Text");
+    int bar = w.add(Type::ToolBar, "Main");
+    w.stop(Type::Button, "New", bar);
+    for (auto n : {"Open", "Save", "Cut"}) w.dead(Type::Button, n, bar);
+    int other = w.dead(Type::ToolBar, "Extra");
+    for (auto n : {"Bold", "Italic"}) w.dead(Type::Button, n, other);
+    Report r = w.run();
+    CHECK(r.findings.size() == 2);
+    CHECK(is(r, bar, Verdict::ArrowKeys) && about(r, bar)->count == 3);
+    CHECK(is(r, other, Verdict::Unsure) && about(r, other)->count == 2);
+    CHECK(r.exitCode() == 0);
+}
+
+TEST("tab strips") {
+    FakeWindow w;
+    int strip = w.add(Type::Tab, "Pages"), page = w.add(Type::TabItem, "General", strip);
+    w[page].rect = {20, 40, 80, 24};
+    int cross = w.dead(Type::Button, "Close", page);
+    w[cross].rect = {84, 44, 14, 14};
+    int in = w.stop(Type::CheckBox, "Sound", page), lost = w.dead(Type::CheckBox, "Pictures", page);
+    w.stop(Type::Button, "OK");
+    Report r = w.run();
+    CHECK(!about(r, in));
+    CHECK(is(r, lost, Verdict::Unreachable));       // content of the page, although it hangs under the tab
+    CHECK(is(r, strip, Verdict::Unsure));           // a stop inside the page says nothing about the strip
+    CHECK(is(r, page, Verdict::ArrowKeys) || is(r, page, Verdict::Unsure));
+    CHECK(!about(r, cross));
+}
+
+TEST("radio buttons") {
+    FakeWindow w;
+    int g = w.add(Type::Group, "Color");
+    w.stop(Type::RadioButton, "Red", g);
+    int green = w.add(Type::RadioButton, "Green", g);
+    w[green].tabStop = false;
+    int h = w.add(Type::Group, "Size");
+    int s = w.add(Type::RadioButton, "Small", h), l = w.add(Type::RadioButton, "Large", h);
+    w[s].tabStop = w[l].tabStop = false;
+    w.stop(Type::Button, "OK");
+    Report r = w.run();
+    CHECK(!about(r, green));
+    CHECK(is(r, s, Verdict::Unreachable));
+    CHECK(!about(r, l));
+}
+
+TEST("buttons inside list items") {
+    FakeWindow w;
+    int list = w.stop(Type::List, "Mails");
+    w.stop(Type::Button, "Write");
+    for (int i = 0; i < 3; i++) w.dead(Type::Button, "Delete", w.add(Type::ListItem, "Mail", list));
+    Report r = w.run();
+    CHECK(r.findings.size() == 1);
+    CHECK(is(r, list, Verdict::ArrowKeys) && about(r, list)->count == 3);
+}
+
+TEST("names") {
+    FakeWindow w;
+    int a = w.stop(Type::Button, " "), b = w.stop(Type::Button, ""), c = w.stop(Type::List, ""), d = w.stop(Type::Pane, "");
+    w[b].help = "Record";
+    int never = w.dead(Type::Button, "");
+    Report r = w.run();
+    CHECK(is(r, a, Verdict::NoName));
+    CHECK(is(r, b, Verdict::Unsure));
+    CHECK(is(r, c, Verdict::Unsure));
+    CHECK(!about(r, d));
+    CHECK(is(r, never, Verdict::Unsure));           // no focus, no name: maybe just a piece
+}
+
+TEST("a loop that forgets the first controls") {
+    FakeWindow w;
+    int a = w.stop(Type::Button, "One"), b = w.stop(Type::Button, "Two"), c = w.stop(Type::Button, "Three");
+    w.jump[c] = b;
+    Report r = w.run();
+    CHECK(r.count(Verdict::Trap) == 0);
+    CHECK(!about(r, a) && !about(r, b));           // Shift+Tab does get back
+}
+
+TEST("a loop in both directions") {
+    FakeWindow w;
+    w.stop(Type::Button, "One");
+    int b = w.stop(Type::Button, "Two"), c = w.stop(Type::Button, "Three");
+    w.jump[c] = b;
+    w.jumpBack[b] = c;
+    Report r = w.run();
+    CHECK(is(r, b, Verdict::Unsure) && about(r, b)->count == 1);
+    CHECK(r.count(Verdict::Trap) == 0);
+}
+
+TEST("toolkit habits") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int layout = w.dead(Type::List, "Items"), label = w.dead(Type::Custom, "Digits:"), dock = w.dead(Type::Button, "Float"), list = w.dead(Type::List, "Files");
+    w[layout].className = "ItemsControl";          // WPF
+    w[label].framework = "Qt";
+    w[label].clickable = true;
+    w[dock].className = "QDockWidgetTitleButton";
+    Report r = w.run();
+    CHECK(!about(r, layout) && !about(r, label));
+    CHECK(is(r, dock, Verdict::Unsure));
+    CHECK(is(r, list, Verdict::Unsure));
+}
+
+TEST("nothing to look at") {
+    FakeWindow w;
+    CHECK(w.run().exitCode() == 2);
+    Recording none;
+    CHECK(judge(none).exitCode() == 2);
+    none.problem = "the program runs as administrator";
+    Report r = judge(none);
+    CHECK(r.exitCode() == 2);
+    CHECK(r.findings.size() == 1 && r.findings[0].why == none.problem);
+}

@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A pretend window. It answers the keys the walk asks for, so the walk and the judge run for real.
+#pragma once
+#include "../src/judge.h"
+
+#include <algorithm>
+#include <map>
+#include <set>
+
+struct FakeWindow {
+    nomouse::Recording r;
+    std::vector<int> order;                       // Tab order
+    std::set<int> swallows;                       // keeps the focus whatever we press
+    std::map<int, nomouse::Key> leaves;           // keeps Tab, but this key gets out
+    std::set<int> types;                          // Tab types a character here
+    std::set<int> silentUia;                      // UI Automation says nothing about the focus here
+    std::map<int, int> win32Says;                 // Win32 names another control
+    std::map<int, int> jump, jumpBack;            // Tab or Shift+Tab goes here instead
+    int now = -1, menuAt = -1, awayAt = -1, strangeAt = -1;
+
+    explicit FakeWindow(std::string title = "Settings") {
+        r.title = std::move(title);
+        r.window = {0, 0, 1000, 800};
+        nomouse::Element w;
+        w.type = nomouse::Type::Window;
+        w.name = r.title;
+        w.rect = r.window;
+        r.elements.push_back(w);
+    }
+    // Controls get their own place from top to bottom unless the test moves them.
+    int add(nomouse::Type t, std::string name, int parent = 0) {
+        nomouse::Element e;
+        e.parent = parent;
+        e.type = t;
+        e.name = std::move(name);
+        e.focusable = true;
+        e.clickable = t == nomouse::Type::Button;
+        e.rect = {20, 60 + 30 * int(r.elements.size() % 24), 120, 24};
+        r.elements.push_back(e);
+        return int(r.elements.size()) - 1;
+    }
+    int stop(nomouse::Type t, std::string name, int parent = 0) { int i = add(t, std::move(name), parent); order.push_back(i); return i; }
+    int dead(nomouse::Type t, std::string name, int parent = 0) { int i = add(t, std::move(name), parent); r.elements[i].focusable = false; return i; }
+    nomouse::Element& operator[](int i) { return r.elements[size_t(i)]; }
+
+    nomouse::Step see(nomouse::Key k) const {
+        nomouse::Step s;
+        s.key = k;
+        if (now >= 0) {
+            s.uia = silentUia.count(now) ? -1 : now;
+            auto w = win32Says.find(now);
+            s.win32 = w != win32Says.end() ? w->second : silentUia.count(now) ? now : -1;
+        }
+        return s;
+    }
+    nomouse::Report run() {
+        using nomouse::Key;
+        r.steps.clear();
+        r.start = see(Key::None);
+        for (;;) {
+            Key k = nomouse::follow(r).next;
+            if (k == Key::None) break;
+            int before = now;
+            bool held = swallows.count(now) || (leaves.count(now) && leaves[now] != k);
+            bool plainTab = k == Key::Tab || k == Key::ShiftTab || (leaves.count(now) && leaves[now] == k);
+            if (!held && plainTab && !order.empty()) {
+                auto at = std::find(order.begin(), order.end(), now);
+                size_t n = order.size();
+                if (k != Key::ShiftTab && jump.count(now)) now = jump[now];
+                else if (k == Key::ShiftTab && jumpBack.count(now)) now = jumpBack[now];
+                else if (at == order.end()) now = k == Key::ShiftTab ? order.back() : order.front();
+                else now = order[(size_t(at - order.begin()) + (k == Key::ShiftTab ? n - 1 : 1)) % n];
+            }
+            nomouse::Step s = see(k);
+            if (now == before && now >= 0) s.typed = types.count(now) && k == Key::Tab ? 1 : 0;
+            int count = int(r.steps.size());
+            s.menu = count == menuAt;
+            s.away = count == awayAt;
+            s.strange = count == strangeAt;
+            r.steps.push_back(s);
+        }
+        // Every pretend window also goes through the file format.
+        r = nomouse::readRecording(nomouse::writeRecording(r));
+        return nomouse::judge(r);
+    }
+};
