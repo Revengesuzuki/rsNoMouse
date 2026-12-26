@@ -371,3 +371,39 @@ Then one sign, number or statement at a time was changed in the files that had o
 - 147 tests in `tests` and 25 in `session` pass with GCC and Clang, `files.cmake` passes too. `options.cmake`, `action.cmake` and `measure.cmake` were not run.
 
 The plan had grown to more than 500 lines. The rules are in [design.md](design.md) now, the rounds here, the measurement in [measurement.md](measurement.md).
+
+## The other half of `win` on Linux, seven faults, 26 December, night
+
+No program was walked, nothing ran on GitHub or on Windows. `src` and `tests/options.cmake` were not changed. The 371 saved walks were not at hand again, so they were not judged and not compared with the reports of `d67d813`.
+
+`win/screen.cpp` was read from the first line to the last. To show a fault before correcting it, the file is built on Linux now as well: `tests/fake` has more stand-ins, and `tests/screen_test.cpp` has windows, menus, a screen, processes and a UI Automation behind them. 22 tests. They show what the file makes of an answer. Whether Windows gives that answer they cannot show.
+
+Each of these was shown by a failing test first. Five are in `screen.cpp`:
+
+- Nothing gave a sign of life while child windows were asked. 40 of them with 0.7 seconds each made 29 seconds of silence, and after 20 a program counts as hanging. The limit of 15 seconds for the list did not hold there either.
+- The same silence in three more places, with 3.5 seconds for each answer: 42 seconds when a control that is not on the list lies ten areas deep, 175 seconds in the search for a button. Asking for the length of a text took 17.5 seconds, just below the limit. The changelog had promised a sign of life with every answer.
+- `towupper` knows only A to Z as long as no language is set, and nothing here sets one. "&Öffnen" and "L&öschen" counted as two letters, and the report named a key for both. `CharUpperW` of Windows does not depend on that.
+- Only the first taskbar was painted over. The bars of further screens have a class of their own, `Shell_SecondaryTrayWnd`.
+- A dialog in front of the window is on the list too. Its parent is the desktop, so the question for the arrow keys went to every window there, also to those of other programs. They only got the question which keys they take, but it is none of our business, and a hanging one costs half a second.
+
+Two are in `session.cpp`:
+
+- For a window that has just closed `GetWindowThreadProcessId` gives 0, and with 0 `GetGUIThreadInfo` answers for the window in front. If that one had a menu open, the walk ended with "a menu was open".
+- If another window was in front for a single look only, the report gave the title of the walked window as the other one. It needs a very bad moment.
+
+Then one sign, number, word or statement at a time was changed:
+
+| File | Could be built | Missed before | Missed now |
+|---|---|---|---|
+| `win/screen.cpp` | 991 | 232 with the first tests | 174 |
+| `win/session.cpp` | 539 | 184 | 140 |
+
+- The list of changes was made anew, so the 184 are not the 174 from the last round, but nearly the same ones. All of them were looked at this time.
+- New tests in `session` came out of that: a list that cannot be read or takes too long, at the first, the second and a later reading; a window that closes twice; two buttons with the name for `--dismiss`; a long `--wait`; keys that minimize the window a moment later; a focus that gets lost on the way; another window right after the last key. One of them led to the wrong title above. The rest passed at once.
+- Of the 140, 28 sit in the two functions that convert text and in the preparation of the console, 55 are waits and limits that are off by one. The others change nothing that a valid answer could show, or only how long the walk waits for a focus that nobody knows.
+- Of the 174, most are a zero for a one in an argument that the stand-ins do not look at, or limits that are off by one, or checks for answers that the stand-ins never give.
+- 147 tests in `tests`, 26 in `session` and 22 in `screen` pass with GCC and Clang, with the address checks too, and `session` with the thread check. `files.cmake`, `example` and `accepted` pass. `options.cmake`, `action.cmake` and `measure.cmake` were not run.
+
+Seen and left alone: rule 17 also holds for toolkits whose ids do not change. If a control comes up during the walk and has the kind, name and size of exactly one control on the list, it is taken for that one. To change it, the saved walks should be at hand.
+
+The README, the rules and `--help` were compared with the code. `--help` is right. In the README the limits for large and slow windows were missing. In `design.md` the limits were missing as well (rule 56 now), the text said that `win` has no code of rsNoMouse in it, although `session` is there and `screen` takes one function from `src/picture.h`, and that the Windows job is short.

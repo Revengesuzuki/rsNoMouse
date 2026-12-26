@@ -13,9 +13,9 @@ rsNoMouse opens a window of a Windows program, walks it with Tab and Shift+Tab, 
 | other key | not reached by Tab, but an access key or shortcut is declared, or Enter or Esc does it in a dialog; the key was not tried | 0, listed |
 | arrow keys | member of a toolbar, tab strip, list, radio group or dialog group; arrows were not tried | 0, listed |
 | accepted | a fault that the user put on a list with a reason | 0, listed |
-| not checked | menu open, focus lost, empty tree, program running as administrator, step limit | 2 |
+| not checked | menu open, focus lost, empty tree, window closed or too large, program running as administrator, limit of time or keys | 2 |
 
-A wrong option, a missing program or an unreadable file ends with 3, so `unchecked: warn` in the Action cannot hide it.
+A wrong option, a missing program or a file that cannot be read or written ends with 3, so `unchecked: warn` in the Action cannot hide it.
 
 A run with any "not checked" window never prints that it passed. If a run has both, 1 wins and the unchecked part is still listed.
 
@@ -37,7 +37,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 14. The window is cut into squares of 40 pixels. If more than half (55%) of the squares with something drawn in them touch no known control, the window is "not checked". Containers such as panes do not count as known.
 15. A round in which none of the controls got the focus is "not checked", and nothing in it is "unreachable".
 16. A key is held for 60 ms.
-17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element.
+17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element. After the page has scrolled the same kind, name and size do, if only one control has them.
 18. Parts of Windows' own file dialog are "unsure" at most, and so is a "?" button.
 19. The arrow keys of a dialog go round inside a group, Tab stop or not, until a control keeps them for itself or a label stands in the way. A control on that way is "arrow keys". WinForms, Delphi and Lazarus know no groups there and go through everything with the same parent.
 20. In a Windows dialog, Enter presses the default button and Esc the one with the id of "Cancel". Both are "other key".
@@ -68,7 +68,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 45. Once a control had the focus, the window itself may have it for 20 keys in a row before the walk gives up, before that for three. If Tab stopped there at all, nothing is "unreachable".
 46. An area that draws itself counts as known in rule 14 if Tab stops at it, no control lies in it and at least two other controls got the focus. It is "unsure" then, and the walk counts as finished.
 47. A dialog that comes up during the walk and locks the window is walked instead of the window.
-48. The taskbar is painted over before the picture is looked at. The bottom of a tall window lies under it.
+48. The taskbar is painted over before the picture is looked at, on every screen. The bottom of a tall window lies under it. For a window that stays on top of others this is left out.
 49. Of a list, tree or table only the first 300 items are read.
 50. Delphi and Lazarus make the window handle the id of a control, and it stays out of the names in the report.
 51. Controls with the same doubt share a line: those with a help text and no name, nameless ones outside the window, and the buttons and tabs that Qt adds to docked panels.
@@ -76,6 +76,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 53. A window with a title bar right under the walked one is a dialog of its own. It is named, and its controls do not count.
 54. WPF gives the focus to the entries of a list and not to the list, so an empty one is no control. The arrow of a narrow Qt toolbar is none either.
 55. The text in a combo box is its value and no name. If the box has a help text, that counts.
+56. There are limits, and behind each of them the window is "not checked": 5000 elements, 1000 children of one element, 60 levels, 15 seconds for reading the list, 600 keys, 90 seconds for the walk.
 
 ## Safety
 
@@ -89,11 +90,11 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 
 C++20 and CMake, no third-party libraries.
 
-- `core`: tree, walk, verdicts, reports. No Windows headers, so it builds and is tested on Linux.
-- `win`: start a program, read UI Automation, send keys. rsScaled needs the same layer, so it stays in its own folder with no rsNoMouse code in it.
+- `core`: walk, verdicts, reports, pictures, files. No Windows headers, so it builds and is tested on Linux.
+- `win`: `screen` starts a program, reads UI Automation and sends keys. It knows nothing about walks and verdicts, because rsScaled needs the same layer. All it takes from `src` is the function that paints over a part of a picture. `session` leads the walk.
 - `--record file` saves a run and `--replay file` judges it again. Most tests replay recordings on Linux, which keeps Windows minutes low.
-- `win/session.cpp`, which leads the walk, is also built on Linux with stand-ins for Windows (`tests/fake`, `tests/session_test.cpp`). That tests the order of things and nothing about Windows.
-- One short Windows job runs the planted-fault window.
+- Both files in `win` are also built on Linux with stand-ins for Windows (`tests/fake`, `tests/session_test.cpp`, `tests/screen_test.cpp`). That tests the order of things and what the code makes of an answer, and nothing about Windows.
+- A Windows job, started by hand, walks the planted windows.
 
 ## Not planned
 
