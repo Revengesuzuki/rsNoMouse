@@ -4,7 +4,7 @@ What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). T
 
 ## State, 27 December 2026
 
-- 0.4.3 is the last release. `draft-0.4.4` holds the next version, fixes only. It is not merged and was not built on GitHub. `main` got the pictures of the README on 27 December, and the draft has the same ones.
+- 0.4.3 is the last release. `draft-0.4.4` holds the next version, fixes only. It is not merged and was not built on GitHub. `main` got the pictures of the README on 27 December and was then merged into the draft, so nothing stands in the way of the merge later.
 - The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the eight verdicts, one that gets it and one that does not.
 - 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs. On 27 December none was at hand, and GitHub has none left. Since then only `src/main.cpp` has changed in `src`, which judges nothing.
 
