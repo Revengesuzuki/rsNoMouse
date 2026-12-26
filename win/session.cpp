@@ -96,6 +96,7 @@ public:
         for (const std::string& name : o_.dismiss) if (std::string e = dismiss(name); !e.empty()) return e;
         const HWND first = window_;
         for (const Chord& c : open) {
+            screen::alive(); // each key takes most of a second, and many of them are no hanging program
             if (!program_.owns(GetForegroundWindow())) return "the program lost the front before the opening keys were sent";
             send(c);
             Sleep(700);
@@ -120,11 +121,8 @@ public:
         r_.leave = o_.leaveText;
         bool again = false, recalled = false, woken = false;
         const ULONGLONG end = GetTickCount64() + 90000;
-        // A window that changes by itself tells us nothing when it changes after a key.
         screen::Shot before = screen::shoot(window_);
-        Sleep(700);
-        const int moving = screen::differences(before, screen::shoot(window_));
-        const bool quiet = moving >= 0 && moving < enough;
+        bool quiet = holdsStill(before);
         fillPicture(before);
         r_.start = look(Key::None);
         if (r_.sameWindow && r_.start.menu) return "";       // the keys opened a menu and picked nothing
@@ -134,7 +132,12 @@ public:
             const HWND front = GetForegroundWindow();
             if (!recalled && ((k != Key::None && front != window_) || (!r_.steps.empty() && r_.steps.back().away))) {
                 recalled = true;
-                if (recall(front)) { if (std::string e = restart(); !e.empty()) return e; continue; }
+                const HWND earlier = window_;
+                if (recall(front)) {
+                    if (window_ != earlier) quiet = holdsStill(screen::shoot(window_));
+                    if (std::string e = restart(); !e.empty()) return e;
+                    continue;
+                }
             }
             if (k == Key::None) {
                 // Some programs take keys only after they have been left and entered once.
@@ -147,19 +150,25 @@ public:
                 continue;
             }
             if (GetTickCount64() > end) { r_.cut = "the walk took longer than 90 seconds"; return ""; }
+            // Reading the text and the picture can take a while, so the front window is looked at before and after it.
+            std::optional<int> length;
+            if (GetForegroundWindow() == window_) {
+                length = tree_.focusedTextLength();
+                if (quiet) before = screen::shoot(window_);
+            }
             // The only place where a walk key is sent, right after making sure who gets it.
             if (GetForegroundWindow() != window_) { Step s; s.key = k; s.away = true; r_.steps.push_back(s); continue; }
-            auto length = tree_.focusedTextLength();
-            if (quiet) before = screen::shoot(window_);
             const ULONGLONG sent = GetTickCount64();
-            int from = r_.steps.empty() ? r_.start.uia : r_.steps.back().uia;
+            const Step last = r_.steps.empty() ? r_.start : r_.steps.back();
             // The first of several keys may already bring up another window.
             if (k == Key::Leave) for (const Chord& c : o_.leave) { if (GetForegroundWindow() != window_) break; send(c); Sleep(100); }
             else screen::press(codes(k));
             Step s = settle(k);
             s.ms = int(GetTickCount64() - sent);
-            if (!s.away && s.uia == from && length) if (auto after = tree_.focusedTextLength()) s.typed = *after - *length;
-            if (!s.away && s.uia == from && quiet) if (int d = screen::differences(before, screen::shoot(window_)); d >= 0) s.drawn = d >= enough;
+            // Where UI Automation says nothing, Win32 knows whether the focus went on.
+            const bool stayed = !s.away && s.uia == last.uia && focusOf(r_, s) == focusOf(r_, last);
+            if (stayed && length) if (auto after = tree_.focusedTextLength()) s.typed = *after - *length;
+            if (stayed && quiet) if (int d = screen::differences(before, screen::shoot(window_)); d >= 0) s.drawn = d >= enough;
             r_.steps.push_back(s);
             // Some pages are filled in only when they are used. Read again and start over, once.
             if (!again && r_.elements.back().late) {
@@ -172,6 +181,13 @@ public:
 private:
     static constexpr const char* gone = "the window closed before its controls were read";
     static constexpr int enough = 40;            // pixels, more than a blinking text cursor
+
+    // A window that changes by itself tells us nothing when it changes after a key.
+    bool holdsStill(const screen::Shot& first) const {
+        Sleep(700);
+        const int moving = screen::differences(first, screen::shoot(window_));
+        return moving >= 0 && moving < enough;
+    }
 
     static void send(const Chord& c) {
         std::vector<WORD> v;
