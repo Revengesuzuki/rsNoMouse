@@ -41,6 +41,8 @@ Changed in the code, but not run on Windows yet:
 - If the walk goes on in another window, it checks again whether that window changes by itself.
 - A program whose rights Windows does not tell counts as one with higher rights, and the report says so.
 - If the first window closed right before its rights were read, the report blamed higher rights. The next window is walked now.
+- A program that takes several seconds for each answer about the focus was ended as hanging. Every answer counts as a sign of life now.
+- If the window closes during the walk, the report says so. Before, it only said that another window came to the front, or that the window could not be read.
 - A program could be ended as hanging because two times were read in the wrong order. It needed a very bad moment.
 
 ## 0.4.3, 26 December 2026
