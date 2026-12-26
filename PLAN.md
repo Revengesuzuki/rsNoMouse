@@ -398,7 +398,30 @@ Everything but `src/judge.cpp` was read from top to bottom, and the README next 
 Open from this reading:
 
 - The key on a line of its own can turn "unreachable" or "unsure" into "other key". The saved walks are not in this repository, so they have to be judged again before 0.4.4 goes out. The README says what the rules of today give for them.
-- `src/judge.cpp` was read and not changed. The same change of signs has not been done there.
+- `src/judge.cpp` was read and not changed. The same change of signs was done there afterwards, see the next section.
+
+## The judge sign by sign, and `win` once more, 26 December
+
+`src/judge.cpp` was not changed, only `tests/judge_test.cpp` got longer. `win` was read again and not built. No program was walked, nothing ran on GitHub.
+
+- The 371 saved walks were not at hand, so they were not judged again. The question about keys on a line of their own stays open, and the reports of `d67d813` have not been compared with anything.
+- One sign or number at a time was changed in `src/judge.cpp`, 1307 changes, of which 1073 could be built. `tests/judge_test.cpp` alone missed 414 of them, now it misses 124. With the address checks of GCC switched on, 109 are left. `tests/rest_test.cpp` and the tests that start the program were not part of this, so some of the 414 may have been noticed there.
+- Of the 109 most make no difference, for example a search that starts at the window itself, which is never a control. Five hang on the first fault below. A few are left for windows one pixel wide, a tag `<z>` in a help text and a loop that differs in both directions.
+- The new tests: how names are cut and compared, which ids and numbers count, the corner of the window buttons to the pixel, the limits of the picture (ten squares, 55 percent), one and several in every sentence, groups, menus the program draws, dialogs in front.
+- `judge_test.cpp` has 114 tests now, 71 before. They pass with GCC and Clang on Linux. The rest of the tests were not run again, nothing they need was changed.
+
+Found in `src/judge.cpp` on the way, not corrected:
+
+- A window that is a web page as a whole can be called clean although most of it is unknown. If the window itself has the framework `Chrome` or `Gecko`, `dialog()` takes it for a dialog that holds every stop and returns 0. The two checks for the drawn part ask for `open < 0` and are skipped. Shown with a pretend window: two buttons, 100 percent unknown, exit code 0. The same window with `Win32` ends with 2. Whether real browsers name their window like this was not looked up. `dialog()` should not return the window itself.
+
+Found in `win` by reading, not tried and not corrected:
+
+1. `Walker::go`: before a Tab the front window is checked, but then the length of the text is read and the picture is taken, and only after that the key goes out. If another window comes to the front in between, it gets the Tab. That can take long when the program hangs. The keys of `--leave` are checked one by one. The check belongs right before `press`.
+2. `Walker::go`: every key of `--open` takes about 0.76 seconds, and nothing in that loop calls `alive()`. From about 26 keys on, the program is ended after 20 seconds with "stopped answering Windows", although it answers.
+3. `quietFor`: `GetTickCount64() - lastSign` may read the clock first. If `alive()` stores a later time in between, the difference wraps round to a huge number, and the program is ended as if it hung. It needs a very bad moment. Reading `lastSign` into a variable first avoids it.
+4. `Walker::go`: whether the focus stayed is decided by UI Automation alone. Where it says nothing and only Win32 knows the focus, every move counts as "stayed", and the changed picture is noted as `drawn`. A saved walk made by hand shows what follows: after eight silent boxes, a table that keeps Tab is "unsure" and no longer "trap". `win32` has to be compared as well.
+5. `Walker::recall` may go on in another window, but whether a window changes by itself is measured only once, in the first one.
+6. `rights` returns 0 when the token of the program cannot be read, and `elevatedAbove` then says "not higher". The walk would end with "Tab does not bring the focus to any control" in place of the real reason.
 
 ## Measuring wrong alarms again, plan for January
 
@@ -469,7 +492,7 @@ After the first yes: corrections, tests on Linux, one Windows run with `action` 
 
 ## Next
 
-1. Until 10 January no new features, only fixes. Judge the saved walks again with the draft, because of the keys on a line of their own.
+1. Until 10 January no new features, only fixes. Judge the saved walks again with the draft, because of the keys on a line of their own. Correct the web window in `dialog()` and the faults in `win` from the last reading. Those in `win` need a Windows run.
 2. The six walks that rules 44, 45, 47 and 49 are for, and the second Qt program, if the owner agrees. They can go into the Windows run before 0.4.4. They are no part of the measurement.
 3. The small run and then the measurement above. After it, the rule for boxes with a unit in their name.
 4. Try the Action from another repository once this one is public.
