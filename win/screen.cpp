@@ -17,7 +17,10 @@ namespace screen {
 
 static std::atomic<ULONGLONG> lastSign{0};
 void alive() { lastSign = GetTickCount64(); }
-ULONGLONG quietFor() { return GetTickCount64() - lastSign; }
+ULONGLONG quietFor() {
+    const ULONGLONG last = lastSign; // before the clock, or a sign in between would make the difference wrap round
+    return GetTickCount64() - last;
+}
 
 void Program::stop() { if (job_) TerminateJobObject(job_, 0); }
 Program::~Program() {
@@ -72,11 +75,12 @@ HWND Program::mainWindow() {
     return s.best;
 }
 
+// Whoever does not let us look counts as higher.
 static DWORD rights(HANDLE process) {
     HANDLE token;
-    if (!OpenProcessToken(process, TOKEN_QUERY, &token)) return 0;
+    if (!OpenProcessToken(process, TOKEN_QUERY, &token)) return MAXDWORD;
     BYTE buffer[128];
-    DWORD size = 0, level = 0;
+    DWORD size = 0, level = MAXDWORD;
     if (GetTokenInformation(token, TokenIntegrityLevel, buffer, sizeof buffer, &size)) {
         PSID sid = reinterpret_cast<TOKEN_MANDATORY_LABEL*>(buffer)->Label.Sid;
         level = *GetSidSubAuthority(sid, DWORD(*GetSidSubAuthorityCount(sid) - 1));
