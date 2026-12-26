@@ -248,7 +248,7 @@ private:
             if (ours) r_.leave.clear();
             return true;
         }
-        const std::string who = screen::titleOf(other);
+        const std::string who = other == window_ ? "" : screen::titleOf(other); // it may be gone already
         for (int i = 0; i < 30 && GetForegroundWindow() != window_; i++) { screen::alive(); Sleep(100); }
         if (!IsWindow(window_) || !IsWindowVisible(window_)) {
             HWND now = GetForegroundWindow();
@@ -372,7 +372,8 @@ private:
         s.strange = f == -2;
         GUITHREADINFO g{};
         g.cbSize = sizeof g;
-        if (GetGUIThreadInfo(GetWindowThreadProcessId(window_, nullptr), &g)) {
+        // For a window that has just closed there is no thread, and Windows would answer for the one in front.
+        if (const DWORD thread = GetWindowThreadProcessId(window_, nullptr); thread && GetGUIThreadInfo(thread, &g)) {
             s.menu = (g.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE)) != 0;
             for (size_t i = 0; g.hwndFocus && i < nodes_.size(); i++) if (nodes_[i].window == g.hwndFocus) { s.win32 = int(i); break; }
         }

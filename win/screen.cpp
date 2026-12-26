@@ -160,11 +160,14 @@ Shot shoot(HWND w) {
     }
     DeleteDC(memory);
     ReleaseDC(nullptr, screen);
-    // The bottom of a tall window lies under the taskbar. That is not the program's, and its clock changes.
-    HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr);
-    RECT b;
-    if (bar && IsWindowVisible(bar) && GetWindowRect(bar, &b) && (GetWindowLongPtrW(bar, GWL_EXSTYLE) & WS_EX_TOPMOST) && !(GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST))
-        nomouse::cover(s.pixels, s.w, s.h, {int(b.left) - s.x, int(b.top) - s.y, int(b.right - b.left), int(b.bottom - b.top)});
+    // The bottom of a tall window lies under the taskbar. That is not the program's, and its clock changes. Every further screen can have a bar of its own.
+    if (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST) return s;
+    for (const wchar_t* name : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"})
+        for (HWND bar = FindWindowExW(nullptr, nullptr, name, nullptr); bar; bar = FindWindowExW(nullptr, bar, name, nullptr)) {
+            RECT b;
+            if (IsWindowVisible(bar) && GetWindowRect(bar, &b) && (GetWindowLongPtrW(bar, GWL_EXSTYLE) & WS_EX_TOPMOST))
+                nomouse::cover(s.pixels, s.w, s.h, {int(b.left) - s.x, int(b.top) - s.y, int(b.right - b.left), int(b.bottom - b.top)});
+        }
     return s;
 }
 
@@ -200,6 +203,9 @@ void press(const std::vector<WORD>& keys) {
     SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
 }
 
+// towupper knows only A to Z here, and menus have other letters too.
+static wchar_t capital(wchar_t c) { return wchar_t(reinterpret_cast<DWORD_PTR>(CharUpperW(reinterpret_cast<wchar_t*>(DWORD_PTR(c))))); }
+
 static void readMenu(HMENU menu, const std::wstring& path, const std::wstring& keys, int depth, std::vector<Entry>& out) {
     struct Line { std::wstring name, shortcut; wchar_t letter; UINT state; };
     std::vector<Line> lines;
@@ -211,7 +217,7 @@ static void readMenu(HMENU menu, const std::wstring& path, const std::wstring& k
         Line l{L"", L"", 0, GetMenuState(menu, UINT(i), MF_BYPOSITION)};
         for (const wchar_t* c = text; *c; c++) {
             if (*c == L'\t') { l.shortcut = c + 1; break; }
-            if (*c == L'&' && c[1]) { c++; if (*c != L'&' && !l.letter) l.letter = wchar_t(std::towupper(*c)); }
+            if (*c == L'&' && c[1]) { c++; if (*c != L'&' && !l.letter) l.letter = capital(*c); }
             l.name += *c;
         }
         if (l.letter) uses[l.letter]++;
@@ -389,6 +395,8 @@ void Tree::addChildWindows(HWND top, std::vector<Node>& out) {
     for (size_t i = 0; i < out.size(); i++) if (out[i].window) known.emplace(out[i].window, int(i));
     for (HWND w : children) {
         if (known.count(w) || !IsWindowVisible(w)) continue;
+        if (GetTickCount64() > deadline_) { cut_ = true; return; }
+        alive();
         int parent = 0;
         for (HWND p = GetAncestor(w, GA_PARENT); p && p != top; p = GetAncestor(p, GA_PARENT))
             if (auto it = known.find(p); it != known.end()) { parent = it->second; break; }
@@ -423,7 +431,8 @@ void Tree::addDialogKeys(HWND top, std::vector<Node>& out) {
     std::set<HWND> parents;
     for (size_t i = 1; i < out.size(); i++) if (out[i].window) {
         known.emplace(out[i].window, int(i));
-        if (!out[i].tabStop.value_or(true)) parents.insert(GetAncestor(out[i].window, GA_PARENT));
+        // A dialog in front of the window is on the list as well. Its neighbours on the desktop are other programs.
+        if (!out[i].tabStop.value_or(true) && GetAncestor(out[i].window, GA_ROOT) != out[i].window) parents.insert(GetAncestor(out[i].window, GA_PARENT));
     }
     auto ask = [](HWND w, UINT m) {
         alive();
@@ -503,6 +512,7 @@ static std::wstring withoutKey(const Node& n) {
 }
 
 Com<IUIAutomationElement> Tree::focus() {
+    alive();
     Com<IUIAutomationElement> e;
     if (FAILED(ui_->GetFocusedElementBuildCache(wants_.p, e.put())) || !e) return {};
     UIA_HWND own = nullptr;
@@ -515,6 +525,7 @@ Com<IUIAutomationElement> Tree::focus() {
     VARIANT yes;
     yes.vt = VT_BOOL;
     yes.boolVal = VARIANT_TRUE;
+    alive();
     Com<IUIAutomationCondition> holds;
     ui_->CreatePropertyCondition(UIA_HasKeyboardFocusPropertyId, yes, holds.put());
     Com<IUIAutomationElementArray> list;
@@ -552,6 +563,7 @@ int Tree::focused(std::vector<Node>& list) {
     Com<IUIAutomationElement> e;
     walker_->GetParentElement(focus.p, e.put());
     for (int up = 0; e && up < 60; up++) {
+        alive();
         auto it = index_.find(id(e.p));
         if (it != index_.end()) {
             CONTROLTYPEID t = list[size_t(it->second)].type;
@@ -592,12 +604,14 @@ int Tree::press(HWND w, const std::wstring& name) {
         e->get_CurrentIsEnabled(&enabled);
         e->get_CurrentIsOffscreen(&hidden);
         if ((type != UIA_ButtonControlTypeId && type != UIA_HyperlinkControlTypeId && type != UIA_SplitButtonControlTypeId) || !enabled || hidden) continue;
+        alive();
         BSTR b = nullptr;
         HRESULT hr = e->get_CurrentClassName(&b);
         bool frame = take(hr, b) == L"WinCaptionButton", dialog = false;  // the buttons of the window itself
         Com<IUIAutomationElement> up;
         walker_->GetParentElement(e.p, up.put());
         for (int k = 0; up && k < 60; k++) {
+            alive();
             BOOL top = FALSE;
             ui_->CompareElements(up.p, root.p, &top);
             if (top) break;
@@ -622,18 +636,21 @@ int Tree::press(HWND w, const std::wstring& name) {
 std::optional<int> Tree::focusedTextLength() {
     Com<IUIAutomationElement> e = focus();
     if (!e) return std::nullopt;
+    alive();
     Com<IUIAutomationTextPattern> text;
     if (SUCCEEDED(e->GetCurrentPatternAs(UIA_TextPatternId, IID_IUIAutomationTextPattern, reinterpret_cast<void**>(text.put()))) && text) {
         Com<IUIAutomationTextRange> all;
         BSTR b = nullptr;
         if (SUCCEEDED(text->get_DocumentRange(all.put())) && all) { HRESULT hr = all->GetText(1000000, &b); if (SUCCEEDED(hr)) return int(take(hr, b).size()); }
     }
+    alive();
     Com<IUIAutomationValuePattern> value;
     if (SUCCEEDED(e->GetCurrentPatternAs(UIA_ValuePatternId, IID_IUIAutomationValuePattern, reinterpret_cast<void**>(value.put()))) && value) {
         BSTR b = nullptr;
         HRESULT hr = value->get_CurrentValue(&b);
         if (SUCCEEDED(hr)) return int(take(hr, b).size());
     }
+    alive();
     UIA_HWND h = nullptr;
     e->get_CurrentNativeWindowHandle(&h);
     DWORD_PTR n = 0;
