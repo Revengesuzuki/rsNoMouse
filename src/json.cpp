@@ -54,10 +54,13 @@ struct Reader {
                 case 'u': {
                     unsigned v = hex4();
                     if (v >= 0xD800 && v < 0xDC00 && s.substr(i, 2) == "\\u") {
+                        const size_t next = i;
                         i += 2;
-                        unsigned low = hex4();
-                        v = low >= 0xDC00 && low < 0xE000 ? 0x10000 + ((v - 0xD800) << 10) + (low - 0xDC00) : 0xFFFD;
-                    } else if (v >= 0xD800 && v < 0xE000) v = 0xFFFD;
+                        const unsigned low = hex4();
+                        if (low >= 0xDC00 && low < 0xE000) v = 0x10000 + ((v - 0xD800) << 10) + (low - 0xDC00);
+                        else i = next;                                 // a letter of its own
+                    }
+                    if (v >= 0xD800 && v < 0xE000) v = 0xFFFD;
                     utf8(out, v);
                     break;
                 }

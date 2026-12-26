@@ -19,7 +19,7 @@ std::string_view trim(std::string_view s) {
 }
 bool modifier(std::string_view k) { return k == "ctrl" || k == "control" || k == "alt" || k == "shift" || k == "win" || k == "strg" || k == "cmd"; }
 bool functionKey(std::string_view k) {
-    if (k.size() < 2 || k.size() > 3 || k[0] != 'f') return false;
+    if (k.size() < 2 || k.size() > 3 || k[0] != 'f' || k[1] == '0') return false;     // F04 would get past the check for Alt+F4
     int n = 0;
     for (char c : k.substr(1)) { if (c < '0' || c > '9') return false; n = n * 10 + (c - '0'); }
     return n >= 1 && n <= 24;
@@ -66,14 +66,18 @@ std::string shortcutIn(std::string_view text) {
         std::string_view in = text.substr(i + 1, end - i - 1);
         std::string_view first = in.substr(0, in.find(", "));
         // "File(s)" is a plural, not a key.
-        bool apart = i > 0 && text[i - 1] == ' ';
+        bool apart = i > 0 && (text[i - 1] == ' ' || text[i - 1] == '\n');
         if (int sure = chord(first); sure == 2 || (sure == 1 && apart)) return std::string(trim(in));
         i = end;
     }
-    // Without brackets a modifier is required: "Save\tCtrl+S", "Save - Ctrl+S".
-    size_t from = text.find_last_of("\t ");
-    if (from != std::string_view::npos && chord(text.substr(from + 1)) == 2) return std::string(text.substr(from + 1));
-    if (chord(text) == 2) return std::string(trim(text));
+    // Without brackets a modifier is required, and the key ends its line: "Save\tCtrl+S", "Save - Ctrl+S".
+    while (!text.empty()) {
+        const std::string_view line = text.substr(0, text.find_first_of("\r\n"));
+        text.remove_prefix(std::min(line.size() + 1, text.size()));
+        const size_t from = line.find_last_of("\t ");
+        if (from != std::string_view::npos && chord(line.substr(from + 1)) == 2) return std::string(line.substr(from + 1));
+        if (chord(line) == 2) return std::string(trim(line));
+    }
     return "";
 }
 

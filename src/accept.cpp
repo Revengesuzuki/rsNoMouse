@@ -8,16 +8,23 @@
 namespace nomouse {
 namespace {
 
+// Names have stars in them too, the times button of a calculator for example. Two of them stand for one.
+std::string literal(const std::string& text) {
+    std::string out;
+    for (char c : text) out += c == '*' ? "**" : std::string(1, c);
+    return out;
+}
+
 bool matches(std::string_view pattern, std::string_view text) {
     size_t p = 0, t = 0, star = std::string_view::npos, from = 0;
     while (t < text.size()) {
-        if (p < pattern.size() && pattern[p] == '*') { star = p++; from = t; }
-        else if (p < pattern.size() && pattern[p] == text[t]) { p++; t++; }
+        const bool twice = pattern.substr(p, 2) == "**";
+        if (!twice && p < pattern.size() && pattern[p] == '*') { star = p++; from = t; }
+        else if (p < pattern.size() && pattern[p] == text[t]) { p += twice ? 2 : 1; t++; }
         else if (star != std::string_view::npos) { p = star + 1; t = ++from; }
         else return false;
     }
-    while (p < pattern.size() && pattern[p] == '*') p++;
-    return p == pattern.size();
+    return p == pattern.size() || pattern.substr(p) == "*";
 }
 
 // "where" starts with the window. A name may hold " > " too, so every one of them may be the end.
@@ -68,7 +75,14 @@ void accept(const Recording& r, Report& rep, const std::vector<Accepted>& list) 
     std::vector<size_t> order;
     for (const Accepted& a : list) { order.push_back(left.size()); left.push_back(a.count); }
     // The entries that say the most come first, so that a wide one does not take what they are there for.
-    auto letters = [&](size_t i) { size_t n = 0; for (const std::string* s : {&list[i].what, &list[i].where}) n += s->size() - size_t(std::count(s->begin(), s->end(), '*')); return n; };
+    auto letters = [&](size_t i) {
+        size_t n = 0;
+        for (const std::string* s : {&list[i].what, &list[i].where}) for (size_t k = 0; k < s->size(); k++) {
+            if ((*s)[k] != '*') n++;
+            else if (s->compare(k, 2, "**") == 0) { n++; k++; }
+        }
+        return n;
+    };
     std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return letters(a) > letters(b); });
     for (size_t i : order) for (Finding& f : rep.findings) {
         const Accepted& a = list[i];
@@ -89,9 +103,10 @@ int addAccepted(const Report& rep, std::vector<Accepted>& list) {
     for (const Finding& f : rep.findings) {
         if (!isFault(f.verdict)) continue;
         added++;
-        auto same = std::find_if(list.begin(), list.end(), [&](const Accepted& a) { return a.verdict == f.verdict && a.what == f.what && a.where == f.where; });
+        const std::string what = literal(f.what), where = literal(f.where);
+        auto same = std::find_if(list.begin(), list.end(), [&](const Accepted& a) { return a.verdict == f.verdict && a.what == what && a.where == where; });
         if (same != list.end()) same->count++;
-        else list.push_back({f.verdict, f.what, f.where, "", 1});
+        else list.push_back({f.verdict, what, where, "", 1});
     }
     return added;
 }

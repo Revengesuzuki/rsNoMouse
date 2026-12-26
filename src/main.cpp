@@ -43,7 +43,8 @@ Exit code: 0 no new fault, 1 fault found, 2 something could not be checked,
 3 wrong option, missing program, or a file that cannot be read or written.
 
 The file with accepted findings is JSON. Each entry has "verdict", "what" and "where"
-as in the report, and a "reason". A * in "what" and "where" stands for any text.
+as in the report, and a "reason". A * in "what" and "where" stands for any text,
+and ** for a star.
 Enter, Space and Esc are never sent, and no button is pressed unless you name it.
 )";
 
@@ -88,17 +89,20 @@ static int run(const std::vector<std::string>& args) {
         if (a == "--help" || a == "-h") { std::fputs(usage, stdout); return 0; }
         if (a == "--version") { std::puts("rsnomouse " RSNOMOUSE_VERSION); return 0; }
         if (a == "--github") { github = true; continue; }
+        const bool given = i + 1 < args.size() && !args[i + 1].empty();
         if (a == "--dismiss") {
-            if (++i == args.size() || args[i].empty()) return wrong("--dismiss needs the name of a button");
-            dismiss.push_back(args[i]);
+            if (!given) return wrong("--dismiss needs the name of a button");
+            dismiss.push_back(args[++i]);
             continue;
         }
         std::string* to = a == "--replay" ? &replay : a == "--record" ? &record : a == "--json" ? &json : a == "--open" ? &open :
             a == "--leave" ? &leave : a == "--accept" ? &known : a == "--accept-new" ? &fresh : a == "--picture" ? &picture : nullptr;
         if (!to && a != "--wait") return wrong("unknown option " + a + " (see --help)");
-        if (++i == args.size()) return wrong(a + " needs a value");
+        // A file with the name of the next option helps nobody. If it has to be, ./--name works.
+        if (!given || args[i + 1].starts_with("--")) return wrong(a + " needs a value");
+        i++;
         if (to) { *to = args[i]; continue; }
-        if (args[i].empty() || args[i].size() > 6 || args[i].find_first_not_of("0123456789") != std::string::npos) return wrong("--wait needs a number of milliseconds");
+        if (args[i].size() > 6 || args[i].find_first_not_of("0123456789") != std::string::npos) return wrong("--wait needs a number of milliseconds");
         wait = std::stoi(args[i]);
     }
     if (replay.empty() == program.empty()) { std::fputs(usage, stderr); return 3; }

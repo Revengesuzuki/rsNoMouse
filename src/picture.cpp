@@ -21,7 +21,8 @@ struct Canvas {
         for (int y = std::max(r.y, im.y); y < std::min(r.bottom(), im.y + im.h); y++)
             for (int x = std::max(r.x, im.x); x < std::min(r.right(), im.x + im.w); x++) {
                 bool across = y < r.y + width || y >= r.bottom() - width, down = x < r.x + width || x >= r.right() - width;
-                if ((!across && !down) || (gap && (across ? x - r.x : y - r.y) / gap % 2)) continue;
+                if (!across && !down) { x = r.right() - width - 1; continue; }         // over the inside, containers are large
+                if (gap && (across ? x - r.x : y - r.y) / gap % 2) continue;
                 im.pixels[size_t(y - im.y) * size_t(im.w) + size_t(x - im.x)] = c;
             }
     }
