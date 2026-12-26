@@ -704,3 +704,126 @@ TEST("damaged recordings do not crash") {
         } catch (const std::runtime_error&) {}
     }
 }
+
+// From here on: what no test noticed when one sign outside src/judge.cpp was changed at a time.
+
+TEST("spaces, capitals and signs around a key") {
+    for (auto t : {"Save ( Ctrl+S )", "Save (  Ctrl+S  )"}) CHECK(shortcutIn(t) == "Ctrl+S");
+    CHECK(shortcutIn("(Ctrl+S)") == "Ctrl+S" && shortcutIn(" (F5)") == "F5" && shortcutIn("Reload\tCtrl+F5") == "Ctrl+F5" && shortcutIn("Help(Shift+F1)") == "Shift+F1");
+    for (auto t : {"Sum (a+b)", "Go (F1/)", "Go (F1:)", "Go ( )"}) CHECK(shortcutIn(t).empty());
+    std::string no;
+    auto k = openingKeys("CTRL+Z Alt+A", no);
+    CHECK(k && (*k)[0].keys == std::vector<std::string>({"ctrl", "z"}) && (*k)[1].keys == std::vector<std::string>({"alt", "a"}));
+    for (auto t : {"{", ":", "ctrl+{", "ctrl+:"}) CHECK(!openingKeys(t, no));
+}
+
+TEST("the walk after the keys of the user") {
+    Recording r;
+    r.leave = "ctrl+m";
+    r.elements.resize(3);
+    r.elements[1].parent = r.elements[2].parent = 0;
+    auto press = [&](Key k, int uia, std::optional<int> typed = std::nullopt) { Step s; s.key = k; s.uia = uia; s.typed = typed; r.steps.push_back(s); };
+    press(Key::Tab, 1);
+    press(Key::Tab, 1, 1);
+    press(Key::Tab, 1, 0);
+    press(Key::CtrlTab, 1);
+    press(Key::Leave, 1);
+    CHECK(follow(r).next == Key::Tab && follow(r).typed == 1 && follow(r).silent == 1);
+    const std::vector<Step> before = r.steps;
+    // One Tab shows whether they helped.
+    press(Key::Tab, 1);
+    CHECK(follow(r).next == Key::ShiftTab && follow(r).forward.end == End::Stuck);
+    r.steps = before;
+    press(Key::Tab, 2);
+    Walk w = follow(r);
+    CHECK(w.typed == 0 && w.silent == 0 && w.leftWith.size() == 1 && w.leftWith[0] == std::pair(1, Key::Leave));
+    // Only Win32 knows the first control, or the two name different ones.
+    r.steps.clear();
+    press(Key::Tab, -1);
+    r.steps[0].win32 = 1;
+    CHECK(follow(r).reached[1] && !follow(r).conflict);
+    r.steps[0].uia = 1;
+    r.steps[0].win32 = 2;
+    CHECK(follow(r).conflict);
+}
+
+TEST("letters and numbers at the edge of what JSON allows") {
+    CHECK(parseJson("\"\\udc00\\udc01\"").text == "\xEF\xBF\xBD\xEF\xBF\xBD" && parseJson("\"\\ud800\\ue000\"").text == "\xEF\xBF\xBD\xEE\x80\x80");
+    CHECK(parseJson("123456789012345678").number == 123456789012345678 && throws([] { parseJson("1234567890123456789"); }));
+}
+
+TEST("a report to the letter") {
+    FakeWindow w("Setup");
+    int first = w.stop(Type::Button, "");
+    w.stop(Type::Button, "OK");
+    w.dead(Type::Button, "Reset", w.add(Type::Group, "Colors"));
+    w[w.dead(Type::Button, "Bold")].accessKey = "Alt+B";
+    w[w.add(Type::Button, "Import")].focusable = true;
+    w.r.notes = {"\xC2\x9B" "a\xC2\x9B"};
+    Report r = w.run();
+    const std::string gap(4, ' ');
+    CHECK(textReport(w.r, r) == "window \"Setup\"\nTab: 2 stops, came round. Shift+Tab: 2 stops, came round.\n a \n"
+        "\nunreachable  Button \"Reset\"\n" + gap + "at 20,180 size 120x24\n" + gap + "in Window \"Setup\" > Group \"Colors\"\n" + gap + r.findings[0].why + "\n"
+        "\nno name      Button without a name\n" + gap + "at 20,90 size 120x24\n" + gap + "in Window \"Setup\"\n" + gap + "it got focus, and its name is empty\n"
+        "\nunsure       Button \"Import\" at 20,240: Tab did not stop here, yet the control says it can take focus\n"
+        "other key    Button \"Bold\" at 20,210: Tab does not stop here; it declares the access key Alt+B\n"
+        "\n1 unreachable, 0 trap, 1 without a name; 1 unsure. 2 of 5 controls got focus.\n");
+    CHECK(r.findings[1].element == first && githubReport(w.r, r).find("Button without a name in window \"Setup\": it got focus") != std::string::npos);
+
+    // Nothing is wrong, but the walk did not end, and that is about no control.
+    w.awayAt = 1;
+    w[first].name = "Back";
+    CHECK(textReport(w.r, w.run()).find("\nnot checked  Window \"Setup\": another window came to the front, so the walk stopped\n\ncould not check everything; 0 unsure. ") != std::string::npos);
+    // A trap and a missing name do not cancel each other.
+    FakeWindow t;
+    t.stop(Type::Button, "");
+    t.swallows.insert(t.stop(Type::Edit, "Notes"));
+    CHECK(textReport(t.r, t.run()).find("0 unreachable, 1 trap, 1 without a name; ") != std::string::npos);
+    // Eight of a kind: three lines and one count.
+    FakeWindow many;
+    many.stop(Type::Button, "OK");
+    many.stop(Type::Button, "Cancel");
+    for (int i = 0; i < 8; i++) many.add(Type::Button, "B" + std::to_string(i));
+    const std::string s = textReport(many.r, many.run());
+    CHECK(s.find("\nunsure       5 more with the same reason, --json has them all\n\nno fault") != std::string::npos && s.find("Button \"B3\"") == std::string::npos);
+    // Every button of a toolbar.
+    FakeWindow bar;
+    bar.stop(Type::Button, "OK");
+    bar.stop(Type::Button, "Cancel");
+    int extra = bar.dead(Type::ToolBar, "Extra");
+    for (const char* n : {"Bold", "Italic", "Red"}) bar.dead(Type::Button, n, extra);
+    CHECK(parseJson(jsonReport(bar.r, bar.run())).find("findings")->items[0].find("also")->items.size() == 3);
+}
+
+TEST("the closer of two entries with stars") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    w.dead(Type::Button, "Reset");
+    Report r = w.run();
+    accept(w.r, r, {{Verdict::Unreachable, "Button *", "*", "wide", 1}, {Verdict::Unreachable, "Button \"Re*", "*", "close", 1}});
+    CHECK(r.findings[0].reason == "close");
+    CHECK(writeAccepted({{Verdict::Trap, "a", "b", "", 1}}).find("count") == std::string::npos && writeAccepted({{Verdict::Trap, "a", "b", "", 2}}).find("\"count\": 2") != std::string::npos);
+}
+
+TEST("small numbers survive a saved walk") {
+    Recording r;
+    r.elements.resize(2);
+    Element& e = r.elements[1];
+    e.parent = 0;
+    e.down = e.up = 0;
+    e.command = 1;
+    r.menu = {{"A", "A", "", "", 1}};
+    Step s;
+    s.key = Key::Tab;
+    s.uia = s.win32 = 0;
+    s.ms = 1;
+    s.typed = 30000000;
+    r.steps = {s};
+    const Recording again = readRecording(writeRecording(r));
+    CHECK(again.elements[0].parent == -1 && again.elements[0].down == -1 && again.elements[0].up == -1 && again.elements[1].down == 0 && again.elements[1].up == 0);
+    CHECK(again.elements[1].command == 1 && again.menu[0].id == 1 && again.start.uia == -1 && again.start.win32 == -1);
+    CHECK(again.steps[0].uia == 0 && again.steps[0].win32 == 0 && again.steps[0].ms == 1 && again.steps[0].typed == 1000000);
+    // Four cells per digit, the first one on the left.
+    CHECK(readRecording(R"({"format":1,"picture":{"at":[0,0,4,3],"busy":"af9"}})").picture.busy == std::vector<bool>({1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 1}));
+}
