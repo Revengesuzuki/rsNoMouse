@@ -6,7 +6,7 @@ What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). T
 
 - 0.4.3 is the last release. `draft-0.4.4` holds the next version, fixes only. It is not merged and was not built on GitHub.
 - The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang.
-- 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs.
+- 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs.
 
 ## Waiting for the owner
 
@@ -30,6 +30,7 @@ All of it waits for the run before 0.4.4:
 - everything that changed in `win` since 0.4.3. The changelog lists it, and Linux only shows what the code makes of an answer
 - the four newest planted windows: `letters` (a menu with letters other than A to Z), `clock` (a second taskbar), `closing` (the window closes during the walk) and `palette` (nobody asks a window next door for its keys). No Windows compiler has seen them yet
 - what no planted window shows: a program or a window that takes seconds for each answer, more than 25 keys for `--open`, a focus that only Win32 knows, and everything that needs a very bad moment. The first two would cost about half a minute each
+- a control with the looks of an earlier one in a program whose ids stay (rule 17). A saved walk shows the fault, but only the tests with stand-ins show that it is gone
 - the build with Visual Studio, and `tests/options.cmake`, `files.cmake`, `action.cmake` and `measure.cmake` there
 
 ## Next
@@ -37,9 +38,8 @@ All of it waits for the run before 0.4.4:
 1. Until 10 January no new features, only fixes. After every change in `src` the 257 saved walks are judged again. The 114 others follow if they turn up.
 2. The six walks that rules 44, 45, 47 and 49 are for, and the second Qt program, if the owner agrees. They can go into the Windows run before 0.4.4. They are no part of the measurement.
 3. The small run and then the measurement. After it the rule for boxes with a unit in their name, chosen in the history under "A key in brackets, or a unit".
-4. With the saved walks at hand: rule 17 only for toolkits whose ids change, see the end of the history.
-5. Try the Action from another repository once this one is public.
-6. Windows minutes: the tests take about five minutes, and Windows counts double. The next run is the one before the final version, unless a fix needs it.
+4. Try the Action from another repository once this one is public.
+5. Windows minutes: the tests take about five minutes, and Windows counts double. The next run is the one before the final version, unless a fix needs it.
 
 ## Dates
 
