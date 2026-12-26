@@ -267,6 +267,7 @@ struct Handle { enum { Job, Program, Thread, Token } kind; DWORD process; };
 struct SAFEARRAY { std::vector<int> values; };
 HRESULT Element::GetRuntimeId(SAFEARRAY** id) {
     static int fresh = 100000;
+    if (t->id == 0) return failed;
     desk.strings++;
     *id = new SAFEARRAY{{42, t->restless ? fresh++ : t->id}};
     return ok;
@@ -828,6 +829,46 @@ TEST("elements with a new id every time") {
         t->name = L"S Enter";
         desk.focus = t;
         CHECK(now2.tree.focused(now2.nodes) == 1);
+    }
+}
+
+TEST("two controls that look the same, where ids stay") {
+    // As in a saved walk of a web page: two palettes, one after the other, and both have a button "Orange" of the same size.
+    HWND main = start();
+    Reader r(main);
+    const auto palette = [&](int x) {
+        for (const wchar_t* name : {L"Red", L"Orange"}) { Thing* t = thing(button, name, main->thing); t->rect = {x, 180, x + 22, 203}; x += 27; }
+        return std::vector<Thing*>(main->thing->kids.end() - 2, main->thing->kids.end());
+    };
+    const auto first = palette(313);
+    for (int i = 0; i < 2; i++) { desk.focus = first[size_t(i)]; CHECK(r.tree.focused(r.nodes) == i + 1); }
+    main->thing->kids.clear();
+    const auto second = palette(343);
+    for (int i = 0; i < 2; i++) { desk.focus = second[size_t(i)]; CHECK(r.tree.focused(r.nodes) == i + 3); }
+    // A control on the list is no other one either.
+    main = start();
+    thing(button, L"Close", main->thing);
+    Reader listed(main);
+    desk.focus = thing(button, L"Close", main->thing);
+    desk.focus->rect.left += 100;
+    desk.focus->rect.right += 100;
+    CHECK(listed.tree.focused(listed.nodes) == 2 && listed.tree.focused(listed.nodes) == 2 && listed.nodes.size() == 3);
+    // Made anew at the same place, it is the same one.
+    desk.focus = thing(button, L"Close", main->thing);
+    desk.focus->rect = main->thing->kids[0]->rect;
+    CHECK(listed.tree.focused(listed.nodes) == 1 && listed.nodes.size() == 3);
+    // Without any id the looks have to do. If nobody answers the second time, nothing speaks for the old one.
+    for (bool mute : {false, true}) {
+        main = start();
+        Thing* t = thing(button, L"Close", main->thing);
+        Reader now(main);
+        t->rect.left += 100;
+        t->rect.right += 100;
+        t->id = mute ? 5000 : 0;
+        desk.focus = t;
+        if (mute) desk.onAnswer = [] { desk.focus = nullptr; };
+        CHECK(now.tree.focused(now.nodes) == (mute ? 2 : 1));
+        desk.onAnswer = {};
     }
 }
 
