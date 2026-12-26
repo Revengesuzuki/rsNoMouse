@@ -88,9 +88,11 @@ jobs:
         env:
           SEEN: ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }} ${{ steps.good.outcome }} ${{ steps.good.outputs.result }} ${{ steps.known.outcome }} ${{ steps.known.outputs.result }} ${{ steps.typo.outcome }} ${{ steps.typo.outputs.result }}
           PICTURE: ${{ steps.faults.outputs.picture }}
+          REPORT: ${{ steps.faults.outputs.report }}
+          NOTHING: ${{ steps.typo.outputs.report }}
         run: |
           "the action gave: $env:SEEN"
-          if ($env:SEEN -ne 'failure 1 success 0 success 0 failure 3' -or -not (Test-Path $env:PICTURE)) { exit 1 }
+          if ($env:SEEN -ne 'failure 1 success 0 success 0 failure 3' -or $env:NOTHING -or -not (Test-Path $env:PICTURE) -or -not (Test-Path $env:REPORT)) { exit 1 }
         shell: pwsh
       - if: ${{ !cancelled() && inputs.subjects != '' && steps.tests.outcome != 'skipped' }}
         run: ./tests/field.ps1 build/Release/rsnomouse.exe build/Release/menukeys.exe build/Release/dialogs.exe
