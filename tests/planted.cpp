@@ -18,6 +18,7 @@
 // "planted locked" shows a dialog after the second Tab and does not take anything else until it is answered.
 // "planted proxy" names itself when it is asked for the focus, as a Qt window with a focus proxy does. Its three buttons are drawn.
 // "planted keeper" has an editor that types Tab until Ctrl+M is pressed.
+// "planted minimizer" has one where Ctrl+M minimizes the window and brings up another one. If that gets an X, the title changes.
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -48,16 +49,22 @@ static LRESULT CALLBACK typing(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS;
     return CallWindowProcW(edit, h, m, w, l);
 }
-static bool freed = false;
+static bool freed = false, minimizer = false;
+static HWND mainWindow, firstControl;
 static LRESULT CALLBACK keeper(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_GETDLGCODE) return freed ? DLGC_WANTARROWS | DLGC_WANTCHARS : DLGC_WANTALLKEYS;
-    if (m == WM_KEYDOWN && w == 'M' && GetKeyState(VK_CONTROL) < 0) { freed = !freed; return 0; }
+    if (m == WM_KEYDOWN && w == 'M' && GetKeyState(VK_CONTROL) < 0) {
+        if (!minimizer) { freed = !freed; return 0; }
+        CloseWindow(mainWindow);
+        SetForegroundWindow(CreateWindowW(L"rsNotice", L"Behind", WS_POPUP | WS_CAPTION | WS_VISIBLE, 160, 160, 260, 140, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr));
+        return 0;
+    }
     if (m == WM_CHAR && w == VK_RETURN) return 0;
     return CallWindowProcW(edit, h, m, w, l);
 }
-static HWND mainWindow, firstControl;
 static bool locked = false;
 static LRESULT CALLBACK notice(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_KEYDOWN && w == 'X') SetWindowTextW(mainWindow, L"A key went astray");
     if (m == WM_COMMAND || m == WM_TIMER) {
         EnableWindow(mainWindow, TRUE);
         DestroyWindow(h);
@@ -259,9 +266,10 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         SetMenu(top, bar);
     }
     bool good = wcsstr(args, L"good") || wcsstr(args, L"greeting") || wcsstr(args, L"menu") || commands;
-    const bool keep = wcsstr(args, L"keeper"), welcome = wcsstr(args, L"welcome"), visitor = wcsstr(args, L"visitor");
+    const bool keep = wcsstr(args, L"keeper") || wcsstr(args, L"minimizer"), welcome = wcsstr(args, L"welcome"), visitor = wcsstr(args, L"visitor");
     asleep = wcsstr(args, L"asleep");
     locked = wcsstr(args, L"locked");
+    minimizer = wcsstr(args, L"minimizer");
     const bool described = wcsstr(args, L"described");
     good |= described || locked || keep || welcome || visitor || asleep || wcsstr(args, L"loading");
     HWND first = add(L"BUTTON", L"Reachable", WS_TABSTOP | (commands ? WS_GROUP : 0), 10, 10);

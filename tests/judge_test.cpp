@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Most cases here are wrong alarms that the first trial on real programs produced.
+#include "../src/report.h"
 #include "check.h"
 #include "window.h"
 
@@ -216,6 +217,7 @@ TEST("controls that show up late") {
     Report r = w.run();
     CHECK(!about(r, a) && !about(r, b) && !about(r, c));
     CHECK(r.exitCode() == 2 && r.findings.back().why.find("Tab left out 1 control") != std::string::npos);
+    CHECK(r.findings.back().also == std::vector<int>({c}));
     // What has a key of its own stays in the report.
     w[c].accessKey = "Alt+T";
     CHECK(is(w.run(), c, Verdict::OtherKey));
@@ -476,7 +478,12 @@ TEST("a toolbar is one line") {
     CHECK(r.findings.size() == 2);
     CHECK(is(r, bar, Verdict::ArrowKeys) && about(r, bar)->count == 3);
     CHECK(is(r, other, Verdict::Unsure) && about(r, other)->count == 2);
+    CHECK(about(r, other)->also == std::vector<int>({other + 1, other + 2}));
     CHECK(r.exitCode() == 0);
+    // When the list was incomplete one line stands for all of them, and it still knows them.
+    w[1].late = true;
+    r = w.run();
+    CHECK(r.findings.back().verdict == Verdict::NotChecked && r.findings.back().also == std::vector<int>({other + 1, other + 2}));
 }
 
 TEST("tab strips") {
@@ -732,6 +739,7 @@ TEST("a toolbar that Tab does not enter") {
     w[open].command = 101;
     Report r = w.run();
     CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::Unsure && r.findings[0].why.find("No other key and no menu entry was found for Button \"Open\"") != std::string::npos);
+    CHECK(r.findings[0].also == std::vector<int>({open}));
     w.r.menu = {{"File > Open...", "Open...", "Alt+F O", "", 101}};
     r = w.run();
     CHECK(r.findings.size() == 1 && r.findings[0].verdict == Verdict::OtherKey && r.findings[0].count == 2);
@@ -740,6 +748,7 @@ TEST("a toolbar that Tab does not enter") {
     w.r.menu[0].id = 5;
     r = w.run();
     CHECK(r.findings[0].verdict == Verdict::Unsure && r.findings[0].why.find("same names") != std::string::npos);
+    CHECK(r.findings[0].also.size() == 2);
     w[bar].tabStop = false;
     w[1].down = bar;
     r = w.run();
@@ -841,6 +850,15 @@ TEST("number pads") {
     Report r = w.run();
     CHECK(r.count(Verdict::Unreachable) == 1 && is(r, other, Verdict::Unreachable));
     CHECK(r.count(Verdict::Unsure) == 1 && is(r, first, Verdict::Unsure) && about(r, first)->count == 11);
+    CHECK(about(r, first)->also.size() == 10 && about(r, first)->why.find("this and 10 more next to the digits 0 to 9 are left out") == 0);
+    // One of them is one, not "this and 0 more".
+    FakeWindow typed;
+    typed.stop(Type::Edit, "Sum");
+    typed.stop(Type::Button, "Copy");
+    for (const char* k : {"7", "8", "9", "4", "5", "6", "1", "2", "3", "0"}) typed.stop(Type::Button, k);
+    int root = typed.dead(Type::Button, "root");
+    Report single = typed.run();
+    CHECK(is(single, root, Verdict::Unsure) && about(single, root)->also.empty() && about(single, root)->why.find("Tab leaves out this button") == 0);
     // Nine digits are not a keypad, they may be pages.
     w[first].name = "Next";
     CHECK(w.run().count(Verdict::Unreachable) == 12);
@@ -1051,4 +1069,23 @@ TEST("nothing to stop at") {
     CHECK(is(w.run(), list, Verdict::OtherKey));
     w[list].rect = {960, 300, 40, 30};
     CHECK(is(w.run(), list, Verdict::Unsure));
+}
+
+TEST("one control is not called controls") {
+    FakeWindow w;
+    int box = w.stop(Type::Edit, "Notes");
+    w.dead(Type::Button, "OK");
+    w[box + 1].focusable = true;
+    w.swallows.insert(box);
+    std::string t = textReport(w.r, w.run());
+    CHECK(t.find("; 1 control was not checked") != std::string::npos);
+
+    FakeWindow area;
+    area.stop(Type::Edit, "Notes");
+    area.stop(Type::Button, "OK");
+    int tile = area.dead(Type::Button, "Tile");
+    int label = area.dead(Type::Text, "More", tile);
+    area[label].clickable = true;
+    t = textReport(area.r, area.run());
+    CHECK(t.find("around 1 other control, and") != std::string::npos);
 }

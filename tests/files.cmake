@@ -1,0 +1,50 @@
+# What happens when a file cannot be written or read. No finding and no reason may get lost over it.
+set(example "${SOURCE}/tests/example.json")
+set(here "${CMAKE_CURRENT_BINARY_DIR}/files")
+file(REMOVE_RECURSE "${here}")
+file(MAKE_DIRECTORY "${here}")
+
+macro(run wanted)
+  execute_process(COMMAND "${TOOL}" ${ARGN} WORKING_DIRECTORY "${here}" OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE code)
+  if(NOT code STREQUAL "${wanted}")
+    message(SEND_ERROR "exit code ${code}, expected ${wanted}: ${ARGN}\n${out}${err}")
+  endif()
+endmacro()
+macro(has text where)
+  string(FIND "${${where}}" "${text}" at)
+  if(at EQUAL -1)
+    message(SEND_ERROR "missing in ${where}: ${text}\n${out}${err}")
+  endif()
+endmacro()
+
+# A walk takes a minute. A wrong folder for one file does not cost the report or the other files.
+foreach(option --record --picture --accept-new)
+  file(REMOVE "${here}/report.json")
+  run(3 --replay "${example}" ${option} no/such/file --json report.json)
+  has("cannot write no/such/file" err)
+  has("1 unreachable, 0 trap, 1 without a name; 0 unsure" out)
+  if(NOT EXISTS "${here}/report.json")
+    message(SEND_ERROR "${option} into a missing folder took the JSON file with it")
+  endif()
+endforeach()
+
+# With two files given it has to say which one is broken.
+file(WRITE "${here}/half.json" "{\"format\": 1,")
+run(3 --replay "${example}" --accept half.json)
+has("half.json: " err)
+run(3 --replay half.json --accept "${SOURCE}/tests/accepted.json")
+has("half.json: " err)
+
+# A full disk while a list is written: the old one stays as it was.
+if(UNIX)
+  configure_file("${SOURCE}/tests/accepted.json" "${here}/list.json" COPYONLY)
+  execute_process(COMMAND sh -c "trap '' XFSZ; ulimit -f 0; exec \"$0\" --replay \"$1\" --accept-new list.json" "${TOOL}" "${example}"
+    WORKING_DIRECTORY "${here}" OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE code)
+  file(READ "${here}/list.json" kept)
+  file(READ "${SOURCE}/tests/accepted.json" before)
+  file(GLOB left "${here}/list.json?*")
+  if(NOT code EQUAL 3 OR NOT kept STREQUAL before OR left)
+    message(SEND_ERROR "exit code ${code}, the list is now:\n${kept}${left}")
+  endif()
+endif()
+run(1 --replay "${example}" --accept "${SOURCE}/tests/accepted.json")

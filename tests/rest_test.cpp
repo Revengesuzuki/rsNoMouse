@@ -58,6 +58,31 @@ TEST("bad recordings are refused") {
         CHECK(throws([&] { readRecording(t); }));
 }
 
+TEST("a value of the wrong kind is no missing value") {
+    // Taken for missing, "tabStop": "yes" would mean that the control has no Tab stop, and it would be reported.
+    auto with = [](const std::string& element, const std::string& rest) { return R"({"format":1,"elements":[{"type":"Window"},{"parent":0,)" + element + "}]" + rest + "}"; };
+    CHECK(readRecording(with(R"("type":"Button","name":"OK","tabStop":true)", R"(,"notes":["a"],"steps":[])")).elements.size() == 2);
+    for (auto t : {R"("tabStop":"yes")", R"("focusable":1)", R"("enabled":null)", R"("name":5)", R"("command":"7")", R"("rect":"0,0,1,1")", R"("rect":[0,0,"1",1])", R"("type":"Buton")", R"("type":3)"})
+        { if (!throws([&] { readRecording(with(t, "")); })) std::printf("    %s was read\n", t); CHECK(throws([&] { readRecording(with(t, "")); })); }
+    for (auto t : {R"(,"steps":{})", R"(,"steps":[5])", R"(,"notes":"a")", R"(,"notes":[1])", R"(,"menu":"File")", R"(,"start":[])", R"(,"sameWindow":"no")", R"(,"problem":false)", R"(,"picture":[])"})
+        { if (!throws([&] { readRecording(with(R"("type":"Button")", t)); })) std::printf("    %s was read\n", t); CHECK(throws([&] { readRecording(with(R"("type":"Button")", t)); })); }
+    CHECK(throws([] { readRecording(R"({"format":1,"elements":"none"})"); }));
+    CHECK(throws([] { readRecording(R"({"format":1,"elements":[7]})"); }));
+}
+
+TEST("a recording larger than any walk is refused") {
+    // The walk reads 5000 elements at most, 60 deep, and a few more come up while it runs.
+    auto file = [](int count, int chain) {
+        std::string t = R"({"format":1,"elements":[{"type":"Window"})";
+        for (int i = 1; i < count; i++) t += ",{\"parent\":" + std::to_string(i % chain ? i - 1 : 0) + ",\"type\":\"Button\"}";
+        return t + "]}";
+    };
+    CHECK(readRecording(file(5600, 1)).elements.size() == 5600);
+    CHECK(readRecording(file(300, 120)).elements.size() == 300);
+    CHECK(throws([&] { readRecording(file(6001, 1)); }));
+    CHECK(throws([&] { readRecording(file(5000, 5000)); }));
+}
+
 TEST("a recording survives writing and reading") {
     FakeWindow w("T\xC3\xBCr \"1\"");
     int a = w.stop(Type::Button, "OK\n");
@@ -78,6 +103,9 @@ TEST("a recording survives writing and reading") {
     CHECK(w.r.picture.x == -8 && w.r.cut == "slow" && w.r.sameWindow);
     CHECK(w.r.menu.size() == 2 && w.r.menu[0].id == 57601 && w.r.menu[0].keys == "Alt+F O" && w.r.menu[1].path == "View > entry 3");
     CHECK(w[a].command == 7 && w.r.leave == "ctrl+m" && w.r.notes.size() == 2 && w.r.notes[0] == "One \"note\"");
+    // A text of many megabytes that a Tab replaced. The file must stay readable.
+    w.r.steps[0].typed = -30000000;
+    w.r.steps[0].ms = 2000000;
     std::string once = writeRecording(w.r);
     CHECK(writeRecording(readRecording(once)) == once);
 }
@@ -90,13 +118,17 @@ TEST("reports") {
     w[b].tabStop = false;
     Report r = w.run();
     std::string t = textReport(w.r, r), g = githubReport(w.r, r);
-    CHECK(t.find('\x1B') == std::string::npos);
+    CHECK(t.find('\x1B') == std::string::npos && g.find('\x1B') == std::string::npos);
+    // The same command with one character less to it, and a letter that only looks like it in bytes.
+    w[b].name = "a\xC2\x9B" "31m \xC2\xA9";
+    for (const std::string& s : {textReport(w.r, w.run()), githubReport(w.r, w.run())}) CHECK(s.find("\xC2\x9B") == std::string::npos && s.find("\xC2\xA9") != std::string::npos);
+    w[b].name = "50% \x1B[31m, a:b";
     CHECK(t.find("1 unreachable, 0 trap, 0 without a name") != std::string::npos);
     CHECK(t.find("WS_TABSTOP") != std::string::npos);
     CHECK(t.find("child windows") == std::string::npos);
     w[b].added = true;
     CHECK(textReport(w.r, r).find("1 element was missing") != std::string::npos);
-    CHECK(g.find("::error title=rsNoMouse%3A unreachable::Button \"50%25") == 0);
+    CHECK(g.find("::error title=rsNoMouse%3A unreachable::Button \"50%25") == 0 && g.find(" in window \"Setup\": ") != std::string::npos);
     CHECK(parseJson(jsonReport(w.r, r)).find("exit")->number == 1);
 
     FakeWindow ok;
@@ -104,6 +136,14 @@ TEST("reports") {
     std::string clean = textReport(ok.r, ok.run());
     CHECK(clean.find("no fault found") != std::string::npos);
     CHECK(clean.find("passed") == std::string::npos);
+
+    // Without a window there is none to name, and a finding about the window names it once.
+    Recording none;
+    none.program = "app.exe";
+    none.problem = "it did not start";
+    CHECK(githubReport(none, judge(none)) == "::warning title=rsNoMouse%3A not checked::Program app.exe: it did not start\n");
+    none.title = "Setup";
+    CHECK(githubReport(none, judge(none)) == "::warning title=rsNoMouse%3A not checked::Window \"Setup\": it did not start\n");
 }
 
 TEST("accepted findings") {
@@ -144,6 +184,12 @@ TEST("accepted findings") {
     CHECK(tries({Verdict::NoName, "Button \"Reset\"", "Window \"Set*\"", "", 9}) == std::pair(0, size_t(1)));
     CHECK(tries({Verdict::Unreachable, "Button \"Reset\"", "Window \"Options\"", "", 9}) == std::pair(0, size_t(0)));
     CHECK(tries({Verdict::Unreachable, "Button \"Gone\"", "Window \"Setup > new*\" > Group \"A\"", "", 1}) == std::pair(0, size_t(1)));
+    // An entry for anything does not take what a closer one is there for.
+    w[far].name = "Zoom";
+    Report two = w.run();
+    accept(w.r, two, {{Verdict::Unreachable, "*", "*", "whatever", 1}, {Verdict::Unreachable, "Button \"Reset\"", "*", "Ctrl+R", 1}});
+    CHECK(two.exitCode() == 0 && two.idle.empty() && two.findings[0].what == "Button \"Reset\"" && two.findings[0].reason == "Ctrl+R");
+    w[far].name = "Reset";
     // After an unfinished walk a missing fault says nothing.
     w.awayAt = 1;
     Report half = w.run();
@@ -218,6 +264,18 @@ TEST("the picture") {
     CHECK(shared.findings.size() == 1 && shared.findings[0].mark == 1);
     CHECK(at(both, twins[one].rect.x - 3, twins[one].rect.y) == 0xB35900 && at(both, twins[two].rect.x - 3, twins[two].rect.y) == 0xB35900);
     CHECK(jsonReport(twins.r, shared).find("\"also\":[\"Button without a name\"]") != std::string::npos);
+
+    // The buttons of a toolbar are listed, but the frame around the toolbar is enough.
+    FakeWindow tools;
+    tools.stop(Type::Button, "OK");
+    tools.stop(Type::Button, "Cancel");
+    int bar = tools.dead(Type::ToolBar, "Extra"), bold = tools.dead(Type::Button, "Bold", bar);
+    tools[bar].rect = {400, 300, 200, 40};
+    tools[bold].rect = {440, 310, 24, 20};
+    Report closed = tools.run();
+    Image framed = drawFindings(tools.r, closed);
+    CHECK(jsonReport(tools.r, closed).find("\"also\":[\"Button \\\"Bold\\\"\"]") != std::string::npos);
+    CHECK(at(framed, 398, 298) == 0xB35900 && at(framed, 438, 308) == 0xFFFFFF);
 
     w.r.shot = {};
     w.r.window = {0, 0, 1000000, 1000000};
