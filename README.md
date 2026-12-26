@@ -18,7 +18,7 @@ Download the zip from the [releases](https://github.com/Revengesuzuki/rsNoMouse/
 rsnomouse --picture window.png -- build\MyApp.exe
 ```
 
-The report looks like this one. The walk behind it is saved in this repository, so the line works on Linux and macOS too:
+The report looks like this one. The walk behind it is saved in this repository, so the line works on Linux too:
 
 ```
 $ rsnomouse --replay tests/example.json
@@ -68,7 +68,7 @@ One run walks one window. These options lead to it:
 
 A wrong option, a program that does not exist, or a file that cannot be read or written ends with 3.
 
-Controls with the same doubt share a line, and a number in the picture. `--json` names every one of them.
+Some doubts come in groups, for example the buttons of a toolbar that Tab does not enter. They share a line and a number in the picture, and `--json` names every one of them. If more than five other doubts have the same reason, the report shows three and a count.
 
 The other keys are not pressed. rsNoMouse reads what the controls, the dialog and the menu bar declare, without opening a menu.
 
@@ -149,7 +149,7 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 
 ## Where it does not work
 
-- Programs that draw everything themselves show no controls to Windows and end as `not checked`. A single list or map that draws itself is `unsure` if Tab stops at it.
+- Programs that draw everything themselves show no controls to Windows and end as `not checked`. If most of a window is one list or map that draws itself, that area is `unsure`, as long as Tab stops at it and at two other controls.
 - A walk that takes longer than 90 seconds ends as `not checked`.
 - A key that the program handles by itself cannot be seen from outside. If your program has one for a control that is called unreachable, put it on the list.
 - Menus drawn by the program are not read, and neither are entries that it adds when a menu opens. Qt, WPF and WinForms draw theirs. If the window has such a menu bar, a control that Tab leaves out is `unsure` at most, because an entry may do the same. A button that Tab leaves out is `unsure` as well if another button opens a menu.
@@ -167,7 +167,7 @@ What changed from version to version is in the [changelog](CHANGELOG.md).
 
 ## Build
 
-CMake 3.20 and a C++20 compiler, no other libraries.
+CMake 3.20 and a C++20 compiler, no other libraries. The tests on Linux need CMake 3.21.
 
 ```
 cmake -S . -B build
