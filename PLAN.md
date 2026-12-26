@@ -5,7 +5,7 @@ What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). T
 ## State, 26 December 2026
 
 - 0.4.3 is the last release. `draft-0.4.4` holds the next version, fixes only. It is not merged and was not built on GitHub.
-- The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang.
+- The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the eight verdicts, one that gets it and one that does not.
 - 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs.
 
 ## Waiting for the owner
@@ -30,7 +30,8 @@ All of it waits for the run before 0.4.4:
 - everything that changed in `win` since 0.4.3. The changelog lists it, and Linux only shows what the code makes of an answer
 - the four newest planted windows: `letters` (a menu with letters other than A to Z), `clock` (a second taskbar), `closing` (the window closes during the walk) and `palette` (nobody asks a window next door for its keys). No Windows compiler has seen them yet
 - what no planted window shows: a program or a window that takes seconds for each answer, more than 25 keys for `--open`, a focus that only Win32 knows, and everything that needs a very bad moment. The first two would cost about half a minute each
-- a control with the looks of an earlier one in a program whose ids stay (rule 17). A saved walk shows the fault, but only the tests with stand-ins show that it is gone
+- rule 17 as it is now, for controls that a program makes anew. A saved walk shows one of the faults behind it, but only the tests with stand-ins show that they are gone. A real list that scrolls and a toolbar that is drawn anew are still to be seen
+- the sentence at the top of the README about the Windows side. It goes out after that run
 - the build with Visual Studio, and `tests/options.cmake`, `files.cmake`, `action.cmake` and `measure.cmake` there
 
 ## Next

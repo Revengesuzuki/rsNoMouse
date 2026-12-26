@@ -4,7 +4,7 @@ Unplug the mouse and open your own Windows program. Can you still press every bu
 
 rsNoMouse does that round for you. It starts the program, presses Tab until it is back where it began, does the same with Shift+Tab, and lists the buttons and boxes that never got the focus. It runs on the command line and as a GitHub Action.
 
-> **State:** 0.4.4, an early version. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong)
+> **State:** 0.4.4, an early version. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) What changed on the Windows side since 0.4.3 has not been tried on Windows yet, only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists it.
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
@@ -158,6 +158,7 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 - A key that the program handles by itself cannot be seen from outside. If your program has one for a control that is called unreachable, put it on the list.
 - Menus drawn by the program are not read, and neither are entries that it adds when a menu opens. Qt, WPF and WinForms draw theirs. If the window has such a menu bar, a control that Tab leaves out is `unsure` at most, because an entry may do the same. A button that Tab leaves out is `unsure` as well if another button opens a menu.
 - Some programs give the focus to parts that Windows only knows as the window itself, WPF programs most of all. Tab goes on from there, but the report cannot say what the part is.
+- If a program throws controls away and makes them again somewhere else while Tab goes round, for example in a list that scrolls, rsNoMouse knows them by what stands around them. If that has changed too, they count as missing from the list. The window is `not checked` then, and a button that Tab leaves out is only named there. The same goes for a list that shows Windows nothing but the rows on the screen.
 - Focus that gets lost after a button was pressed is not found.
 - A dialog that is open next to the window is named, but not walked.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.

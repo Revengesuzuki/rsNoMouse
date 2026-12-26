@@ -52,6 +52,7 @@ Changed in the code, but not run on Windows yet:
 - If the window closes during the walk, the report says so. Before, it only said that another window came to the front, or that the window could not be read.
 - A program could be ended as hanging because two times were read in the wrong order. It needed a very bad moment.
 - If a button came up during the walk and one with the same name and size had been seen elsewhere, the two were taken for one. The walk could end too early that way, and the report spoke of a loop that was not there. In a web page it happened with two palettes that both have a button "Orange".
+- In a list that makes its rows anew when it scrolls, a button could be taken for the one of the row that stood there before, if every row has the same button. The walk got stuck there.
 
 ## 0.4.3, 26 December 2026
 
