@@ -96,7 +96,6 @@ public:
         for (const std::string& name : o_.dismiss) if (std::string e = dismiss(name); !e.empty()) return e;
         const HWND first = window_;
         for (const Chord& c : open) {
-            screen::alive(); // each key takes most of a second, and many of them are no hanging program
             if (!program_.owns(GetForegroundWindow())) return "the program lost the front before the opening keys were sent";
             send(c);
             Sleep(700);
@@ -107,7 +106,8 @@ public:
             if (!program_.owns(window_)) return "another program came to the front after the opening keys";
             r_.sameWindow = window_ == first;
         }
-        if (screen::elevatedAbove(window_)) return "the program runs with higher rights, Windows does not pass our keys to it";
+        // A window that has just closed belongs to nobody. That is looked at below.
+        if (screen::elevatedAbove(window_) && IsWindow(window_)) return "the program runs with higher rights, Windows does not pass our keys to it";
         std::string trouble = readTree();
         if (!IsWindow(window_)) {
             // A greeting or a loading window makes room for the real one. Look for that, once.
@@ -122,7 +122,7 @@ public:
         bool again = false, recalled = false, woken = false;
         const ULONGLONG end = GetTickCount64() + 90000;
         screen::Shot before = screen::shoot(window_);
-        bool quiet = holdsStill(before);
+        quiet_ = holdsStill(before);
         fillPicture(before);
         r_.start = look(Key::None);
         if (r_.sameWindow && r_.start.menu) return "";       // the keys opened a menu and picked nothing
@@ -134,8 +134,7 @@ public:
                 recalled = true;
                 const HWND earlier = window_;
                 if (recall(front)) {
-                    if (window_ != earlier) quiet = holdsStill(screen::shoot(window_));
-                    if (std::string e = restart(); !e.empty()) return e;
+                    if (std::string e = restart(window_ != earlier); !e.empty()) return e;
                     continue;
                 }
             }
@@ -154,7 +153,7 @@ public:
             std::optional<int> length;
             if (GetForegroundWindow() == window_) {
                 length = tree_.focusedTextLength();
-                if (quiet) before = screen::shoot(window_);
+                if (quiet_) before = screen::shoot(window_);
             }
             // The only place where a walk key is sent, right after making sure who gets it.
             if (GetForegroundWindow() != window_) { Step s; s.key = k; s.away = true; r_.steps.push_back(s); continue; }
@@ -168,7 +167,7 @@ public:
             // Where UI Automation says nothing, Win32 knows whether the focus went on.
             const bool stayed = !s.away && s.uia == last.uia && focusOf(r_, s) == focusOf(r_, last);
             if (stayed && length) if (auto after = tree_.focusedTextLength()) s.typed = *after - *length;
-            if (stayed && quiet) if (int d = screen::differences(before, screen::shoot(window_)); d >= 0) s.drawn = d >= enough;
+            if (stayed && quiet_) if (int d = screen::differences(before, screen::shoot(window_)); d >= 0) s.drawn = d >= enough;
             r_.steps.push_back(s);
             // Some pages are filled in only when they are used. Read again and start over, once.
             if (!again && r_.elements.back().late) {
@@ -190,15 +189,18 @@ private:
     }
 
     static void send(const Chord& c) {
+        screen::alive(); // each key takes a while, and many of them are no hanging program
         std::vector<WORD> v;
         for (const std::string& k : c.keys) v.push_back(code(k));
         screen::press(v);
     }
 
-    std::string restart() {
+    std::string restart(bool other = false) {
         r_.steps.clear();
         if (std::string e = readTree(); !e.empty()) return e;
-        fillPicture(screen::shoot(window_));
+        const screen::Shot now = screen::shoot(window_);
+        if (other) quiet_ = holdsStill(now); // after the reading, a new window needs a moment to settle
+        fillPicture(now);
         r_.start = look(Key::None);
         return "";
     }
@@ -393,6 +395,7 @@ private:
     screen::Tree tree_;
     std::vector<screen::Node> nodes_;
     HWND window_ = nullptr;
+    bool quiet_ = false; // the window does not change by itself
 };
 
 }
