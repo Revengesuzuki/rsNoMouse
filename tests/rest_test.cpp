@@ -25,9 +25,10 @@ TEST("shortcuts written in names") {
         {"Run (F9)", "F9"}, {"Grid (F10)", "F10"}, {"Debug (F24)", "F24"}, {"Help (F1)", "F1"}, {"Save () (Ctrl+S)", "Ctrl+S"},
         // Other words for the modifiers, and letters of two, three and four bytes.
         {"Files (Win+E)", "Win+E"}, {"Save (Strg+S)", "Strg+S"}, {"Find (Cmd+K)", "Cmd+K"}, {"Copy (Control+C)", "Control+C"}, {"All (Shift+A)", "Shift+A"},
-        {"Euro (Ctrl+\xC3\xA9)", "Ctrl+\xC3\xA9"}, {"Euro (Ctrl+\xE0\xB8\x81)", "Ctrl+\xE0\xB8\x81"}, {"Clef (Ctrl+\xF0\x9D\x84\x9E)", "Ctrl+\xF0\x9D\x84\x9E"}};
+        {"Euro (Ctrl+\xC3\xA9)", "Ctrl+\xC3\xA9"}, {"Euro (Ctrl+\xE0\xB8\x81)", "Ctrl+\xE0\xB8\x81"}, {"Clef (Ctrl+\xF0\x9D\x84\x9E)", "Ctrl+\xF0\x9D\x84\x9E"},
+        {"Nko (Ctrl+\xDF\x8A)", "Ctrl+\xDF\x8A"}, {"Wide (Ctrl+\xEF\xBC\xA1)", "Ctrl+\xEF\xBC\xA1"}};
     for (auto& t : yes) { if (shortcutIn(t.text) != t.key) std::printf("    %s -> %s\n", t.text, shortcutIn(t.text).c_str()); CHECK(shortcutIn(t.text) == t.key); }
-    for (auto t : {"", "File(s)", "DROP FILE(S)", "Reset (all)", "C++", "Search (beta)", "Size (10 MB)", "Go up", "Tab", "Enter", "Page F5", "a + b", "(", "Total (12)", "Left", "1 + 1", "Copy (Ctrl+)", "Bold\n", "Press\nEnter", "a\n+ b", "(Space)", "Paint (Fab)", "Go (F25)", "Go (F100)", "Go (F/)", "Copy (Ctrl+\xC3\xA9\xC3\xA9)", "Hold Ctrl+Shift"})
+    for (auto t : {"", "File(s)", "DROP FILE(S)", "Reset (all)", "C++", "Search (beta)", "Size (10 MB)", "Go up", "Tab", "Enter", "Page F5", "a + b", "(", "Total (12)", "Left", "1 + 1", "Copy (Ctrl+)", "Bold\n", "Press\nEnter", "a\n+ b", "(Space)", "Paint (Fab)", "Go (F25)", "Go (F100)", "Go (F4294967297)", "Go (F/)", "Copy (Ctrl+\xC3\xA9\xC3\xA9)", "Hold Ctrl+Shift"})
         { if (!shortcutIn(t).empty()) std::printf("    %s -> %s\n", t, shortcutIn(t).c_str()); CHECK(shortcutIn(t).empty()); }
 }
 
@@ -102,6 +103,47 @@ TEST("the walk, key by key") {
         r.elements[1].rect = {5, 5, width, height};
         CHECK(follow(r).late == (width && height));
     }
+    r.elements[1].rect = {5, 5, 1, 1};
+    CHECK(follow(r).late);
+    // Who has the focus, and what lies inside what.
+    look(1, {});
+    CHECK(isInside(r, 1, 0) && isInside(r, 0, 0) && !isInside(r, 0, 1) && !isInside(r, -1, -1) && focusOf(r, r.start) == -1);
+    look(0, {});
+    CHECK(focusOf(r, r.start) == 0 && follow(r).reached == std::vector<bool>({true}));
+    // Focus before the first key counts, even if Tab never comes back to it.
+    look(3, {{tab, 1}, {tab, 2}, {tab, 1}});
+    r.start.uia = 3;
+    CHECK(follow(r).reached == std::vector<bool>({false, true, true, true}));
+    r.steps[1].menu = true;
+    CHECK(follow(r).forward.end == End::Menu && follow(r).next == done);
+    // Every control brings the count of lost keys back to nothing, and the count of keys that did nothing.
+    lost.insert(lost.end(), {{tab, 2}, {tab, -1}, {tab, -1}});
+    CHECK(look(2, lost).next == tab);
+    w = look(3, {{tab, 1}, {tab, 1}, {tab, 2}, {tab, 2}, {tab, 3}, {tab, 3}, {tab, 1}});
+    CHECK(w.forward.end == End::Round && w.leftWith.empty() && w.next == back);
+    // The keys of the user free one control and are needed again for the next one.
+    const Key leave = Key::Leave;
+    const std::vector<std::pair<Key, int>> stuck = {{tab, 1}, {tab, 1}, {tab, 1}, {ctrl, 1}, {leave, 1}, {tab, 2}, {tab, 2}, {tab, 2}, {ctrl, 2}};
+    auto press = [&](Key key, int uia) { Step s; s.key = key; s.uia = uia; r.steps.push_back(s); };
+    look(2, {});
+    r.leave = "Ctrl+M";
+    for (auto [key, uia] : stuck) press(key, uia);
+    const std::vector<std::pair<int, Key>> freed = {{1, leave}};
+    CHECK(follow(r).next == leave && follow(r).leftWith == freed);
+    // An area that draws itself gets thirty Tabs, before and after those keys.
+    look(2, {});
+    r.leave = "Ctrl+M";
+    auto draws = [&] { for (Step& s : r.steps) { s.drawn = true; s.typed = 0; } return follow(r); };
+    for (int i = 0; i < 30; i++) press(tab, 1);
+    CHECK(draws().next == tab);
+    press(tab, 1);
+    CHECK(draws().next == ctrl);
+    press(ctrl, 1);
+    press(leave, 1);
+    for (int i = 0; i < 28; i++) press(tab, 1);
+    CHECK(draws().next == tab);
+    press(tab, 1);
+    CHECK(draws().next == back && draws().forward.end == End::Stuck);
 }
 
 TEST("JSON") {
@@ -116,6 +158,9 @@ TEST("JSON") {
     // Half a letter is lost, what stands behind it is not.
     CHECK(parseJson("\"\\ud800\\u0041\"").text == "\xEF\xBF\xBD" "A" && parseJson("\"\\ud800\\ud83d\\ude00\"").text == "\xEF\xBF\xBD\xF0\x9F\x98\x80");
     CHECK(parseJson("\"\\ude00x\"").text == "\xEF\xBF\xBDx" && parseJson("\"\\ud800\"").text == "\xEF\xBF\xBD");
+    // The first and the last of each kind.
+    CHECK(parseJson("\"\\uffff\\ud7ff\\udc00\\ud800\\udbff\\udfff\"").text == "\xEF\xBF\xBF\xED\x9F\xBF\xEF\xBF\xBD\xEF\xBF\xBD\xF4\x8F\xBF\xBF" && parseJson("\"\\udfff\"").text == "\xEF\xBF\xBD");
+    CHECK(throws([] { parseJson("\"\x1F\""); }) && parseJson("\" \"").text == " " && quoteJson("\x1F ") == "\"\\u001f \"");
     for (auto t : {"", "{", "[1,]", "{\"a\"}", "tru", "\"\\x\"", "\"a", "1 2", "--1", "[", "\"\\u12\"", "99999999999999999999", "1.5", "\"\\u00g0\"", "\"\\u00G0\"", "\"\\u00:0\"", "\"\\u00`0\"", "\"\\u00@0\"", "\"\\u00/0\"", "\"\\", "\"\t\""}) CHECK(throws([&] { parseJson(t); }));
     CHECK(throws([] { parseJson(std::string(100000, '[')); }));
     std::string odd = "a\"b\\c\n\t\x01 \xC3\xA9";
@@ -204,6 +249,17 @@ TEST("a recording survives writing and reading") {
     CHECK(again.elements[size_t(a)].added && again.elements[size_t(a)].tabStop == true && !again.elements[2].added && !again.elements[2].tabStop);
     std::string once = writeRecording(w.r);
     CHECK(writeRecording(readRecording(once)) == once);
+    // A walk that failed has little more than these two.
+    Recording none;
+    none.program = "x.exe";
+    none.problem = "no window";
+    const Recording back = readRecording(writeRecording(none));
+    CHECK(back.program == "x.exe" && back.problem == "no window");
+    // What has its usual value is not written, and what is missing gets it.
+    none.elements.push_back({});
+    CHECK(writeRecording(none) == "{\"format\":1,\"program\":\"x.exe\",\"problem\":\"no window\",\"window\":[0,0,0,0],\"elements\":[\n {\"type\":\"Unknown\",\"rect\":[0,0,0,0]}],\"start\":{},\"steps\":[]}\n");
+    const Recording bare = readRecording(R"({"format":1,"elements":[{}],"menu":[{"path":"File"}],"start":{}})");
+    CHECK(bare.menu[0].id == 0 && bare.start.ms == 0 && !bare.start.typed && !bare.start.drawn && !bare.elements[0].tabStop);
 }
 
 TEST("reports") {
@@ -419,6 +475,28 @@ TEST("a list of accepted findings holds in the next run") {
     auto [next, r] = look("1180034");
     accept(r, next, list);
     CHECK(next.exitCode() == 0 && next.count(Verdict::Accepted) == 1);
+}
+
+TEST("which words an entry fits") {
+    auto fits = [](const std::string& pattern, const std::string& text) {
+        Report rep;
+        Finding f{};
+        f.verdict = Verdict::Trap;
+        f.what = text;
+        f.where = "Window";
+        rep.findings.push_back(f);
+        accept({}, rep, readAccepted(R"({"format":1,"accepted":[{"verdict":"trap","what":)" + quoteJson(pattern) + R"(,"where":"*"}]})"));
+        return rep.findings[0].verdict == Verdict::Accepted;
+    };
+    CHECK(fits("*abc", "ababc") && fits("a*b*c", "axbxbc") && fits("*ab*ba", "abba") && fits("***", "*x") && fits("*", "x"));
+    // A second try starts with the first letter behind the star, and never before the star itself.
+    CHECK(!fits("*abc", "abxc") && !fits("*ab*ba", "aba") && !fits("a*", "ba") && !fits("**", "x"));
+
+    // The entry with more letters goes first, also when the other one is longer only by its star.
+    Report two;
+    for (auto what : {"ab", "cb"}) { Finding f{}; f.verdict = Verdict::NoName; f.what = what; f.where = "Window"; two.findings.push_back(f); }
+    accept({}, two, readAccepted(R"({"format":1,"accepted":[{"verdict":"no name","what":"*b","where":"*"},{"verdict":"no name","what":"ab","where":"*"}]})"));
+    CHECK(two.count(Verdict::Accepted) == 2);
 }
 
 TEST("the picture") {
@@ -780,9 +858,32 @@ TEST("fifty doubts of one kind") {
     Report r = w.run();
     std::string t = textReport(w.r, r);
     CHECK(r.count(Verdict::Unsure) == 50);
-    CHECK(t.find("47 more with the same reason") != std::string::npos);
+    CHECK(t.find("47 more with the same reason") != std::string::npos && t.find("with the same reason") == t.rfind("with the same reason") && t.find("47 more") > t.find("B2\""));
     CHECK(t.find("B2\"") != std::string::npos && t.find("B3\"") == std::string::npos);
     CHECK(parseJson(jsonReport(w.r, r)).find("findings")->items.size() == 50);
+}
+
+TEST("a finding about the window itself") {
+    Recording r;
+    r.title = "Setup";
+    r.elements.push_back({});
+    r.elements[0].rect = {5, 6, 70, 80};
+    Report rep;
+    for (Verdict v : {Verdict::NoName, Verdict::Unsure}) { Finding f = finding(v, 0); f.what = "Window \"Setup\""; f.why = "so"; rep.findings.push_back(f); }
+    const std::string text = textReport(r, rep), json = jsonReport(r, rep), github = githubReport(r, rep);
+    CHECK(text.find("no name      Window \"Setup\"\n    at 5,6 size 70x80\n    so\n") != std::string::npos && text.find("unsure       Window \"Setup\" at 5,6: so\n") != std::string::npos);
+    CHECK(json.find("\"count\":1,\"rect\":[5,6,70,80]}") != std::string::npos && github.find("in window") == std::string::npos);
+    // Without a control there is no place.
+    rep.findings = {finding(Verdict::NoName, -1), finding(Verdict::NotChecked, -1)};
+    CHECK(textReport(r, rep).find(" at ") == std::string::npos && jsonReport(r, rep).find("rect") == std::string::npos);
+    // How far each direction got.
+    rep.walk.forward.end = End::Running;
+    CHECK(textReport(r, rep).find("Tab: not sent. Shift+Tab: not sent.") != std::string::npos);
+    rep.walk.forward.stops = {1, 2};
+    CHECK(textReport(r, rep).find("Tab: 2 stops, not finished.") != std::string::npos);
+    // What a terminal must not get, and the signs right next to it.
+    r.title = "a\x1F\x7F~!\xC2\x80\xC2\x9F\xC2\xA0\xC2";
+    CHECK(textReport(r, rep).starts_with("window \"a  ~!  \xC2\xA0\xC2\"\n"));
 }
 
 TEST("random windows") {
