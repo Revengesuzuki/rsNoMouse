@@ -11,6 +11,7 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <utility>
@@ -30,6 +31,8 @@ struct HWND__ {
     bool grows = false;                 // the last control is on the list only after it had the focus
     bool always = false;                // and never stays there
     bool stubborn = false;              // does not come to the front
+    bool hidden = false;                // still there, but not to be seen
+    HWND popup = nullptr;               // the dialog that has locked it
     bool strange = false;               // the focus is on something that is on no list
     bool types = false;                 // and writes a letter after every Tab
     DWORD lag = 0;                      // the focus is nowhere for this long after a key
@@ -45,13 +48,17 @@ struct Desk {
     ULONGLONG now = 1000, lastSign = 0, longest = 0; // the longest time without a sign of life
     HWND front = nullptr, read = nullptr;
     int reads = 0, texts = 0, tabs = 0, astray = 0; // keys that another window got
+    int left = 0;                       // how often the window was left and entered
+    enum { Whole, Slow, Many, Nothing } answers = Whole; // to the question for the list of controls
+    bool automation = true;
     DWORD slow = 0;                     // how long the program takes to say where the focus is
     bool menu = false;                  // a menu is open
+    bool foreign = false;               // and one of another program
     bool starts = true, exists = true;  // the program
     std::wstring line;                  // what the program was started with
     std::vector<std::vector<WORD>> sent;
     std::vector<screen::Entry> entries;
-    std::function<void()> onRead, onText, onTab, onKey, onRights;
+    std::function<void()> onRead, onText, onTab, onKey, onRights, onLook; // the last one after a look at the front window, once
     std::vector<std::pair<ULONGLONG, std::function<void()>>> later;
     std::deque<HWND__> windows;
     void in(DWORD ms, std::function<void()> f) { later.push_back({now + ms, std::move(f)}); }
@@ -61,7 +68,7 @@ Desk desk;
 // The program hangs: a call does not come back until somebody ends the program.
 std::mutex lock;
 std::condition_variable changed;
-bool hangs = false, stopped = false, ended = false;
+bool hangs = false, stopped = false, ended = false, began = false;
 std::atomic<bool> silence{false};
 
 HWND window(std::string title, std::vector<CONTROLTYPEID> types) {
@@ -91,8 +98,12 @@ constexpr CONTROLTYPEID button = UIA_ButtonControlTypeId, edit = UIA_EditControl
 
 // A program with one window: a box and three buttons.
 HWND start() {
+    {
+        std::unique_lock<std::mutex> hold(lock);
+        if (began) changed.wait(hold, [] { return ended; }); // the thread of the walk before
+        hangs = stopped = ended = began = silence = false;
+    }
     desk = {};
-    hangs = stopped = ended = silence = false;
     return desk.front = window("Main", {edit, button, button, button});
 }
 std::vector<Chord> keys(const std::string& text) { std::string no; return *openingKeys(text, no); }
@@ -126,9 +137,13 @@ void Sleep(DWORD ms) {
     desk.now = until;
 }
 ULONGLONG GetTickCount64() { return desk.now; }
-HWND GetForegroundWindow() { return desk.front; }
+HWND GetForegroundWindow() {
+    HWND now = desk.front;
+    if (const auto look = std::exchange(desk.onLook, nullptr)) look();
+    return now;
+}
 BOOL IsWindow(HWND w) { return w && w->open; }
-BOOL IsWindowVisible(HWND w) { return IsWindow(w); }
+BOOL IsWindowVisible(HWND w) { return IsWindow(w) && !w->hidden; }
 BOOL IsWindowEnabled(HWND w) { return IsWindow(w) && w->enabled; }
 BOOL IsIconic(HWND w) { return IsWindow(w) && w->minimized; }
 BOOL ShowWindowAsync(HWND w, int) { w->minimized = false; return 1; }
@@ -137,6 +152,9 @@ int GetWindowTextW(HWND w, wchar_t* text, int size) { return IsWindow(w) ? Multi
 int GetClassNameW(HWND, wchar_t* text, int size) { return MultiByteToWideChar(CP_UTF8, 0, "Made up", -1, text, size) - 1; }
 DWORD GetWindowThreadProcessId(HWND w, DWORD*) { return IsWindow(w); }
 BOOL GetGUIThreadInfo(DWORD thread, GUITHREADINFO* g) {
+    if (g->cbSize != sizeof *g) return 0;
+    // Without a thread Windows answers for the window in front, whoever that belongs to.
+    if (!thread && desk.front && !desk.front->ours && desk.foreign) { g->flags = GUI_INMENUMODE; g->hwndFocus = nullptr; return 1; }
     if (!thread || !desk.read) return 0;
     const int f = desk.read->focus;
     if (desk.menu) g->flags = GUI_INMENUMODE;
@@ -168,7 +186,7 @@ bool Program::start(const std::wstring& line, std::string& error) {
     desk.line = line;
     missing_ = !desk.exists;
     if (!desk.starts) error = "the program did not start";
-    return desk.starts;
+    return began = desk.starts;
 }
 void Program::stop() { std::lock_guard<std::mutex> hold(lock); stopped = true; changed.notify_all(); }
 bool Program::owns(HWND w) { return IsWindow(w) && w->ours; }
@@ -182,9 +200,9 @@ bool bringToFront(HWND w) {
     for (int i = 0; i < 10 && desk.front != w; i++) { if (IsWindow(w) && !w->stubborn) desk.front = w; Sleep(100); }
     return desk.front == w;
 }
-HWND dialogOf(HWND w) { return w; }
+HWND dialogOf(HWND w) { return w->popup ? w->popup : w; }
 std::string titleOf(HWND w) { return IsWindow(w) ? w->title : ""; }
-bool leaveAndReturn(HWND w) { w->sleeps = false; Sleep(600); return true; }
+bool leaveAndReturn(HWND w) { desk.left++; w->sleeps = false; Sleep(600); return true; }
 
 Shot shoot(HWND w) {
     Sleep(20);
@@ -192,6 +210,7 @@ Shot shoot(HWND w) {
     Shot s{0, 0, 40, 30, std::vector<DWORD>(1200, 0)};
     const DWORD seen = desk.now < w->restless ? DWORD(desk.now / 20 * 40 % 256) : DWORD(w->drawn * 64 % 256);
     std::fill(s.pixels.begin(), s.pixels.begin() + std::ptrdiff_t(w->spot), seen);
+    s.pixels.back() = 0xFF123456;       // Windows leaves something in the byte that is no color
     return s;
 }
 int differences(const Shot& a, const Shot& b) {
@@ -223,19 +242,20 @@ void press(const std::vector<WORD>& k) {
 }
 
 std::vector<Entry> menuOf(HWND) { return desk.entries; }
-void matchToolbars(std::vector<Node>&, const std::vector<Entry>&) {}
+void matchToolbars(std::vector<Node>& nodes, const std::vector<Entry>& menu) { for (Node& n : nodes) if (n.place > 0 && !menu.empty()) n.command = menu[0].id; }
 
-bool Tree::open(std::string&) { return true; }
+bool Tree::open(std::string& error) { if (!desk.automation) error = "UI Automation is not available"; return desk.automation; }
 bool Tree::read(HWND w, std::vector<Node>& out) {
     desk.reads++;
     alive();
     if (desk.onRead) desk.onRead();
     out.clear();
-    if (!IsWindow(w)) return false;
+    many_ = desk.answers == Desk::Many;
+    if (!IsWindow(w) || desk.answers == Desk::Nothing) return false;
     desk.read = w;
     out = w->nodes;
     if (w->grows) out.pop_back();
-    return true;
+    return desk.answers == Desk::Whole;
 }
 int Tree::focused(std::vector<Node>& known) {
     Sleep(desk.slow);
@@ -252,8 +272,9 @@ int Tree::focused(std::vector<Node>& known) {
 }
 std::optional<int> Tree::focusedTextLength() { desk.texts++; if (desk.onText) desk.onText(); return desk.read->length; }
 int Tree::press(HWND w, const std::wstring& name) {
-    for (const Node& n : w->nodes) if (n.name == name) { if (desk.onKey) desk.onKey(); return 1; }
-    return 0;
+    const auto n = std::count_if(w->nodes.begin(), w->nodes.end(), [&](const Node& x) { return x.name == name; });
+    if (n == 1 && desk.onKey) desk.onKey();
+    return n > 1 ? -1 : int(n);
 }
 
 }
@@ -265,6 +286,15 @@ TEST("a walk through a window that behaves") {
     CHECK(run.rep.exitCode() == 0 && run.rep.controls == 4 && run.rep.focused == 4);
     CHECK(run.r.steps.size() == 10 && desk.tabs == 10 && desk.astray == 0 && run.r.notes.empty());
     CHECK(w->focus == 4 && desk.longest < 5000);
+    CHECK(run.r.steps[0].ms > 100 && run.r.steps[0].ms < 1000 && run.r.shot.pixels.back() == 0x123456);
+    // Whoever comes to the front after the last key is late.
+    start();
+    HWND other = window("Other", {});
+    other->ours = false;
+    desk.slow = 50;
+    desk.onTab = [=] { if (desk.tabs == 10) desk.in(180, [=] { desk.front = other; }); };
+    const Run late = walk();
+    CHECK(desk.front == other && late.r.notes.empty() && late.r.steps.size() == 10 && late.rep.exitCode() == 0);
 }
 
 TEST("many keys are a sign of life, each of them") {
@@ -297,6 +327,17 @@ TEST("another window is measured after it was read") {
     const Run run = walk();
     CHECK(run.r.title == "Second" && noted(run, "Another window (\"Second\") came to the front"));
     CHECK(says(run, Verdict::Unsure, "Its picture changes with Tab") && run.rep.count(Verdict::Trap) == 0);
+    // Only one of the two moves by itself, the first or the second.
+    for (bool moves : {false, true}) {
+        first = start(), second = window("Second", {button, button});
+        second->keeps = 2;
+        second->drawn = 3;
+        (moves ? second : first)->restless = 1000000000;
+        desk.onTab = [=] { if (desk.tabs == 2) { first->open = false; desk.front = second; } };
+        const Recording r = walk().r;
+        CHECK(r.title == "Second" && std::any_of(r.steps.begin(), r.steps.end(), [](const Step& s) { return s.drawn.has_value(); }) == !moves);
+        CHECK(moves || r.shot.pixels[0] == 192);
+    }
 }
 
 TEST("a window that closes before its rights are read") {
@@ -336,6 +377,29 @@ TEST("another program in front gets no key") {
     desk.onTab = [=] { if (desk.tabs == 2) { desk.front = other; desk.in(900, [=] { desk.front = main; }); } };
     run = walk();
     CHECK(desk.astray == 0 && run.rep.exitCode() == 0 && run.r.notes.size() == 1);
+    // Gone again before the walk looks for the next key. The key may have gone there all the same.
+    main = start(), other = window("Other", {});
+    other->ours = false;
+    desk.slow = 50;
+    desk.onTab = [=] { if (desk.tabs == 2) { desk.in(120, [=] { desk.front = other; }); desk.in(140, [=] { desk.front = main; }); } };
+    run = walk();
+    CHECK(run.rep.exitCode() == 0 && run.r.notes.empty());
+    // Back again after a single look. The report must not call your own window another one.
+    main = start(), other = window("Other", {});
+    other->ours = false;
+    desk.onTab = [=] { if (desk.tabs == 2) { desk.front = other; desk.onLook = [=] { desk.front = main; }; } };
+    run = walk();
+    CHECK(run.rep.exitCode() == 0 && run.r.notes == std::vector<std::string>{"Another window came to the front, so the walk started again."});
+    // The first of two keys brings it up. The second one is for nobody then.
+    main = start(), other = window("Other", {});
+    other->ours = false;
+    main->keeps = 1;
+    desk.onKey = [=] { desk.front = other; };
+    Options o;
+    o.leave = keys("ctrl+m a");
+    o.leaveText = "ctrl+m a";
+    run = walk(o);
+    CHECK(std::count(desk.sent.begin(), desk.sent.end(), std::vector<WORD>{VK_CONTROL, 'M'}) > 0 && std::count(desk.sent.begin(), desk.sent.end(), std::vector<WORD>{'A'}) == 0);
 }
 
 TEST("a program that hangs") {
@@ -388,6 +452,15 @@ TEST("the window closes during the walk") {
     desk.onRead = [=] { if (desk.reads == 3) desk.in(100, [=] { w->open = false; desk.front = other; }); };
     run = walk();
     CHECK(run.r.problem == "the window closed before its controls were read" && desk.tabs == 2);
+    // While Windows is asked for the focus. The menu that is open then belongs to another program.
+    w = start(), other = window("Other", {});
+    other->ours = false;
+    desk.foreign = true;
+    desk.slow = 200;
+    for (screen::Node& n : w->nodes) n.window = nullptr; // Win32 knows no control by itself, as with most newer toolkits
+    desk.onTab = [=] { if (desk.tabs == 3) desk.in(400, [=] { w->open = false; desk.front = other; }); };
+    run = walk();
+    CHECK(desk.tabs == 3 && !run.r.steps.back().menu && run.r.steps.back().away && noted(run, "The window closed during the walk"));
 }
 
 TEST("a greeting that makes room for the window") {
@@ -416,6 +489,21 @@ TEST("a window that is made small") {
     o.leaveText = "ctrl+m";
     run = walk(o);
     CHECK(noted(run, "ctrl+m minimized the window") && run.r.leave.empty() && says(run, Verdict::Trap, "Tab, Shift+Tab and Ctrl+Tab all"));
+    // It takes a moment, and the next key is due already.
+    for (int texts : {1, 2}) {
+        w = start();
+        w->keeps = 1;
+        auto after = std::make_shared<int>(0);
+        desk.onKey = [=] { *after = 1; };
+        desk.onText = [=] { if (*after && (*after)++ == 2 * texts) { w->minimized = true; desk.front = nullptr; } };
+        run = walk(o);
+        CHECK(noted(run, "ctrl+m minimized the window") == (texts == 1) && noted(run, "The window was minimized") == (texts == 2));
+    }
+    // It does not come back.
+    w = start();
+    desk.onTab = [=] { if (desk.tabs == 2) { w->minimized = w->stubborn = true; desk.front = nullptr; } };
+    run = walk();
+    CHECK(run.r.notes.empty() && run.r.steps.size() == 2 && run.r.steps.back().away && run.rep.exitCode() == 2);
 }
 
 TEST("a dialog that locks the window") {
@@ -423,6 +511,16 @@ TEST("a dialog that locks the window") {
     desk.onTab = [=] { if (desk.tabs == 2) { main->enabled = false; desk.front = dialog; } };
     const Run run = walk();
     CHECK(run.r.title == "Save changes?" && run.rep.exitCode() == 0 && noted(run, "The dialog \"Save changes?\" came up and locked the window"));
+    // It is there from the start, and another program is in front.
+    HWND first = start(), welcome = window("Welcome", {button, button}), other = window("Other", {});
+    first->popup = welcome;
+    other->ours = false;
+    desk.front = other;
+    CHECK(walk().r.title == "Welcome");
+    // The window hides and shows another one instead.
+    first = start(), welcome = window("Welcome", {button, button});
+    desk.onTab = [=] { if (desk.tabs == 2) { first->hidden = true; desk.front = welcome; } };
+    CHECK(walk().r.title == "Welcome");
 }
 
 TEST("a window that sleeps until it was left once") {
@@ -434,7 +532,12 @@ TEST("a window that sleeps until it was left once") {
     w = start();
     w->order.clear();
     run = walk();
-    CHECK(run.rep.exitCode() == 2 && run.r.notes.empty() && desk.tabs == 6);
+    CHECK(run.rep.exitCode() == 2 && run.r.notes.empty() && desk.tabs == 6 && desk.left == 1 && run.r.steps[0].uia == 0);
+    // The focus gets lost on the way. That is no sleep, and the window stays where it is.
+    w = start();
+    desk.onTab = [=] { if (desk.tabs == 2) { w->order.clear(); w->focus = 0; } };
+    run = walk();
+    CHECK(run.rep.exitCode() == 2 && desk.left == 0 && run.r.steps[0].uia == 1 && says(run, Verdict::NotChecked, "only knows as the window itself"));
 }
 
 TEST("a control that comes up late") {
@@ -481,6 +584,51 @@ TEST("the keys that open a window, and the button to press first") {
     o.dismiss = {"Skip"};
     run = walk(o);
     CHECK(run.r.title == "Main" && run.rep.exitCode() == 0 && noted(run, "There was no button \"Skip\" to press") && desk.longest < 5000);
+    // The window with the button comes up late, and the one behind it stays open.
+    main = start();
+    second = window("Second", {button, button});
+    second->nodes[1].name = L"Skip";
+    HWND third = window("Third", {button, button});
+    desk.in(5000, [=] { desk.front = second; });
+    desk.onKey = [=] { desk.front = third; };
+    run = walk(o);
+    CHECK(run.r.title == "Third" && noted(run, "Pressed \"Skip\"") && run.r.notes.size() == 1);
+    main = start();
+    main->nodes[2].name = main->nodes[3].name = L"Skip";
+    CHECK(walk(o).r.problem == "the button \"Skip\" could not be pressed, or there is more than one" && desk.tabs == 0);
+    // The keys close the window, and nothing else is there.
+    o = {};
+    o.open = keys("ctrl+w");
+    main = start();
+    desk.onRead = [=] { main->open = false; };
+    CHECK(walk(o).r.problem == "the window closed before its controls were read" && desk.reads == 2);
+}
+
+TEST("a list of controls that cannot be read") {
+    const std::string slow = "reading the list of controls took longer than 15 seconds", many = "the window shows too many elements to read them all";
+    start();
+    desk.automation = false;
+    CHECK(walk().r.problem == "UI Automation is not available" && desk.reads == 0);
+    // At the first reading, at the second one, and when the walk starts again.
+    for (int at : {1, 2, 3}) for (const auto& pair : {std::pair{Desk::Slow, slow}, std::pair{Desk::Many, many}, std::pair{Desk::Nothing, std::string("the window could not be read")}}) {
+        HWND main = start(), other = window("Other", {});
+        other->ours = false;
+        const auto answer = pair.first;
+        desk.onRead = [=] { if (desk.reads >= at) desk.answers = answer; };
+        desk.onTab = [=] { if (desk.tabs == 2) desk.front = other; };
+        const Run run = walk();
+        CHECK(run.r.problem == pair.second && desk.tabs == (at == 3 ? 2 : 0) && run.rep.exitCode() == 2 && main->open);
+        CHECK(desk.reads == at + (answer == Desk::Nothing && at != 2));
+    }
+    // One window after the other closes.
+    HWND first = start(), second = window("Second", {button, button});
+    desk.onRead = [=] { if (first->open) { first->open = false; desk.front = second; } else if (desk.reads == 3) second->open = false; };
+    CHECK(walk().r.problem == "the window closed before its controls were read");
+    // A long wait is no hanging program.
+    start();
+    Options o;
+    o.waitMs = 25000;
+    CHECK(walk(o).rep.exitCode() == 0 && desk.longest < 5000 && desk.now > 26000);
 }
 
 TEST("the command line and the keys as Windows gets them") {
@@ -511,12 +659,13 @@ TEST("everything Windows says about a control arrives") {
     w->nodes[4].framework = L"Qt";
     w->nodes[4].type = 50040;
     w->nodes[1].type = 49999;
+    w->nodes[3].place = 1;
     desk.entries = {{L"File > Open", L"Open", L"Alt+F O", L"Ctrl+O", 8}};
     const Recording r = walk().r;
     const Element &a = r.elements[2], &b = r.elements[3], &c = r.elements[4];
     CHECK(a.className == "class" && a.automationId == "id" && a.framework == "Win32" && a.accessKey == "Alt+A" && a.shortcut == "Ctrl+A" && a.help == "help" && a.name == "c2");
     CHECK(!a.enabled && a.offscreen && a.focusable && a.clickable && a.added && a.down == 3 && a.up == 4 && a.readOnly && a.command == 7 && a.popup && a.tabStop == true && a.type == Type::Button);
-    CHECK(b.enabled && !b.offscreen && !b.focusable && !b.clickable && !b.added && b.down == -1 && b.up == -1 && !b.readOnly && !b.command && !b.popup && b.tabStop == true && b.parent == 2);
+    CHECK(b.enabled && !b.offscreen && !b.focusable && !b.clickable && !b.added && b.down == -1 && b.up == -1 && !b.readOnly && b.command == 8 && !c.command && !b.popup && b.tabStop == true && b.parent == 2);
     CHECK(!c.tabStop && c.type == Type::Unknown && r.elements[1].type == Type::Unknown && r.elements[0].type == Type::Window);
     CHECK(a.rect.x == -1000000 && a.rect.y == 5 && a.rect.w == 1000000 && a.rect.h == 1000000 && b.rect.x == 10 && b.rect.w == 90 && b.rect.h == 20);
     CHECK(r.title == "Main" && r.className == "Made up" && r.window.w == 400 && r.window.h == 300);
@@ -533,6 +682,7 @@ TEST("what a key did to the text and to the picture") {
         w->spot = spot;
         const Recording r = walk().r;
         // The key that brought the focus there says nothing about either.
+        CHECK(std::all_of(r.steps.begin() + 1, r.steps.end(), [&](const Step& s) { return s.drawn == (spot == 40); }));
         CHECK(r.steps.size() > 3 && !r.steps[0].typed && !r.steps[0].drawn && r.steps[1].typed == int(types) && r.steps[1].drawn == (spot == 40) && r.steps[1].ms > 100);
     }
     // A window that moves by itself is not asked for its picture.
@@ -599,7 +749,7 @@ TEST("programs that do not start, and windows that do not come") {
     other->ours = false;
     desk.onTab = [=] { if (desk.tabs == 2) { w->stubborn = true; desk.front = other; } };
     Run run = walk();
-    CHECK(run.r.notes.empty() && desk.tabs == 2 && says(run, Verdict::NotChecked, "another window came to the front"));
+    CHECK(run.r.notes.empty() && desk.tabs == 2 && run.r.steps.size() == 2 && says(run, Verdict::NotChecked, "another window came to the front"));
     // The program has two windows, and the smaller one is in front.
     w = start();
     desk.front = window("Second", {button, button});
@@ -617,7 +767,7 @@ TEST("starting again leaves nothing behind") {
     w = start();
     w->grows = w->always = true;
     run = walk();
-    CHECK(desk.reads == 4 && run.r.elements.back().late && run.rep.exitCode() == 2);
+    CHECK(desk.reads == 4 && run.r.elements.size() == 5 && run.r.elements.back().late && !run.r.elements[3].late && run.rep.exitCode() == 2);
 }
 
 TEST("a focus that nobody knows is not a window that sleeps") {
