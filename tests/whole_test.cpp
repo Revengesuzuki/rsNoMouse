@@ -308,3 +308,13 @@ TEST("a window that closes during the walk") {
         CHECK(run.r.notes == (faulty ? std::vector<std::string>{"The window closed during the walk."} : std::vector<std::string>{}));
     }
 }
+
+TEST("a program with higher rights") {
+    for (bool faulty : {false, true}) {
+        put(button, L"Last", open(false), 10, 270);
+        if (faulty) desk.processes[10].level = 0x3000;
+        const Run run = walk();
+        CHECK(says(run, faulty ? 2 : 0, faulty ? "not checked Program program.exe\n" : "") && desk.keys.empty() == faulty);
+        CHECK(!faulty || run.r.problem.find("higher rights") != std::string::npos);
+    }
+}

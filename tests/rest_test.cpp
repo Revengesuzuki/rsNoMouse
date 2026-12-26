@@ -1097,3 +1097,28 @@ TEST("a picture with less than no width") {
     }
     CHECK(readRecording(R"({"format":1,"window":[0,0,9,9],"elements":[{"type":"Window"}],"start":{},"steps":[],"picture":{"at":[0,0,4,0]}})").picture.cols == 4);
 }
+
+TEST("a list of accepted findings that is no list, and two faults with the same words") {
+    const auto refused = [](const char* json) { try { readAccepted(json); } catch (const std::exception&) { return true; } return false; };
+    CHECK(refused(R"({"format": 1, "accepted": {}})") && refused(R"({"format": 1, "accepted": [{"verdict": "trap", "what": "", "where": "*"}]})"));
+    CHECK(refused(R"({"format": 1, "accepted": [{"what": "x", "where": "*"}]})") && refused(R"({"format": 1, "accepted": [{"verdict": "trap", "what": "x", "where": "*", "count": "2"}]})"));
+    CHECK(readAccepted("{\t\"format\":\r\n1, \"accepted\": [ ]}").empty());
+    Report rep;
+    for (Verdict v : {Verdict::Unreachable, Verdict::NoName}) { Finding f = finding(v, 1); f.what = "Button without a name"; f.where = "Window \"A\""; rep.findings.push_back(f); }
+    std::vector<Accepted> list;
+    CHECK(addAccepted(rep, list) == 2 && list.size() == 2 && list[0].count == 1);
+}
+
+TEST("an arrow alone in brackets, and Win32 inside of UI Automation") {
+    CHECK(!shortcutIn("Next (\xE2\x86\x92)").empty());
+    Recording r;
+    for (int i = 0; i < 3; i++) { Element e; e.parent = i - 1; r.elements.push_back(e); }
+    r.start.uia = 1;
+    r.start.win32 = 2;
+    CHECK(!follow(r).conflict);
+    Element other;
+    other.parent = 0;
+    r.elements.push_back(other);
+    r.start.win32 = 3;
+    CHECK(follow(r).conflict);
+}

@@ -31,6 +31,9 @@ TEST("everything UI Automation says about a control arrives") {
         CHECK(r[L"Path"].enabled && !r[L"Path"].offscreen && !r[L"Path"].focusable && !r[L"Path"].clickable && !r[L"Path"].popup && r[L"Path"].readOnly && r[L"Path"].help == L"tip");
         CHECK(r[L"Both"].help == L"help\ntip" && r[L"Both"].parent == r.find(L"Save") && r[L"Both"].popup && !r[L"Both"].readOnly && r[L"Same"].help == L"help" && !r[L"Same"].readOnly);
     }
+    // A button that opens nothing, and a box that says it only shows text but has no value to show.
+    t->expands = box->value = false;
+    CHECK(!Reader(main)[L"Save"].popup && !Reader(main)[L"Path"].readOnly);
     CHECK(clean());
     // Where one property has no answer, nothing of the one before it is taken for it.
     for (PROPERTYID none : std::initializer_list<PROPERTYID>{UIA_ClassNamePropertyId, UIA_AutomationIdPropertyId, UIA_FrameworkIdPropertyId, UIA_AccessKeyPropertyId, UIA_AcceleratorKeyPropertyId, UIA_HelpTextPropertyId, 30159, UIA_ValueIsReadOnlyPropertyId}) {
@@ -221,6 +224,10 @@ TEST("what lies over a control") {
     HWND part = window(L"part", one);
     part->rect = {140, 110, 160, 130};
     CHECK(!Reader(main)[L"one"].offscreen);
+    // Windows looks through a control that is switched off and names the window around it.
+    one->style |= WS_DISABLED;
+    CHECK(!Reader(main)[L"one"].offscreen);
+    one->style &= ~LONG_PTR(WS_DISABLED);
     // Another window of the desk is in front there. That is no fault of the control.
     HWND other = window(L"Other", nullptr);
     other->rect = {140, 110, 160, 130};

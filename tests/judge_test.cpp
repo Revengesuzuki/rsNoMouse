@@ -222,6 +222,13 @@ TEST("controls that show up late") {
     w[c].accessKey = "Alt+T";
     CHECK(is(w.run(), c, Verdict::OtherKey));
     w[c].accessKey = "";
+    // Without a name it may be a part of something that is missing as well.
+    w[b].name = "";
+    CHECK(is(w.run(), b, Verdict::Unsure) && w.run().exitCode() == 2);
+    w[b].late = false;
+    CHECK(is(w.run(), b, Verdict::NoName));
+    w[b].late = true;
+    w[b].name = "Two";
     // Something without a size was left out because nobody can see it, so the list is not worse for it.
     w[b].rect = {0, 0, 0, 0};
     CHECK(is(w.run(), c, Verdict::Unreachable));
@@ -1786,4 +1793,355 @@ TEST("a menu entry with the same name, first or later") {
         int b = w.dead(Type::Button, "Reset");
         CHECK(why(w.run(), b) == "Tab did not stop here, but a menu entry has the same name");
     }
+}
+
+// From here on: what no test noticed when a part of a condition or a statement in src/judge.cpp was taken out.
+
+static int faults(const Report& r) { return r.count(Verdict::Unreachable) + r.count(Verdict::Trap) + r.count(Verdict::NoName); }
+
+TEST("each letter counts, and each sign between them") {
+    // A tool button of Qt with no word on it says nothing about a menu.
+    for (const char* name : {"{}", "[]", "_", "More"}) {
+        FakeWindow w = twoStops();
+        const int t = w.stop(Type::Button, name), d = w.dead(Type::Button, "Reset");
+        w[t].framework = "Qt";
+        w[t].className = "QToolButton";
+        CHECK(is(w.run(), d, has(name, "More") ? Verdict::Unsure : Verdict::Unreachable));
+    }
+    // The marks for a key are no part of a name.
+    FakeWindow w = twoStops();
+    w.stop(Type::Button, "_Reset");
+    const int reset = w.dead(Type::Button, "Reset");
+    CHECK(has(why(w.run(), reset), "at another control with the same name"));
+    // Two letters are no word to go by, but one name may be the beginning of the other.
+    const auto command = [](const char* name, const char* entry) {
+        FakeWindow m = twoStops();
+        const int d = m.dead(Type::Button, name);
+        m[d].command = 71;
+        m.r.menu = {{std::string("Edit > ") + entry, entry, "", "", 71}};
+        return verdict(m.run(), d);
+    };
+    CHECK(command("Go on", "Go") == Verdict::OtherKey && command("Go", "Go on") == Verdict::OtherKey && command("Go on", "Do so") == Verdict::Unreachable);
+    CHECK(command("save{now", "My save") == Verdict::OtherKey && command("save:now", "My save") == Verdict::OtherKey);
+    // A colon at the end is no part of a name either.
+    FakeWindow f = twoStops();
+    const int find = f.dead(Type::Button, "Find:");
+    f.r.menu = {{"Edit > Find", "Find", "", "", 5}};
+    CHECK(has(why(f.run(), find), "the menu entry \"Edit > Find\" has the same name"));
+    // The number of a control further down belongs to whatever is around it.
+    FakeWindow n = twoStops();
+    const int g = n.add(Type::Group, "Tools"), in = n.dead(Type::Button, "Reset now", g);
+    n[in].framework = "Win32";
+    n[in].automationId = "71";
+    n.r.menu = {{"Edit > Reset", "Reset", "", "", 71}};
+    CHECK(is(n.run(), in, Verdict::Unreachable));
+    // Keys that only open a box are none.
+    for (const char* key : {"Up", "Down", "Left", "Right", "Alt+U"}) {
+        FakeWindow k = twoStops();
+        const int box = k.dead(Type::ComboBox, "Unit");
+        k[box].accessKey = key;
+        CHECK(is(k.run(), box, has(key, "Alt") ? Verdict::OtherKey : Verdict::Unreachable));
+    }
+    // Eight letters and a minus are no number that is made up anew.
+    Element e;
+    for (const char* id : {"settings-page-ok", "SETTINGS-PAGE-OK", "12345678-table", "12345678_abcd-x", "::::::::-1234-x"}) {
+        e.automationId = id;
+        CHECK(describe(e) == std::string("Unknown without a name, id ") + id);
+    }
+}
+
+TEST("tabs, split buttons and rows that are no controls") {
+    FakeWindow w = twoStops();
+    const int strip = w.add(Type::Tab, "Pages");
+    w.stop(Type::TabItem, "General", strip);
+    Report r = w.run();
+    CHECK(r.findings.empty() && r.controls == 3 && r.focused == 3);
+    FakeWindow n = twoStops();
+    const int nameless = n.stop(Type::Tab, "");
+    CHECK(is(n.run(), nameless, Verdict::Unsure));
+    // A button in a split button is a part of it, a split button in a group is a control.
+    FakeWindow s = twoStops();
+    const int split = s.stop(Type::SplitButton, "Send"), part = s.dead(Type::Button, "More", split);
+    CHECK(!about(s.run(), part));
+    const int group = s.add(Type::Group, "Tools"), alone = s.dead(Type::SplitButton, "Paste", group);
+    CHECK(about(s.run(), alone));
+    // Something drawn that cannot be clicked is none.
+    FakeWindow c = twoStops();
+    const int still = c.dead(Type::Custom, "Badge"), live = c.dead(Type::Custom, "Card");
+    c[live].clickable = true;
+    r = c.run();
+    CHECK(!about(r, still) && r.controls == 3 && has(why(r, live), "it reacts to a click"));
+    // An empty list of WPF that has the focus is one after all.
+    FakeWindow l = twoStops();
+    const int list = l.stop(Type::List, "Files");
+    l[list].framework = "WPF";
+    l.add(Type::Text, "end");
+    CHECK(l.run().controls == 3);
+}
+
+TEST("where the text of a nameless control comes from") {
+    for (Type t : {Type::Image, Type::Text}) for (const char* name : {"icon", ""}) {
+        FakeWindow w = twoStops();
+        const int b = w.stop(Type::Button, "");
+        w.add(t, name, b);
+        CHECK(is(w.run(), b, t == Type::Text && *name ? Verdict::Unsure : Verdict::NoName));
+    }
+    FakeWindow w = twoStops();
+    const int list = w.stop(Type::List, ""), own = w.stop(Type::Custom, "");
+    w.add(Type::Text, "Row", list);
+    w[own].clickable = true;
+    Report r = w.run();
+    CHECK(has(why(r, list), "may read what is inside") && has(why(r, own), "may read what is inside"));
+    // Only what stands between the signs of HTML goes, and only if it is HTML.
+    const auto shown = [](const char* help) {
+        FakeWindow h = twoStops();
+        const int b = h.stop(Type::Button, "");
+        h[b].help = help;
+        return why(h.run(), b);
+    };
+    CHECK(has(shown("<!-- note -->Open <b>it</b>"), "\"Open it\"") && has(shown("File > Open"), "\"File > Open\"") && has(shown("a <{b}> c"), "\"a <{b}> c\""));
+}
+
+TEST("what else is around a control that keeps Tab") {
+    // The button in the box is no other control.
+    FakeWindow w;
+    const int box = w.stop(Type::Edit, "Notes");
+    w.swallows = {box};
+    w.now = box;
+    w.add(Type::Button, "Clear", box);
+    CHECK(w.run().count(Verdict::Trap) == 0);
+    // Every control has had the focus. There is nothing left to count.
+    FakeWindow a;
+    const int first = a.stop(Type::Button, "One");
+    a.stop(Type::Button, "Two");
+    const int keeps = a.stop(Type::Edit, "Notes");
+    a.now = first;
+    a.swallows = {keeps};
+    Report r = a.run();
+    CHECK(is(r, keeps, Verdict::Trap) && r.findings.size() == 1);
+    // A table that draws something else each time is a doubt and nothing more.
+    FakeWindow t = twoStops();
+    const int table = t.stop(Type::Table, "Cells");
+    t.inside[table] = 1000;
+    r = t.run();
+    CHECK(is(r, table, Verdict::Unsure) && faults(r) == 0);
+    // From the last cell, Shift+Tab goes to a box outside, and that keeps it as well.
+    FakeWindow c = twoStops();
+    const int grid = c.add(Type::DataGrid, "Cells"), cell = c.stop(Type::DataItem, "A1", grid), out = c.stop(Type::Edit, "Notes");
+    c.leaves[cell] = Key::ShiftTab;
+    c.jumpBack[cell] = out;
+    c.swallows = {out};
+    CHECK(has(why(c.run(), cell), "Shift+Tab does") && !about(c.run(), grid));
+    // Two editors that let Tab go after the same key.
+    for (const char* name : {"monaco inputarea", "cm-content x", "other"}) {
+        FakeWindow m = twoStops();
+        const int e = m.stop(Type::Edit, "Code");
+        m.swallows = {e};
+        m[e].className = name;
+        m.dead(Type::Button, "Run");
+        bool hint = false;
+        for (const Finding& f : m.run().findings) hint |= has(f.why, "try --leave ctrl+m");
+        CHECK(hint == !has(name, "other"));
+    }
+    // The keys of the user were used on the way there and on the way back.
+    FakeWindow k = twoStops();
+    const int e = k.stop(Type::Edit, "Code");
+    k.swallows = {e};
+    k.opens = {e};
+    k.r.leave = "ctrl+m";
+    CHECK(k.run().count(Verdict::OtherKey) == 1);
+}
+
+TEST("walks that end in some other way") {
+    CHECK(judge(Recording{}).exitCode() == 2 && has(judge(Recording{}).findings.at(0).why, "no window was read"));
+    // More controls than keys.
+    FakeWindow many;
+    for (int i = 0; i < 700; i++) many.stop(Type::Button, "B" + std::to_string(i));
+    Report r = many.run();
+    CHECK(r.exitCode() == 2 && !r.complete && r.findings.size() == 1 && has(r.findings[0].why, "did not end within 600 keys"));
+    // The focus is on something that nobody knows, three times.
+    Recording lost = twoStops().r;
+    for (int i = 0; i < 3; i++) { Step s; s.key = Key::Tab; s.strange = true; lost.steps.push_back(s); }
+    r = judge(lost);
+    CHECK(has(r.findings.at(0).why, "the focus is on something outside the list"));
+    // A menu bar that Tab never leaves, and one entry before another window came.
+    FakeWindow bar;
+    bar.stop(Type::MenuBar, "Menu");
+    CHECK(has(bar.run().findings.at(0).why, "the keyboard stayed inside a menu"));
+    FakeWindow away;
+    away.stop(Type::MenuItem, "File");
+    away.stop(Type::Button, "OK");
+    away.awayAt = 1;
+    CHECK(has(away.run().findings.at(0).why, "another window came to the front"));
+    // The opening keys changed nothing. That is only a fault of the keys if a menu is open.
+    FakeWindow same = twoStops();
+    same.r.sameWindow = true;
+    CHECK(same.run().exitCode() == 0);
+    Recording open = same.r;
+    open.start.menu = true;
+    CHECK(has(judge(open).findings.at(0).why, "picked nothing in it"));
+    // One reason is enough for an unfinished walk, and for a window without controls.
+    FakeWindow none = twoStops();
+    none.now = -1;
+    none.awayAt = 0;
+    CHECK(none.run().count(Verdict::NotChecked) == 1);
+    FakeWindow empty;
+    empty.add(Type::Pane, "");
+    allDrawn(empty, 0, 0, 100, 100);
+    CHECK(empty.run().count(Verdict::NotChecked) == 1);
+}
+
+TEST("a dialog of a web page and what is in it") {
+    FakeWindow w;
+    const int page = w.add(Type::Document, "Page"), d = w.add(Type::Window, "Cookies", page);
+    for (int i : {page, d}) w[i].framework = "Chrome";
+    w.stop(Type::Button, "Accept", d);
+    w.stop(Type::Button, "", d);
+    w[w.add(Type::Button, "Off", d)].enabled = false;
+    w[w.add(Type::Button, "Dull", d)].clickable = false;
+    w[w.add(Type::Hyperlink, "Read", d)].clickable = true;
+    w.dead(Type::Button, "Behind", page);
+    w.order.push_back(7);
+    Report r = w.run();
+    std::string said;
+    for (const Finding& f : r.findings) if (f.verdict == Verdict::NotChecked) said += f.why + "\n";
+    CHECK(said.ends_with("--dismiss presses a button before the walk, here there are \"Accept\"\n"));
+    CHECK(has(said, "among it 1 control."));
+    // Most of the window is drawn by itself. That is still one line.
+    allDrawn(w, 0, 0, 100, 100);
+    CHECK(w.run().count(Verdict::NotChecked) == 1);
+    // A group that has every stop in it is no dialog.
+    FakeWindow g;
+    const int group = g.add(Type::Group, "Form");
+    g[group].framework = "Chrome";
+    g.stop(Type::Button, "One", group);
+    g.stop(Type::Button, "Two", group);
+    const int behind = g.dead(Type::Button, "Behind");
+    CHECK(is(g.run(), behind, Verdict::Unreachable));
+}
+
+TEST("what has to be around an area that draws itself") {
+    // 0 nothing in it, 1 a text, 2 a row that had the focus, 3 nothing in it, but one of the two others was left out.
+    for (int kind = 0; kind < 4; kind++) {
+        FakeWindow w;
+        const int a = w.stop(Type::Button, "One"), b = kind == 3 ? w.dead(Type::Button, "Two") : w.stop(Type::Button, "Two"), map = w.stop(Type::Pane, "Map");
+        w[a].rect = {0, 0, 40, 40};
+        w[b].rect = {40, 0, 40, 40};
+        w[map].rect = {0, 40, 800, 760};
+        if (kind == 1) w[w.add(Type::Text, "Legend", map)].rect = {0, 40, 40, 40};
+        if (kind == 2) w[w.stop(Type::ListItem, "Row", map)].rect = {0, 40, 40, 40};
+        allDrawn(w, 0, 0, 100, 100);
+        const Report r = w.run();
+        CHECK(is(r, map, Verdict::Unsure) == (kind < 2) && r.count(Verdict::NotChecked) == (kind >= 2));
+    }
+}
+
+TEST("groups of buttons, once more") {
+    const auto closed = [](auto&& change) {
+        FakeWindow w = twoStops();
+        const int bar = w.add(Type::ToolBar, "Tools"), a = w.dead(Type::Button, "Cut", bar), b = w.dead(Type::Button, "Copy", bar);
+        change(w, a, b);
+        return std::pair{w.run(), bar};
+    };
+    auto [keys, bar] = closed([](FakeWindow& w, int a, int b) { w[a].accessKey = "Alt+C"; w[b].accessKey = "Alt+O"; });
+    CHECK(is(keys, bar, Verdict::OtherKey) && has(why(keys, bar), "for example Alt+C for Button \"Cut\""));
+    CHECK(has(why(closed([](FakeWindow& w, int a, int b) { w[a].shortcut = "Ctrl+X"; w[b].shortcut = "Ctrl+C"; }).first, bar), "for example Ctrl+X for Button \"Cut\""));
+    const auto entry = [](const char* path, const char* name, int id) { return MenuEntry{path, name, "", "", id}; };
+    CHECK(has(why(closed([&](FakeWindow& w, int, int) { w.r.menu = {entry("File > Open", "Open", 1)}; }).first, bar), "No other key and no menu entry was found for Button \"Cut\", Button \"Copy\""));
+    CHECK(has(why(closed([&](FakeWindow& w, int a, int) { w[a].name = ""; w.r.menu = {entry("File > entry 1", "", 1), entry("Edit > Copy", "Copy", 2)}; }).first, bar), "was found for Button without a name"));
+    // The first entry with the name is the one that is named.
+    FakeWindow m = twoStops();
+    const int d = m.dead(Type::Button, "Find");
+    m.r.menu = {entry("Edit > Find", "Find", 1), entry("View > Find", "Find", 2)};
+    CHECK(has(why(m.run(), d), "\"Edit > Find\""));
+    // After a control that was missing from the list, the buttons of the bar are named and not the bar.
+    FakeWindow l = twoStops();
+    l[2].late = true;
+    const int t = l.add(Type::ToolBar, "Tools"), a = l.dead(Type::Button, "Cut", t), b = l.dead(Type::Button, "Copy", t);
+    CHECK(l.run().findings.back().also == std::vector<int>({a, b}));
+    // Two that only share a line are both named.
+    FakeWindow q = twoStops();
+    q[2].late = true;
+    const int close = q.dead(Type::Button, "Close"), flo = q.dead(Type::Button, "Float");
+    q[close].className = q[flo].className = "QDockWidgetTitleButton";
+    CHECK(q.run().findings.back().also == std::vector<int>({close, flo}));
+    // A toolbar in a list stands for itself.
+    FakeWindow in = twoStops();
+    const int list = in.stop(Type::List, "Files"), tools = in.add(Type::ToolBar, "Tools", list);
+    in.dead(Type::Button, "Cut", tools);
+    Report r = in.run();
+    CHECK(about(r, tools) && !about(r, list));
+    // Only radio buttons lead to radio buttons.
+    FakeWindow o;
+    const int g = o.add(Type::Group, "Size");
+    o.stop(Type::Button, "OK", g);
+    o.stop(Type::Button, "Cancel", g);
+    const int radio = o.dead(Type::RadioButton, "Small", g);
+    CHECK(is(o.run(), radio, Verdict::Unreachable));
+}
+
+TEST("digits, menus and what looks like them") {
+    // Ten labels are no number pad, and a box next to ten buttons is no key of it.
+    for (Type t : {Type::Text, Type::Button}) {
+        FakeWindow w = twoStops();
+        const int pad = w.add(Type::Pane, "Pad");
+        for (char c = '0'; c <= '9'; c++) w[w.dead(t, std::string(1, c), pad)].rect.x = 200 + 30 * (c - '0');
+        const int plus = w.dead(Type::Button, "+", pad), box = w.dead(Type::CheckBox, "Degrees", pad);
+        const Report r = w.run();
+        CHECK(is(r, box, Verdict::Unreachable) && is(r, plus, Verdict::Unreachable) == (t == Type::Text));
+    }
+    // A text in a menu bar is no entry.
+    FakeWindow w = twoStops();
+    const int bar = w.add(Type::MenuBar, "Menu");
+    w.add(Type::Text, "Version 2", bar);
+    const int reset = w.dead(Type::Button, "Reset");
+    CHECK(is(w.run(), reset, Verdict::Unreachable));
+    // Only a button of Qt that is a tool button may have a menu without saying so. In a web page not even one that says so.
+    struct { Type type; const char *framework, *className; bool popup, menu; } cases[] = {
+        {Type::Button, "Qt", "QToolButton", false, true}, {Type::Button, "Qt", "QPushButton", false, false}, {Type::Button, "Win32", "MyToolButton", false, false},
+        {Type::CheckBox, "Qt", "QToolButton", false, false}, {Type::Button, "Win32", "", true, true}, {Type::Button, "Gecko", "", true, false}, {Type::Button, "Chrome", "", true, false}};
+    for (const auto& c : cases) {
+        FakeWindow m = twoStops();
+        const int b = m.stop(c.type, "More"), d = m.dead(Type::Button, "Reset");
+        m[b].framework = c.framework;
+        m[b].className = c.className;
+        m[b].popup = c.popup;
+        CHECK(is(m.run(), d, c.menu ? Verdict::Unsure : Verdict::Unreachable));
+    }
+    // An entry that is switched off does nothing for the button.
+    for (bool on : {true, false}) {
+        FakeWindow m = twoStops();
+        const int e = m.add(Type::MenuItem, "Reset"), d = m.dead(Type::Button, "Reset");
+        m[e].enabled = on;
+        CHECK(is(m.run(), d, on ? Verdict::Unsure : Verdict::Unreachable));
+    }
+    // The title bar that follows belongs to another window.
+    FakeWindow dock = twoStops();
+    const int panel = dock.add(Type::Window, "Layers"), in = dock.dead(Type::Button, "Add", panel);
+    dock.add(Type::TitleBar, "");
+    CHECK(is(dock.run(), in, Verdict::Unreachable) && !about(dock.run(), panel));
+}
+
+TEST("things that can be clicked in one another") {
+    // Drawn things in a button and a button with the same name belong to it.
+    FakeWindow w = twoStops();
+    const int b = w.stop(Type::Button, "Send"), c = w.dead(Type::Custom, "arrow", b);
+    w[c].clickable = true;
+    CHECK(!about(w.run(), c));
+    const int d = w.dead(Type::Button, "Share"), e = w.dead(Type::Button, "Share", d);
+    w[e].rect = {600, 600, 50, 20};
+    Report r = w.run();
+    CHECK(about(r, d) && about(r, d)->count == 2 && !about(r, e));
+    // An area counts as one around other controls only if they have a name and can be clicked.
+    for (int kind = 0; kind < 3; kind++) {
+        FakeWindow a = twoStops();
+        const int card = a.dead(Type::Button, "Card"), in = a.dead(kind == 1 ? Type::Text : Type::Group, kind == 2 ? "" : "Title", card);
+        a[in].clickable = kind != 1;
+        CHECK(is(a.run(), card, kind ? Verdict::Unreachable : Verdict::Unsure));
+    }
+    FakeWindow k = twoStops();
+    const int esc = k.dead(Type::Button, "Close"), ok = k.dead(Type::Button, "Go");
+    k[esc].shortcut = "Esc";
+    k[ok].shortcut = "Enter";
+    CHECK(has(why(k.run(), esc), "in a Windows dialog Esc presses it") && has(why(k.run(), ok), "in a Windows dialog Enter presses it"));
 }

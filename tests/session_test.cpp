@@ -777,3 +777,23 @@ TEST("a focus that nobody knows is not a window that sleeps") {
     CHECK(run.r.start.strange && run.r.start.uia == -1 && run.r.notes.empty() && run.rep.exitCode() == 2);
     CHECK(run.r.steps.size() == 10 && run.r.steps[0].win32 == 1 && run.r.steps[0].strange);
 }
+
+TEST("another window of the program that locks nothing is no dialog") {
+    HWND main = start(), notes = window("Notes", {button});
+    desk.onTab = [=] { if (desk.tabs == 2) desk.front = notes; };
+    const Run run = walk();
+    CHECK(run.r.title == "Main" && noted(run, "Another window (\"Notes\") came to the front") && run.rep.exitCode() == 0 && desk.front == main);
+}
+
+TEST("the focus goes through two other controls first") {
+    HWND w = start();
+    desk.onTab = [=] {
+        if (desk.tabs != 1) return;
+        const int last = w->focus;
+        w->focus = 4;
+        desk.in(80, [=] { w->focus = 3; });
+        desk.in(120, [=] { w->focus = last; });
+    };
+    const Run run = walk();
+    CHECK(run.r.steps[0].uia == 1 && run.rep.exitCode() == 0);
+}
