@@ -513,11 +513,17 @@ static std::vector<std::uint32_t> decoded(const std::string& png, int w, int h) 
         if (s < 256) { raw += char(s); continue; }
         auto more = [&](unsigned c, unsigned group) { const int extra = c < 2 * group ? 0 : int(c / group) - 1; return ((c - unsigned(extra) * group) << extra) + take(extra); };
         const size_t length = s == 285 ? 258 : more(s - 257, 4) + 3, back = more(code(5), 2) + 1;
-        if (back > raw.size()) throw std::runtime_error("points before the start");
+        if (s > 285 || (s == 284 && length == 258)) throw std::runtime_error("no such length");
+        if (back > 32768 || back > raw.size()) throw std::runtime_error("points too far back");
         for (size_t i = 0; i < length; i++) raw += raw[raw.size() - back];
     }
     const size_t row = size_t(w) * 3 + 1;
     if (raw.size() != row * size_t(h)) throw std::runtime_error("wrong size");
+    // The check sum starts at the next whole byte.
+    std::uint64_t low = 1, high = 0;
+    for (char c : raw) { low += static_cast<unsigned char>(c); high = (high + low) % 65521; }
+    const size_t sum = from + (bit + 7) / 8;
+    if ((byte(sum) << 24 | byte(sum + 1) << 16 | byte(sum + 2) << 8 | byte(sum + 3)) != (unsigned(high) << 16 | unsigned(low % 65521))) throw std::runtime_error("wrong check sum");
     std::vector<std::uint32_t> out;
     for (size_t y = 0; y < size_t(h); y++) for (size_t x = 0; x < size_t(w); x++) {
         std::uint32_t c = 0;
@@ -543,6 +549,131 @@ TEST("another program can read the picture") {
         for (int k = 0; k < row; k++) p.pixels.push_back(rnd() & 0xFFFFFF);
         for (int k = 0; k < row * 2; k++) p.pixels.push_back((p.pixels[size_t(k)] * 2 & 0xFEFEFE));
         CHECK(decoded(writePng(p), p.w, p.h) == p.pixels);
+    }
+    // In a single row nothing is subtracted, so the distance can be chosen to the byte: 32768 is the last one allowed.
+    for (int back : {32767, 32768, 32769}) {
+        std::string bytes;
+        for (int k = 0; k < 60000; k++) bytes += k < back ? char(rnd() & 255) : bytes[size_t(k - back)];
+        Image p{0, 0, 20000, 1, {}};
+        for (size_t k = 0; k < bytes.size(); k += 3) p.pixels.push_back(std::uint32_t(static_cast<unsigned char>(bytes[k])) << 16 | std::uint32_t(static_cast<unsigned char>(bytes[k + 1])) << 8 | static_cast<unsigned char>(bytes[k + 2]));
+        CHECK(decoded(writePng(p), p.w, p.h) == p.pixels);
+    }
+    // Black up to the last pixel, so the only repeat has every length from 1 to past 258, the longest one there is.
+    for (int width = 1; width < 100; width++) for (std::uint32_t end : {0x000001, 0x000100, 0x010000}) {
+        Image p{0, 0, width, 1, std::vector<std::uint32_t>(size_t(width), 0)};
+        p.pixels.back() = end;
+        CHECK(decoded(writePng(p), p.w, p.h) == p.pixels);
+    }
+    // An empty window of 2.4 million bytes.
+    CHECK(writePng({0, 0, 1000, 800, std::vector<std::uint32_t>(800000, 0xF0F0F0)}).size() < 30000);
+}
+
+// What drawFindings should make of one control, worked out for every pixel by itself.
+struct Marked { Rect control; Verdict verdict; Rect label; std::string number; };
+static void paint(Image& im, const std::vector<Marked>& all) {
+    static const char* const digits[7] = {
+        ".###. ..#.. .###. ##### ...#. ##### ..##. ##### .###. .###.",
+        "#...# .##.. #...# ...#. ..##. #.... .#... ....# #...# #...#",
+        "#..## ..#.. ....# ..#.. .#.#. ####. #.... ...#. #...# #...#",
+        "#.#.# ..#.. ...#. ...#. #..#. ....# ####. ..#.. .###. .####",
+        "##..# ..#.. ..#.. ....# ##### ....# #...# .#... #...# ....#",
+        "#...# ..#.. .#... #...# ...#. #...# #...# .#... #...# ...#.",
+        ".###. .###. ##### .###. ...#. .###. .###. .#... .###. .##.."};
+    auto colour = [](Verdict v) { return v == Verdict::Accepted ? 0x5F6670u : v == Verdict::Unsure ? 0xB35900u : 0xC8102Eu; };
+    for (int row = 0; row < im.h; row++) for (int col = 0; col < im.w; col++) {
+        const int x = im.x + col, y = im.y + row;
+        std::uint32_t& out = im.pixels[size_t(row) * size_t(im.w) + size_t(col)];
+        for (const Marked& m : all) {
+            const int left = std::max(m.control.x - 3, im.x), top = std::max(m.control.y - 3, im.y), right = std::min(m.control.right() + 3, im.x + im.w) - 1, bottom = std::min(m.control.bottom() + 3, im.y + im.h) - 1;
+            const int line = m.verdict == Verdict::Unsure || m.verdict == Verdict::Accepted ? 2 : 3, gap = m.verdict == Verdict::Accepted ? 2 : m.verdict == Verdict::Unsure ? 6 : 0;
+            const int updown = std::min(y - top, bottom - y), deep = std::min({x - left, right - x, updown});
+            if (deep < 0 || deep > line) continue;
+            const bool on = deep < line && (!gap || (updown < line ? x - left : y - top) / gap % 2 == 0);
+            out = on ? colour(m.verdict) : 0xFFFFFF; // one white pixel inside the line
+        }
+        for (const Marked& m : all) {
+            const int dx = x - m.label.x, dy = y - m.label.y;
+            if (dx < 0 || dy < 0 || dx >= m.label.w || dy >= m.label.h) continue;
+            out = colour(m.verdict);
+            const int at = (dx - 4) / 12, inside = (dx - 4) % 12 / 2; // two pixels for each dot, one dot between digits
+            if (dx >= 4 && dy >= 3 && dy < 17 && at < int(m.number.size()) && inside < 5 && digits[(dy - 3) / 2][(m.number[size_t(at)] - '0') * 6 + inside] == '#') out = 0xFFFFFF;
+        }
+    }
+}
+static Finding finding(Verdict v, int element) { Finding f{}; f.verdict = v; f.element = element; return f; }
+
+TEST("the picture to the pixel") {
+    const Image dark{50, 60, 320, 260, std::vector<std::uint32_t>(320 * 260, 0x102030)};
+    // Twelve controls, so that every digit comes up. The last column and the last row are cut off by the window.
+    Recording r;
+    r.window = {50, 60, 320, 260};
+    r.shot = dark;
+    r.elements.push_back({}); // the window, and no reason to put a number elsewhere
+    r.elements[0].rect = r.window;
+    Report rep;
+    std::vector<Marked> all;
+    for (int i = 0; i < 12; i++) {
+        Element e;
+        e.parent = 0;
+        e.type = Type::Button;
+        e.rect = {70 + i % 4 * 90, 100 + i / 4 * 100, 50, 25 + i};
+        const Verdict v = i < 5 ? Verdict::Unreachable : i < 9 ? Verdict::Unsure : Verdict::Accepted;
+        r.elements.push_back(e);
+        rep.findings.push_back(finding(v, i + 1));
+        const std::string number = std::to_string(i + 1);
+        all.push_back({e.rect, v, {e.rect.x - 3, e.rect.y - 23, int(number.size()) * 12 + 6, 20}, number});
+    }
+    Image want = dark;
+    paint(want, all);
+    CHECK(drawFindings(r, rep).pixels == want.pixels);
+
+    // One control with a text in the way, then with two, and so on. The number goes round it.
+    r.elements.resize(1);
+    const Rect control{200, 180, 60, 30};
+    const Rect places[] = {{197, 157, 18, 20}, {245, 157, 18, 20}, {197, 213, 18, 20}, {245, 213, 18, 20}, {263, 177, 18, 20}, {179, 177, 18, 20}};
+    for (size_t blocked = 0; blocked <= std::size(places); blocked++) {
+        Element e;
+        e.parent = 0;
+        e.type = Type::Button;
+        e.rect = control;
+        r.elements.push_back(e);
+        Report one;
+        one.findings.push_back(finding(Verdict::Unreachable, int(r.elements.size()) - 1));
+        want = dark;
+        // With a text in all six places the first one has to do.
+        paint(want, {{control, Verdict::Unreachable, places[blocked % std::size(places)], "1"}});
+        CHECK(drawFindings(r, one).pixels == want.pixels);
+        if (blocked == std::size(places)) break;
+        r.elements.back().type = Type::Text;
+        r.elements.back().rect = {places[blocked].x + 9, places[blocked].y + 9, 2, 2};
+    }
+
+    // A window too small for any number, and the finding is about the window itself.
+    r.elements.resize(1);
+    r.shot = {50, 60, 16, 16, std::vector<std::uint32_t>(256, 0x102030)};
+    r.elements[0].rect = {50, 60, 16, 16};
+    Report whole;
+    whole.findings.push_back(finding(Verdict::Unsure, 0));
+    want = r.shot;
+    paint(want, {{r.elements[0].rect, Verdict::Unsure, {50, 60, 18, 20}, "1"}});
+    CHECK(drawFindings(r, whole).pixels == want.pixels && whole.findings[0].mark == 1);
+}
+
+TEST("a saved walk is drawn as boxes") {
+    Recording r;
+    r.window = {50, 60, 100, 80};
+    r.picture = {58, 68, 3, 2, {true, false, true, true, true, false}};
+    for (Rect box : {Rect{50, 60, 100, 80}, Rect{100, 100, 20, 10}, Rect{110, 105, 30, 20}, Rect{60, 110, 30, 20}}) { r.elements.push_back({}); r.elements.back().rect = box; }
+    r.elements[3].offscreen = true;
+    Report none;
+    const Image im = drawFindings(r, none);
+    CHECK(im.x == 50 && im.y == 60 && im.w == 100 && im.h == 80);
+    for (int y = 60; y < 140; y++) for (int x = 50; x < 150; x++) {
+        auto edge = [&](const Rect& b) { return x >= b.x && x < b.right() && y >= b.y && y < b.bottom() && (x == b.x || x == b.right() - 1 || y == b.y || y == b.bottom() - 1); };
+        const int col = x < 58 ? -1 : (x - 58) / 8, row = y < 68 ? -1 : (y - 68) / 8;
+        const bool busy = col >= 0 && row >= 0 && col < 3 && row < 2 && r.picture.busy[size_t(row * 3 + col)];
+        const std::uint32_t want = edge(r.elements[1].rect) || edge(r.elements[2].rect) ? 0xA0A8B4 : busy ? 0xE4E8EE : 0xFFFFFF;
+        if (im.pixels[size_t(y - 60) * 100 + size_t(x - 50)] != want) { CHECK(!"the pixel as expected"); return; }
     }
 }
 
@@ -586,7 +717,7 @@ TEST("where the numbers go") {
     w[a].accessKey = "";
     w[b].name = "";
     w.order.push_back(b);
-    for (auto [width, height] : {std::pair(0, 10), std::pair(10, 0), std::pair(10, 10)}) {
+    for (auto [width, height] : {std::pair(0, 10), std::pair(10, 0), std::pair(1, 10), std::pair(10, 1), std::pair(10, 10)}) {
         w[b].rect = {700, 100, width, height};
         Report flat = w.run();
         drawFindings(w.r, flat);
@@ -610,19 +741,24 @@ TEST("where the numbers go") {
     CHECK(at(free, 299, 312) == red && at(free, 300, 312) == 0xFFFFFF && at(free, 383, 312) == 0xFFFFFF && at(free, 340, 326) == red);
 
     // Windows without a size, or with one that no screen has.
-    const struct { int width, height; bool drawn; } sizes[] = {{0, 5, false}, {5, 0, false}, {-5, -5, false}, {20001, 1, false}, {1, 20001, false}, {20000, 1, true}, {1, 20000, true}, {10000, 6001, false}};
+    const struct { int width, height; bool drawn; } sizes[] = {{0, 5, false}, {5, 0, false}, {-5, -5, false}, {-5, 5, false}, {5, -5, false}, {20001, 1, false}, {1, 20001, false}, {20000, 1, true}, {1, 20000, true}, {10000, 6001, false}};
     for (const auto& size : sizes) {
         Recording bare;
         bare.window = {0, 0, size.width, size.height};
         Report none;
-        CHECK(drawFindings(bare, none).pixels.empty() == !size.drawn);
+        const Image im = drawFindings(bare, none);
+        CHECK(im.pixels.empty() == !size.drawn && (im.w > 0) == size.drawn && (im.h > 0) == size.drawn);
     }
     // Colours that hardly differ are nothing drawn.
-    for (int step : {24, 25}) {
-        Image page{0, 0, 8, 8, std::vector<std::uint32_t>(64, 0x808080)};
-        page.pixels[27] += std::uint32_t(step);
+    for (int step : {24, 25}) for (int shift : {0, 8, 16}) for (std::uint32_t base : {0x808080, 0x818181}) {
+        Image page{0, 0, 8, 8, std::vector<std::uint32_t>(64, base)};
+        page.pixels[27] += std::uint32_t(step) << shift;
         CHECK(busyCells(page).busy == std::vector<bool>({step == 25}));
     }
+    // Two steps of 20 are one of 40, counted from the edge of the cell.
+    Image slope{0, 0, 8, 8, {}};
+    for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) slope.pixels.push_back(0x808080 + std::uint32_t(std::min({x, y, 2})) * 20);
+    CHECK(busyCells(slope).busy == std::vector<bool>({true}));
 }
 
 TEST("the taskbar in front of a window") {
