@@ -79,7 +79,7 @@ if(WIN32)
   if(MINGW)
     target_link_options(planted PRIVATE -municode -static)
   endif()
-  foreach(mode good faults page trap editor held canvas painting hang greeting menu commands welcome loading visitor asleep keeper described locked proxy minimizer)
+  foreach(mode good faults page trap editor held canvas painting hang greeting menu commands welcome loading visitor asleep keeper described locked proxy minimizer letters clock closing palette)
     add_test(NAME planted-${mode} COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DPLANTED=$<TARGET_FILE:planted>
       -DMODE=${mode} -P ${CMAKE_SOURCE_DIR}/tests/planted.cmake)
     # The window needs the keyboard for itself.

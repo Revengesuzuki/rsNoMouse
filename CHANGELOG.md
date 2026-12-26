@@ -24,6 +24,7 @@ Fixes only, no new options.
 - `--record -` and `--accept-new -` are refused. The report ended up in the same output and spoiled the file.
 - Two versions of the Action in one job no longer share a build. The second one ran the program of the first.
 - The Action leaves the output `report` empty if there is no report.
+- With `CMAKE_GENERATOR` set for the job, to Ninja for example, the Action built the program and then looked for it in the wrong folder. The place is fixed now, and `CMAKE_BUILD_TYPE` of the job no longer counts.
 - Annotations no longer say `in window ""` or name the window twice.
 - "1 controls" and "0 more buttons" are gone from the report.
 - `--open "alt+f04"` got past the check for Alt+F4 and closed the window. F keys with a zero in front are refused now.

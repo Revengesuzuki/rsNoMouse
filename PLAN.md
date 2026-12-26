@@ -26,9 +26,10 @@ All of it waits for the run before 0.4.4:
 
 - a second `--leave` key after another window came up, with the new planted window `minimizer`
 - a missing program as exit code 3, and the new list taking the place of the old one, on a real Windows (Wine did both)
-- the changed Action: a folder for each version, the empty output `report`
+- the changed Action: a folder for each version, the empty output `report`, and the place of the program with another generator. Only its two calls of CMake ran, on Linux
 - everything that changed in `win` since 0.4.3. The changelog lists it, and Linux only shows what the code makes of an answer
-- a taskbar on a second screen, and a menu with letters other than A to Z. The planted windows have neither
+- the four newest planted windows: `letters` (a menu with letters other than A to Z), `clock` (a second taskbar), `closing` (the window closes during the walk) and `palette` (nobody asks a window next door for its keys). No Windows compiler has seen them yet
+- what no planted window shows: a program or a window that takes seconds for each answer, more than 25 keys for `--open`, a focus that only Win32 knows, and everything that needs a very bad moment. The first two would cost about half a minute each
 - the build with Visual Studio, and `tests/options.cmake`, `files.cmake`, `action.cmake` and `measure.cmake` there
 
 ## Next
