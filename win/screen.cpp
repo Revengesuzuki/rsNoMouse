@@ -36,6 +36,7 @@ bool Program::start(const std::wstring& commandLine, std::string& error) {
     std::wstring line = commandLine;
     if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) {
         DWORD e = GetLastError();
+        missing_ = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND;
         error = e == ERROR_ELEVATION_REQUIRED ? "the program asks for administrator rights" : "the program did not start (Windows error " + std::to_string(e) + ")";
         return false;
     }

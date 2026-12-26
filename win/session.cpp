@@ -12,6 +12,7 @@
 #include <chrono>
 #include <future>
 #include <memory>
+#include <stdexcept>
 #include <thread>
 
 namespace nomouse {
@@ -152,7 +153,8 @@ public:
             if (quiet) before = screen::shoot(window_);
             const ULONGLONG sent = GetTickCount64();
             int from = r_.steps.empty() ? r_.start.uia : r_.steps.back().uia;
-            if (k == Key::Leave) for (const Chord& c : o_.leave) { send(c); Sleep(100); }
+            // The first of several keys may already bring up another window.
+            if (k == Key::Leave) for (const Chord& c : o_.leave) { if (GetForegroundWindow() != window_) break; send(c); Sleep(100); }
             else screen::press(codes(k));
             Step s = settle(k);
             s.ms = int(GetTickCount64() - sent);
@@ -389,7 +391,10 @@ Recording recordProgram(const std::vector<std::string>& command, const Options& 
     size_t slash = command[0].find_last_of("/\\");
     r.program = slash == std::string::npos ? command[0] : command[0].substr(slash + 1);
     const std::string name = r.program;
-    if (!work->program.start(line, r.problem)) return r;
+    if (!work->program.start(line, r.problem)) {
+        if (work->program.missing()) throw std::runtime_error("cannot find the program " + command[0]);
+        return r;
+    }
     screen::alive();
     std::promise<void> done;
     auto finished = done.get_future();

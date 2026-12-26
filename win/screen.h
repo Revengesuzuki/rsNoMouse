@@ -35,11 +35,13 @@ public:
     Program(const Program&) = delete;
     Program& operator=(const Program&) = delete;
     bool start(const std::wstring& commandLine, std::string& error);
+    bool missing() const { return missing_; }    // it did not start because there is no such file
     bool owns(HWND w);
     HWND mainWindow();
     void stop();                     // may be called from another thread
 private:
     HANDLE job_ = nullptr, process_ = nullptr;
+    bool missing_ = false;
 };
 
 // Calls into a program that hangs never come back. Whoever waits for us can ask how long we have been quiet.
