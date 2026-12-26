@@ -470,3 +470,19 @@ Nothing ran on GitHub or on Windows, and no program was walked. `src/judge.cpp`,
 - The output `result` of the Action is 3 for files too, and `--help` says what `--record` is for.
 
 No new fault was found in `judge.cpp`. 151 tests in `tests` pass with GCC and Clang, with GCC also with the address checks.
+
+## Rule 17, one fault, and the four windows again, 26 December, late night
+
+Nothing ran on GitHub or on Windows, and no program was walked. `src` and `tests/options.cmake` were not changed.
+
+**Rule 17.** Seven Windows runs still had their files, with 209 of the saved walks. Judged by `d67d813` and by the draft they give the same exit codes, reports, JSON and pictures. The question from "The other half of `win` on Linux" was whether a new control is ever taken for an old one with the same kind, name and size.
+
+- Once it was. In a web page Tab opens a palette, goes through "Yellow", "Orange", "Green" and so on, and then opens the next one. That one has an "Orange" as well. The walk wrote down the first "Orange" again, three pixels away from the "Red" that had the focus before, and both are 22 pixels wide. Two buttons of one row cannot lie like that. So the round counted as finished after 27 stops, and the report said that Tab goes round in a loop and never returns to 8 controls.
+- The ids of that toolkit do not change. The size is only there for toolkits that give out a new id with every question, so the tool now asks for the focus a second time. If the id is still the same, the control is a new one. The test was there first and failed.
+- The place still counts for every toolkit. A button that a page makes anew in the same place is the same button.
+- All 239 rounds in these walks were looked at. Four came back to something other than one of the first two stops. Two of them are in this walk, one is a table that moves Tab between its cells, one a window with four stops.
+- What the walks cannot show: how often the size was right for a control that a page made anew somewhere else, because a walk does not say how a control was recognized. Such a control now counts as missing from the list. That costs findings and makes no wrong ones.
+
+**`letters`, `clock`, `closing` and `palette`** were read once more next to `win`, and no fault was found. The 20 planted walks of the last Windows run were at hand this time. `planted.cmake` accepts all of them when the draft judges them. For the four new windows such a walk was changed by hand: a menu and three buttons, a small window, a walk that ends after the second Tab, and for `clock` the walk of `canvas` as it is. It accepts those too. That says something about the expected findings and nothing about Windows.
+
+151 tests in `tests`, 26 in `session` and 24 in `screen` pass with GCC and Clang, with GCC also with the address checks. The nine tests of CMake pass, `options` as administrator only.

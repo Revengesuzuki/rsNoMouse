@@ -37,7 +37,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 14. The window is cut into squares of 40 pixels. If more than half (55%) of the squares with something drawn in them touch no known control, the window is "not checked". Containers such as panes do not count as known.
 15. A round in which none of the controls got the focus is "not checked", and nothing in it is "unreachable".
 16. A key is held for 60 ms.
-17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element. After the page has scrolled the same kind, name and size do, if only one control has them.
+17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element. After the page has scrolled the same kind, name and size do, if only one control has them. Where ids stay, only the place counts: a control that looks the same somewhere else is another one.
 18. Parts of Windows' own file dialog are "unsure" at most, and so is a "?" button.
 19. The arrow keys of a dialog go round inside a group, Tab stop or not, until a control keeps them for itself or a label stands in the way. A control on that way is "arrow keys". WinForms, Delphi and Lazarus know no groups there and go through everything with the same parent.
 20. In a Windows dialog, Enter presses the default button and Esc the one with the id of "Cancel". Both are "other key".
