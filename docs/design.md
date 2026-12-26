@@ -37,7 +37,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 14. The window is cut into squares of 40 pixels. If more than half (55%) of the squares with something drawn in them touch no known control, the window is "not checked". Containers such as panes do not count as known.
 15. A round in which none of the controls got the focus is "not checked", and nothing in it is "unreachable".
 16. A key is held for 60 ms.
-17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element. After the page has scrolled the same kind, name and size do, if only one control has them. Where ids stay, only the place counts: a control that looks the same somewhere else is another one.
+17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element. After the page has scrolled the same kind, name and size do, if only one control has them. Where ids stay, a control with a new id is a new one, unless the program threw an old one away and made it again. For that the old one has to be gone, and the new one, its neighbours and everything around it have to look the same, up to something that kept its id. In the same place the neighbours do not count. If two old ones fit, or if the old one was missing from the list itself, it is a new one.
 18. Parts of Windows' own file dialog are "unsure" at most, and so is a "?" button.
 19. The arrow keys of a dialog go round inside a group, Tab stop or not, until a control keeps them for itself or a label stands in the way. A control on that way is "arrow keys". WinForms, Delphi and Lazarus know no groups there and go through everything with the same parent.
 20. In a Windows dialog, Enter presses the default button and Esc the one with the id of "Cancel". Both are "other key".
@@ -93,7 +93,7 @@ C++20 and CMake, no third-party libraries.
 - `core`: walk, verdicts, reports, pictures, files. No Windows headers, so it builds and is tested on Linux.
 - `win`: `screen` starts a program, reads UI Automation and sends keys. It knows nothing about walks and verdicts, because rsScaled needs the same layer. All it takes from `src` is the function that paints over a part of a picture. `session` leads the walk.
 - `--record file` saves a run and `--replay file` judges it again. Most tests replay recordings on Linux, which keeps Windows minutes low.
-- Both files in `win` are also built on Linux with stand-ins for Windows (`tests/fake`, `tests/session_test.cpp`, `tests/screen_test.cpp`). That tests the order of things and what the code makes of an answer, and nothing about Windows.
+- Both files in `win` are also built on Linux with stand-ins for Windows (`tests/fake`, `tests/session_test.cpp`, `tests/screen_test.cpp`). `tests/whole_test.cpp` takes both and the verdicts together, with a pair of windows for each verdict. That tests the order of things and what the code makes of an answer, and nothing about Windows.
 - A Windows job, started by hand, walks the planted windows.
 
 ## Not planned

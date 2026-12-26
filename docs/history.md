@@ -486,3 +486,35 @@ Nothing ran on GitHub or on Windows, and no program was walked. `src` and `tests
 **`letters`, `clock`, `closing` and `palette`** were read once more next to `win`, and no fault was found. The 20 planted walks of the last Windows run were at hand this time. `planted.cmake` accepts all of them when the draft judges them. For the four new windows such a walk was changed by hand: a menu and three buttons, a small window, a walk that ends after the second Tab, and for `clock` the walk of `canvas` as it is. It accepts those too. That says something about the expected findings and nothing about Windows.
 
 151 tests in `tests`, 26 in `session` and 24 in `screen` pass with GCC and Clang, with GCC also with the address checks. The nine tests of CMake pass, `options` as administrator only.
+
+## Controls that are made anew, and a pair of windows for each verdict, 26 December, last round
+
+Nothing ran on GitHub or on Windows, and no program was walked. `src` and `tests/options.cmake` were not changed.
+
+The round before had left a question: does a finding get lost when a page makes a button anew somewhere else? No test could answer it, because none had a walk and the reading of `screen.cpp` in it at once. `tests/whole_test.cpp` has both, and the verdicts, over the made-up Windows that `screen_test.cpp` already had (now in `tests/fake/desk.h`). Every window comes with a forgotten button and without one. What the report should say was written down before the first run of each window, and stayed. One window was changed after its first run: the moving button came back to its old place whenever it had the focus, so it showed nothing.
+
+| Window | `d913f37` | `496b7e7` | now |
+|---|---|---|---|
+| nothing changes | right | right | right |
+| a toolbar is drawn anew, once | right | right | right |
+| a toolbar is drawn anew after every key | right | **lost** | right |
+| a list makes its rows anew when it scrolls | right | **lost, and stuck in the list** | right |
+| the same, with a "Delete" in every row | **lost, and stuck** | **lost, and stuck** | right |
+| a list that has only the rows one can see | not checked | not checked | not checked |
+| a button moves and keeps its id | right | right | right |
+| a button moves and is made anew | right | **lost** | right |
+| two palettes with an "Orange" each | **round too short** | right | right |
+
+- So the correction of the round before did lose findings. It took every new id for a new control. Now a control counts as an old one that was made anew if the old one is gone and everything around the new one looks as it did around the old one.
+- The "Delete" in every row is an older fault. After the list has moved by one row, the button of row 5 stands exactly where that of row 4 was. The place alone does not count any more, what the button stands in has to look the same.
+- No window got a wrong fault, before or after.
+
+What is left, and the README says so: if the neighbours change as well, or if a list has only the rows one can see, the window is "not checked". The report names the button there, but it is no fault then. That comes from rule 9 in `judge.cpp`. Two palettes that are the same in everything are still taken for one if the first was open at the start.
+
+**One pair for each verdict.** There are eight. On Linux none of them had gone all the way through both files in `win`. `session_test` had some of them, with a list that was made up. Now each has a window that gets it and one that must not, in `whole_test`. On Windows the planted windows have all of them but "accepted", which only the trial of the Action uses. One pair is one reason: "unsure" alone has more than twenty, and the others are still tested with saved and made-up walks only.
+
+The 209 walks at hand were judged by `d67d813` and by the draft once more: the same exit codes, reports, JSON and pictures. They cannot show the new rule, because it works while a window is walked.
+
+In the new part of `screen.cpp` one sign or word at a time was changed. Of 76 changes that could be built the tests missed 9. One got a test. The rest are limits that no window here reaches, a list that changes between two questions, and two that only cost time.
+
+151 tests in `tests`, 26 in `session`, 25 in `screen` and 14 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only.
