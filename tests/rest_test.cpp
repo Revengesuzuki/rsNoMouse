@@ -4,6 +4,7 @@
 #include "../src/keys.h"
 #include "../src/picture.h"
 #include "../src/report.h"
+#include "../src/walk.h"
 #include "check.h"
 #include "window.h"
 
@@ -18,9 +19,15 @@ TEST("shortcuts written in names") {
     struct { const char *text, *key; } yes[] = {
         {"Save (Ctrl+S)", "Ctrl+S"}, {"Play/pause (Space)", "Space"}, {"Set start (i)", "i"}, {"Undo [Ctrl+Z]", "Ctrl+Z"},
         {"Refresh (F5)", "F5"}, {"Previous (Alt+\xE2\x86\x90)", "Alt+\xE2\x86\x90"}, {"Save\tCtrl+Shift+S", "Ctrl+Shift+S"},
-        {"Save - Ctrl+S", "Ctrl+S"}, {"Copy (Ctrl+C, Ctrl+Insert)", "Ctrl+C, Ctrl+Insert"}, {"Zoom (Ctrl++)", "Ctrl++"}, {"Ctrl+F", "Ctrl+F"}};
+        {"Save - Ctrl+S", "Ctrl+S"}, {"Copy (Ctrl+C, Ctrl+Insert)", "Ctrl+C, Ctrl+Insert"}, {"Zoom (Ctrl++)", "Ctrl++"}, {"Ctrl+F", "Ctrl+F"},
+        // Tooltips have more than one line.
+        {"Bold\nCtrl+B", "Ctrl+B"}, {"Bold\r\nCtrl+B\r\nMakes the text bold", "Ctrl+B"}, {"Play\n(Space)", "Space"}, {"Find\nwith Ctrl+F\nor the menu", "Ctrl+F"},
+        {"Run (F9)", "F9"}, {"Grid (F10)", "F10"}, {"Debug (F24)", "F24"}, {"Help (F1)", "F1"}, {"Save () (Ctrl+S)", "Ctrl+S"},
+        // Other words for the modifiers, and letters of two, three and four bytes.
+        {"Files (Win+E)", "Win+E"}, {"Save (Strg+S)", "Strg+S"}, {"Find (Cmd+K)", "Cmd+K"}, {"Copy (Control+C)", "Control+C"}, {"All (Shift+A)", "Shift+A"},
+        {"Euro (Ctrl+\xC3\xA9)", "Ctrl+\xC3\xA9"}, {"Euro (Ctrl+\xE0\xB8\x81)", "Ctrl+\xE0\xB8\x81"}, {"Clef (Ctrl+\xF0\x9D\x84\x9E)", "Ctrl+\xF0\x9D\x84\x9E"}};
     for (auto& t : yes) { if (shortcutIn(t.text) != t.key) std::printf("    %s -> %s\n", t.text, shortcutIn(t.text).c_str()); CHECK(shortcutIn(t.text) == t.key); }
-    for (auto t : {"", "File(s)", "DROP FILE(S)", "Reset (all)", "C++", "Search (beta)", "Size (10 MB)", "Go up", "Tab", "Enter", "Page F5", "a + b", "(", "Total (12)", "Left", "1 + 1", "Copy (Ctrl+)"})
+    for (auto t : {"", "File(s)", "DROP FILE(S)", "Reset (all)", "C++", "Search (beta)", "Size (10 MB)", "Go up", "Tab", "Enter", "Page F5", "a + b", "(", "Total (12)", "Left", "1 + 1", "Copy (Ctrl+)", "Bold\n", "Press\nEnter", "a\n+ b", "(Space)", "Paint (Fab)", "Go (F25)", "Go (F100)", "Go (F/)", "Copy (Ctrl+\xC3\xA9\xC3\xA9)", "Hold Ctrl+Shift"})
         { if (!shortcutIn(t).empty()) std::printf("    %s -> %s\n", t, shortcutIn(t).c_str()); CHECK(shortcutIn(t).empty()); }
 }
 
@@ -29,7 +36,10 @@ TEST("keys that may open a window") {
     auto k = openingKeys("alt+t o  Ctrl+Shift+F5 ctrl+,", no);
     CHECK(k && k->size() == 4 && no.empty());
     CHECK((*k)[0].keys == std::vector<std::string>({"alt", "t"}));
-    for (auto t : {"enter", "space", "ctrl+enter", "alt+space", "esc", "alt+f4", "ctrl+alt+f4", "delete", "win+r", "tab", "ctrl+", "+", "return", "f25", "ctrl+ctrl"})
+    CHECK(openingKeys("a z 0 9 left right up down f1 f4 f24 ctrl+f4 shift+f10 ctrl+shift+left", no) && no.empty());
+    CHECK(openingKeys("", no)->empty() && openingKeys("  ", no)->empty());
+    for (auto t : {"enter", "space", "ctrl+enter", "alt+space", "esc", "alt+f4", "ctrl+alt+f4", "delete", "win+r", "tab", "ctrl+", "+", "return", "f25", "ctrl+ctrl",
+                   "alt+f04", "f04", "f00", "ctrl", "a+b", "ctrl+-", "alt+shift+f4"})
         { no.clear(); if (openingKeys(t, no)) std::printf("    %s was allowed\n", t); CHECK(!openingKeys(t, no)); CHECK(!no.empty()); }
 }
 
@@ -41,12 +51,72 @@ TEST("the walk has no word for Enter or Space") {
     CHECK(throws([&] { judge(r); }));
 }
 
+TEST("the walk, key by key") {
+    // What is pressed next, for a window with this many buttons and these answers so far. -1 is no control, 0 the window itself.
+    Recording r;
+    auto look = [&](int buttons, std::vector<std::pair<Key, int>> steps) {
+        r = {};
+        r.elements.push_back({});
+        for (int i = 0; i < buttons; i++) { Element e; e.parent = 0; e.type = Type::Button; r.elements.push_back(e); }
+        for (auto [key, uia] : steps) { Step s; s.key = key; s.uia = uia; r.steps.push_back(s); }
+        return follow(r);
+    };
+    const Key tab = Key::Tab, back = Key::ShiftTab, ctrl = Key::CtrlTab, done = Key::None;
+    // Three keys without an answer are enough, once a control had the focus it takes twenty.
+    CHECK(look(2, {{tab, -1}, {tab, 0}}).next == tab && look(2, {{tab, -1}, {tab, 0}, {tab, -1}}).next == done);
+    CHECK(look(2, {{tab, 1}, {tab, -1}, {tab, 0}, {tab, -1}}).next == tab);
+    std::vector<std::pair<Key, int>> lost(20, {tab, -1});
+    lost.insert(lost.begin(), {tab, 1});
+    CHECK(look(2, lost).next == done && r.steps.size() == 21 && follow(r).forward.end == End::NoFocus);
+    lost.pop_back();
+    CHECK(look(2, lost).next == tab);
+    // Stuck: Tab twice, then Ctrl+Tab. On the way back Shift+Tab alone has to do, but only on the same control.
+    CHECK(look(2, {{tab, 1}, {tab, 1}}).next == tab && look(2, {{tab, 1}, {tab, 1}, {tab, 1}}).next == ctrl);
+    CHECK(look(2, {{tab, 1}, {tab, 1}, {tab, 1}, {ctrl, 1}}).next == back);
+    CHECK(look(2, {{tab, 1}, {tab, 1}, {tab, 1}, {ctrl, 1}, {back, 1}}).next == back);
+    Walk w = look(2, {{tab, 1}, {tab, 1}, {tab, 1}, {ctrl, 1}, {back, 1}, {back, 1}});
+    CHECK(w.next == done && w.back.end == End::Stuck && w.back.stuckOn == 1);
+    CHECK(look(2, {{tab, 1}, {tab, 1}, {tab, 1}, {ctrl, 1}, {back, 2}, {back, 2}, {back, 2}}).next == ctrl);
+    CHECK(look(2, {{tab, 1}, {tab, 2}, {tab, 1}, {back, 1}, {back, 1}}).next == ctrl);
+    // The focus went away with Ctrl+Tab: on with Tab.
+    CHECK(look(2, {{tab, 1}, {tab, 1}, {tab, 1}, {ctrl, -1}}).next == tab);
+    // Stops on the window itself count for one round of Tab, and only if somebody names the window.
+    CHECK(look(2, {{tab, 1}, {tab, 0}, {tab, -1}, {tab, 2}, {tab, 1}, {back, 0}, {back, 2}}).unseen == 1);
+    r.steps[2].win32 = 0;
+    CHECK(follow(r).unseen == 2);
+    r.steps[2].strange = true;
+    CHECK(follow(r).unseen == 1 && follow(r).strange);
+    // A window without anything in it is its own control.
+    CHECK(look(0, {{tab, 0}, {tab, 0}, {ctrl, 0}}).forward.end == End::Stuck);
+    // 600 keys, then no more.
+    std::vector<std::pair<Key, int>> many;
+    for (int i = 1; i <= maxSteps; i++) many.push_back({tab, i});
+    CHECK(look(700, many).forward.end == End::Running);
+    many.push_back({tab, maxSteps + 1});
+    w = look(700, many);
+    CHECK(w.next == done && w.forward.end == End::Limit && w.back.stops.empty());
+    // A late control without a size is no sign of an incomplete list.
+    look(2, {{tab, 1}});
+    for (auto [width, height] : {std::pair(0, 20), std::pair(20, 0), std::pair(20, 20)}) {
+        r.elements[1].late = true;
+        r.elements[1].rect = {5, 5, width, height};
+        CHECK(follow(r).late == (width && height));
+    }
+}
+
 TEST("JSON") {
     Json j = parseJson(R"( {"a":[1,-2,true,null,"x\n\u00e9\ud83d\ude00"],"b":{}} )");
     CHECK(j.find("a")->items.size() == 5);
     CHECK(j.find("a")->items[1].number == -2);
     CHECK(j.find("a")->items[4].text == "x\n\xC3\xA9\xF0\x9F\x98\x80");
-    for (auto t : {"", "{", "[1,]", "{\"a\"}", "tru", "\"\\x\"", "\"a", "1 2", "--1", "[", "\"\\u12\"", "99999999999999999999", "1.5"}) CHECK(throws([&] { parseJson(t); }));
+    CHECK(parseJson("\"\\r\\b\\f\\/\\u00AF\\u00af\\u007f\\u0080\\u07ff\\u0800\\ue000\\ud800\\udc00\\udbff\\udfff\"").text ==
+          "\r\b\f/\xC2\xAF\xC2\xAF\x7F\xC2\x80\xDF\xBF\xE0\xA0\x80\xEE\x80\x80\xF0\x90\x80\x80\xF4\x8F\xBF\xBF");
+    CHECK(parseJson("99999999999999999").number == 99999999999999999 && parseJson("[0]").items[0].number == 0);
+    CHECK(parseJson(std::string(63, '[') + "0" + std::string(63, ']')).items.size() == 1 && throws([] { parseJson(std::string(64, '[') + "0" + std::string(64, ']')); }));
+    // Half a letter is lost, what stands behind it is not.
+    CHECK(parseJson("\"\\ud800\\u0041\"").text == "\xEF\xBF\xBD" "A" && parseJson("\"\\ud800\\ud83d\\ude00\"").text == "\xEF\xBF\xBD\xF0\x9F\x98\x80");
+    CHECK(parseJson("\"\\ude00x\"").text == "\xEF\xBF\xBDx" && parseJson("\"\\ud800\"").text == "\xEF\xBF\xBD");
+    for (auto t : {"", "{", "[1,]", "{\"a\"}", "tru", "\"\\x\"", "\"a", "1 2", "--1", "[", "\"\\u12\"", "99999999999999999999", "1.5", "\"\\u00g0\"", "\"\\u00G0\"", "\"\\u00:0\"", "\"\\u00`0\"", "\"\\u00@0\"", "\"\\u00/0\"", "\"\\", "\"\t\""}) CHECK(throws([&] { parseJson(t); }));
     CHECK(throws([] { parseJson(std::string(100000, '[')); }));
     std::string odd = "a\"b\\c\n\t\x01 \xC3\xA9";
     CHECK(parseJson(quoteJson(odd)).text == odd);
@@ -83,6 +153,25 @@ TEST("a recording larger than any walk is refused") {
     CHECK(throws([&] { readRecording(file(5000, 5000)); }));
 }
 
+TEST("the limits of a saved walk") {
+    auto fine = [](const std::string& t) { return !throws([&] { readRecording(R"({"format":1,"elements":[{},{"parent":0}],)" + t + "}"); }); };
+    CHECK(fine(R"("window":[-1000000,-1000000,1000000,1000000])") && !fine(R"("window":[0,-1000001,1,1])") && !fine(R"("window":[0,0,1000001,1])"));
+    CHECK(fine(R"("start":{"ms":1000000})") && !fine(R"("start":{"ms":1000001})") && !fine(R"("start":{"ms":-1000001})"));
+    CHECK(fine(R"("start":{"uia":1,"win32":1})") && !fine(R"("start":{"uia":2})") && !fine(R"("start":{"win32":2})"));
+    for (std::string way : {"down", "up"}) for (int to : {1, 2})
+        CHECK(throws([&] { readRecording(R"({"format":1,"elements":[{},{"parent":0,")" + way + "\":" + std::to_string(to) + "}]}"); }) == (to == 2));
+    auto cells = [&](int w, int h, const std::string& busy) { return fine(R"("picture":{"at":[0,0,)" + std::to_string(w) + "," + std::to_string(h) + R"(],"busy":")" + busy + "\"}"); };
+    CHECK(cells(3, 2, "0f") && cells(4, 2, "a9") && cells(0, 5, "") && cells(5, 0, "") && cells(4000, 1, std::string(1000, '0')) && cells(1, 4000, std::string(1000, '0')));
+    CHECK(!cells(3, 2, "0") && !cells(3, 2, "000") && !cells(-4, -4, "0000") && !cells(-1, 4, "") && !cells(4, -1, "") && !cells(4001, 1, std::string(1001, '0')) && !cells(1, 4001, std::string(1001, '0')));
+    for (auto t : {"g", "A", "`", ":", "/"}) CHECK(!cells(2, 2, t));
+    auto chain = [&](int n, int deep) {
+        std::string t = R"({"format":1,"elements":[{})";
+        for (int i = 1; i < n; i++) t += ",{\"parent\":" + std::to_string(i <= deep ? i - 1 : 0) + "}";
+        return !throws([&] { readRecording(t + "]}"); });
+    };
+    CHECK(chain(6000, 1) && !chain(6001, 1) && chain(200, 150) && !chain(200, 151));
+}
+
 TEST("a recording survives writing and reading") {
     FakeWindow w("T\xC3\xBCr \"1\"");
     int a = w.stop(Type::Button, "OK\n");
@@ -106,6 +195,13 @@ TEST("a recording survives writing and reading") {
     // A text of many megabytes that a Tab replaced. The file must stay readable.
     w.r.steps[0].typed = -30000000;
     w.r.steps[0].ms = 2000000;
+    w.r.steps[0].menu = w.r.steps[0].away = w.r.steps[0].strange = true;
+    w.r.steps[0].drawn = false;
+    w.r.steps[1].drawn = true;
+    Recording again = readRecording(writeRecording(w.r));
+    CHECK(again.steps[0].menu && again.steps[0].away && again.steps[0].strange && again.steps[0].drawn == false && again.steps[0].typed == -1000000 && again.steps[0].ms == 1000000);
+    CHECK(!again.steps[1].menu && !again.steps[1].away && !again.steps[1].strange && again.steps[1].drawn == true);
+    CHECK(again.elements[size_t(a)].added && again.elements[size_t(a)].tabStop == true && !again.elements[2].added && !again.elements[2].tabStop);
     std::string once = writeRecording(w.r);
     CHECK(writeRecording(readRecording(once)) == once);
 }
@@ -146,6 +242,45 @@ TEST("reports") {
     CHECK(githubReport(none, judge(none)) == "::warning title=rsNoMouse%3A not checked::Window \"Setup\": it did not start\n");
 }
 
+TEST("the words of a report") {
+    // What a key does for the control needs nobody's attention on GitHub.
+    FakeWindow w("A: b");
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    w[w.dead(Type::Button, "Bold")].accessKey = "Alt+B";
+    int bar = w.stop(Type::ToolBar, "Tools");
+    w.dead(Type::Button, "Cut", bar);
+    w.dead(Type::Button, "y\xC2\xA0x\xC2\x85");
+    Report r = w.run();
+    CHECK(r.count(Verdict::OtherKey) == 1 && r.count(Verdict::ArrowKeys) == 1 && r.count(Verdict::Unreachable) == 1);
+    std::string g = githubReport(w.r, r);
+    CHECK(std::count(g.begin(), g.end(), '\n') == 1 && g.find("Button \"y\xC2\xA0x \" in window \"A: b\": ") != std::string::npos);
+    r = w.run();
+    accept(w.r, r, {{Verdict::Trap, "Edit \"a\"", "*", "", 1}, {Verdict::NoName, "Edit \"b\"", "*", "", 1}});
+    w.r.notes = {"one", "two"};
+    Json j = parseJson(jsonReport(w.r, r));
+    CHECK(j.find("notes")->items.size() == 2 && j.find("notNeeded")->items.size() == 2 && j.find("notNeeded")->items[1].text == "no name Edit \"b\"");
+    CHECK(textReport(w.r, r).find("not needed   trap Edit \"a\": on the list of accepted findings, but it did not come up\nnot needed   no name Edit \"b\"") != std::string::npos);
+    CHECK(githubReport(w.r, r).find("::notice title=rsNoMouse%3A accepted finding not needed::trap Edit \"a\" in window \"A: b\" is on the list") != std::string::npos);
+
+    FakeWindow one, two;
+    one.swallows.insert(one.stop(Type::Edit, "Notes"));
+    CHECK(textReport(one.r, one.run()).find("Tab: 1 stop, stays there. Shift+Tab: 1 stop, stays there.") != std::string::npos);
+    two.stop(Type::Button, "OK");
+    two.swallows.insert(two.stop(Type::Edit, "Notes"));
+    CHECK(textReport(two.r, two.run()).find("Tab: 2 stops, then stuck. ") != std::string::npos);
+
+    // Five of a kind get a line each, six are three and a count.
+    for (int n : {5, 6}) {
+        FakeWindow many;
+        many.stop(Type::Button, "OK");
+        many.stop(Type::Button, "Cancel");
+        for (int i = 0; i < n; i++) many.add(Type::Button, "B" + std::to_string(i));
+        const std::string t = textReport(many.r, many.run());
+        CHECK((t.find("Button \"B4\" at ") != std::string::npos) == (n == 5) && (t.find("3 more with the same reason") != std::string::npos) == (n == 6));
+    }
+}
+
 TEST("accepted findings") {
     FakeWindow w("Setup > new*");
     w.stop(Type::Button, "OK");
@@ -158,7 +293,7 @@ TEST("accepted findings") {
 
     std::vector<Accepted> list;
     CHECK(addAccepted(r, list) == 2);
-    CHECK(list.size() == 1 && list[0].count == 2 && list[0].where == "Window \"Setup > new*\"");
+    CHECK(list.size() == 1 && list[0].count == 2 && list[0].where == "Window \"Setup > new**\"");
     list = readAccepted(writeAccepted(list));
     CHECK(list.size() == 1 && list[0].count == 2);
     Report all = r;
@@ -201,6 +336,64 @@ TEST("accepted findings") {
                    R"({"format":1,"accepted":[{"verdict":"trap","what":"a","where":"b","count":0}]})"}) CHECK(throws([&] { readAccepted(t); }));
     CHECK(readAccepted(R"({"format":1,"accepted":[]})").empty());
     CHECK(readAccepted("\xEF\xBB\xBF{\"format\":1,\"accepted\":[]}").empty());
+}
+
+TEST("a star in a name is no wildcard") {
+    // The times button of a calculator. Its entry must not cover the next button that somebody forgets.
+    auto look = [](const char* name) {
+        FakeWindow w("*notes.txt");
+        w.stop(Type::Button, "OK");
+        w.stop(Type::Button, "Cancel");
+        w.dead(Type::Button, name);
+        return std::pair(w.run(), w.r);
+    };
+    std::vector<Accepted> list;
+    CHECK(addAccepted(look("*").first, list) == 1);
+    list = readAccepted(writeAccepted(list));
+    CHECK(list.size() == 1 && list[0].what == "Button \"**\"" && list[0].where == "Window \"**notes.txt\"");
+    auto [same, r] = look("*");
+    CHECK(addAccepted(same, list) == 1 && list.size() == 1 && list[0].count == 2);
+    accept(r, same, list);
+    CHECK(same.exitCode() == 0);
+    auto [other, s] = look("Reset");
+    accept(s, other, list);
+    CHECK(other.exitCode() == 1 && other.idle.size() == 1);
+    // Two stars and a wildcard, and a star says more than a wildcard.
+    auto fits = [&](const char* what, const char* name) { auto [rep, rec] = look(name); accept(rec, rep, {{Verdict::Unreachable, what, "*", "", 1}}); return rep.exitCode() == 0; };
+    CHECK(fits("Button \"****\"", "**") && !fits("Button \"****\"", "*") && !fits("Button \"****\"", "***"));
+    CHECK(fits("Button \"***\"", "* 2") && !fits("Button \"***\"", "2 *") && fits("Button \"* ** *\"", "2 * 2") && !fits("Button \"* ** *\"", "2 x 2"));
+    CHECK(fits("Button*", "x") && fits("*", "x") && fits("Button \"x\"*", "x") && !fits("Button \"x\"**", "x"));
+    auto [near, t] = look("*");
+    accept(t, near, {{Verdict::Unreachable, "Button \"*\"", "*", "wide", 1}, {Verdict::Unreachable, "Button \"**\"", "*", "close", 1}});
+    CHECK(near.findings.size() == 1 && near.findings[0].reason == "close");
+}
+
+TEST("which entry of a list is which") {
+    FakeWindow w("Setup");
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int left = w.add(Type::Group, "Left"), right = w.add(Type::Group, "Right");
+    w.dead(Type::Button, "Reset", left);
+    w[w.dead(Type::Button, "Reset", right)].rect = {600, 600, 80, 24};
+    w.dead(Type::Button, "Zoom", left);
+    Report r = w.run();
+    std::vector<Accepted> list;
+    CHECK(addAccepted(r, list) == 3 && list.size() == 3);
+    for (const Accepted& a : list) CHECK(a.count == 1 && a.reason.empty());
+    accept(w.r, r, readAccepted(writeAccepted(list)));
+    CHECK(r.exitCode() == 0 && r.count(Verdict::Accepted) == 3);
+    // Of two entries that say the same, the first one in the file counts.
+    r = w.run();
+    accept(w.r, r, {{Verdict::Unreachable, "Button \"Zoom\"", "*", "one", 1}, {Verdict::Unreachable, "Button \"Zoom\"", "*", "two", 1}});
+    CHECK(r.findings.back().reason == "one" && r.idle.size() == 1);
+
+    auto entry = [](const std::string& more) { return R"({"format":1,"accepted":[{"verdict":"trap","what":"a","where":"b"},{"verdict":"trap","what":"a","where":"b",)" + more + "}]}"; };
+    CHECK(readAccepted(entry(R"("count":1)"))[1].count == 1 && readAccepted(entry(R"("count":10000)"))[1].count == 10000);
+    for (auto t : {R"("count":10001)", R"("count":"2")", R"("reason":5)", R"("reason":null)", R"("verdict":"no")"}) {
+        std::string said;
+        try { readAccepted(entry(t)); } catch (const std::runtime_error& e) { said = e.what(); }
+        CHECK(said.find("entry 2: ") != std::string::npos);
+    }
 }
 
 TEST("a list of accepted findings holds in the next run") {
@@ -299,6 +492,137 @@ TEST("the picture") {
     std::string hex;
     for (char c : writePng(small)) { char b[3]; std::snprintf(b, sizeof b, "%02x", static_cast<unsigned char>(c)); hex += b; }
     CHECK(hex == "89504e470d0a1a0a0000000d4948445200000003000000040802000000c44f12500000001549444154780163f800034c0c3080c49252d18320002e1709bb26de57d30000000049454e44ae426082");
+}
+
+// Reads a PNG the way anybody else would, as far as ours go: one block with the fixed codes, no filter or the one above.
+static std::vector<std::uint32_t> decoded(const std::string& png, int w, int h) {
+    auto byte = [&](size_t i) { return unsigned(static_cast<unsigned char>(png.at(i))); };
+    const size_t from = png.find("IDAT") + 6;
+    size_t bit = 0;
+    auto take = [&](int n) { unsigned v = 0; for (int i = 0; i < n; i++, bit++) v |= (byte(from + bit / 8) >> (bit % 8) & 1) << i; return v; };
+    auto code = [&](int n) { unsigned v = 0; for (int i = 0; i < n; i++) v = v << 1 | take(1); return v; };
+    if (take(3) != 3) throw std::runtime_error("not one block with the fixed codes");
+    std::string raw;
+    for (;;) {
+        unsigned v = code(7), s;
+        if (v < 24) s = 256 + v;
+        else if (v = v << 1 | take(1); v < 192) s = v - 48;
+        else if (v < 200) s = v - 192 + 280;
+        else s = (v << 1 | take(1)) - 400 + 144;
+        if (s == 256) break;
+        if (s < 256) { raw += char(s); continue; }
+        auto more = [&](unsigned c, unsigned group) { const int extra = c < 2 * group ? 0 : int(c / group) - 1; return ((c - unsigned(extra) * group) << extra) + take(extra); };
+        const size_t length = s == 285 ? 258 : more(s - 257, 4) + 3, back = more(code(5), 2) + 1;
+        if (back > raw.size()) throw std::runtime_error("points before the start");
+        for (size_t i = 0; i < length; i++) raw += raw[raw.size() - back];
+    }
+    const size_t row = size_t(w) * 3 + 1;
+    if (raw.size() != row * size_t(h)) throw std::runtime_error("wrong size");
+    std::vector<std::uint32_t> out;
+    for (size_t y = 0; y < size_t(h); y++) for (size_t x = 0; x < size_t(w); x++) {
+        std::uint32_t c = 0;
+        for (size_t k = 1; k <= 3; k++) c = c << 8 | static_cast<unsigned char>(raw[y * row + x * 3 + k]);
+        if (raw[y * row] == 2) { const std::uint32_t a = out[out.size() - size_t(w)]; c = (((c & 0xFF00FF) + (a & 0xFF00FF)) & 0xFF00FF) | (((c & 0xFF00) + (a & 0xFF00)) & 0xFF00); }
+        out.push_back(c);
+    }
+    return out;
+}
+
+TEST("another program can read the picture") {
+    std::mt19937 rnd(11);
+    for (int i = 0; i < 60; i++) {
+        Image p{0, 0, 1 + int(rnd() % 160), 1 + int(rnd() % 120), {}};
+        const unsigned colours = i % 3 == 0 ? 0xFFFFFF : 1 + rnd() % 4, run = 1 + rnd() % 400;
+        std::uint32_t c = 0;
+        for (int k = 0; k < p.w * p.h; k++) { if (rnd() % run == 0) c = rnd() % colours * 0x3F1F7; p.pixels.push_back(c & 0xFFFFFF); }
+        CHECK(decoded(writePng(p), p.w, p.h) == p.pixels);
+    }
+    // The same noise again, as far back as the format can point, and one byte further.
+    for (int row : {10922, 10923}) {
+        Image p{0, 0, row, 3, {}};
+        for (int k = 0; k < row; k++) p.pixels.push_back(rnd() & 0xFFFFFF);
+        for (int k = 0; k < row * 2; k++) p.pixels.push_back((p.pixels[size_t(k)] * 2 & 0xFEFEFE));
+        CHECK(decoded(writePng(p), p.w, p.h) == p.pixels);
+    }
+}
+
+TEST("where the numbers go") {
+    auto at = [](const Image& i, int x, int y) { return i.pixels[size_t(y - i.y) * size_t(i.w) + size_t(x - i.x)]; };
+    const std::uint32_t red = 0xC8102E;
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    int a = w.dead(Type::Button, "Reset"), text = w.add(Type::Text, "Options:");
+    w[a].rect = {300, 300, 80, 24};
+    // Above the frame on the left. With a text there, on the right. A container is no obstacle, and neither is something hidden.
+    auto number = [&](Rect r) { w[text].rect = r; Report rep = w.run(); return drawFindings(w.r, rep); };
+    Image free = number({700, 700, 5, 5});
+    CHECK(at(free, 298, 278) == red && at(free, 314, 278) == red && at(free, 315, 278) == 0xFFFFFF && at(free, 365, 278) == 0xFFFFFF && at(free, 298, 276) == 0xFFFFFF);
+    Image right = number({290, 270, 40, 20});
+    CHECK(at(right, 298, 278) != red && at(right, 366, 278) == red && at(right, 382, 278) == red);
+    Image under = number({290, 270, 200, 20});
+    CHECK(at(under, 298, 278) != red && at(under, 366, 278) != red && at(under, 298, 328) == red);
+    for (Type t : {Type::Pane, Type::Group, Type::Window, Type::Custom, Type::Document, Type::Tab}) { w[text].type = t; CHECK(at(number({290, 270, 200, 20}), 298, 278) == red); }
+    w[text].type = Type::Text;
+    w[text].offscreen = true;
+    Image hidden = number({290, 270, 200, 20});
+    CHECK(at(hidden, 298, 278) == red && at(hidden, 290, 270) == 0xFFFFFF && at(right, 290, 270) == 0xA0A8B4);
+    w[text].offscreen = false;
+    // Two faults in one place: the second number does not cover the first.
+    int b = w.dead(Type::Button, "Zoom");
+    w[b].rect = w[a].rect;
+    CHECK(at(number({700, 700, 5, 5}), 298, 278) == red && at(number({700, 700, 5, 5}), 366, 278) == red);
+    // A fault as large as the window has its number inside.
+    w[b].rect = {700, 100, 10, 10};
+    w[a].rect = {0, 0, 1000, 800};
+    CHECK(at(number({700, 700, 5, 5}), 10, 10) == red);
+
+    // What has another key needs no number, and what has no size has no place for one.
+    w[a].rect = {300, 300, 80, 24};
+    w[a].accessKey = "Alt+R";
+    Report other = w.run();
+    CHECK(other.count(Verdict::OtherKey) == 1 && at(drawFindings(w.r, other), 299, 312) != red);
+    for (const Finding& f : other.findings) CHECK((f.mark != 0) == (f.verdict == Verdict::Unreachable));
+    w[a].accessKey = "";
+    w[b].name = "";
+    w.order.push_back(b);
+    for (auto [width, height] : {std::pair(0, 10), std::pair(10, 0), std::pair(10, 10)}) {
+        w[b].rect = {700, 100, width, height};
+        Report flat = w.run();
+        drawFindings(w.r, flat);
+        CHECK(flat.count(Verdict::NoName) == 1);
+        for (const Finding& f : flat.findings) if (f.verdict == Verdict::NoName) CHECK((f.mark != 0) == (width && height));
+    }
+    w.order.pop_back();
+    w[b].name = "Zoom";
+
+    // Dashes for a doubt, dots for what is accepted, a full line for a fault.
+    w[a].rect = {300, 300, 80, 24};
+    w[a].focusable = true;
+    Image doubt = number({700, 700, 5, 5});
+    for (int x = 297; x < 383; x++) CHECK((at(doubt, x, 325) == 0xB35900) == ((x - 297) / 6 % 2 == 0));
+    CHECK(at(doubt, 299, 312) == 0xFFFFFF && at(doubt, 298, 304) == at(doubt, 297, 304));
+    w[a].focusable = false;
+    Report rep = w.run();
+    accept(w.r, rep, {{Verdict::Unreachable, "Button \"Reset\"", "*", "", 1}});
+    Image known = drawFindings(w.r, rep);
+    for (int x = 297; x < 383; x++) CHECK((at(known, x, 325) == 0x5F6670) == ((x - 297) / 2 % 2 == 0));
+    CHECK(at(free, 299, 312) == red && at(free, 300, 312) == 0xFFFFFF && at(free, 383, 312) == 0xFFFFFF && at(free, 340, 326) == red);
+
+    // Windows without a size, or with one that no screen has.
+    const struct { int width, height; bool drawn; } sizes[] = {{0, 5, false}, {5, 0, false}, {-5, -5, false}, {20001, 1, false}, {1, 20001, false}, {20000, 1, true}, {1, 20000, true}, {10000, 6001, false}};
+    for (const auto& size : sizes) {
+        Recording bare;
+        bare.window = {0, 0, size.width, size.height};
+        Report none;
+        CHECK(drawFindings(bare, none).pixels.empty() == !size.drawn);
+    }
+    // Colours that hardly differ are nothing drawn.
+    for (int step : {24, 25}) {
+        Image page{0, 0, 8, 8, std::vector<std::uint32_t>(64, 0x808080)};
+        page.pixels[27] += std::uint32_t(step);
+        CHECK(busyCells(page).busy == std::vector<bool>({step == 25}));
+    }
 }
 
 TEST("the taskbar in front of a window") {
