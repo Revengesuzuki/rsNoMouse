@@ -1,8 +1,10 @@
-# rsNoMouse
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/banner-light.webp"><img width="100%" src="docs/images/art/banner-dark.webp" alt="rsNoMouse. A mousetrap with a Tab key as bait."></picture>
 
 Unplug the mouse and open your own Windows program. Can you still press every button?
 
 rsNoMouse does that round for you. It starts the program, presses Tab until it is back where it began, does the same with Shift+Tab, and lists the buttons and boxes that never got the focus. It runs on the command line and as a GitHub Action.
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Your program starts. Tab is pressed until it is back where it began. Buttons that never got the focus are listed."></picture>
 
 > **State:** 0.4.3, an early version. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong)
 
@@ -11,6 +13,8 @@ rsNoMouse does that round for you. It starts the program, presses Tab until it i
 This is a window from the tests. Tab never gets to 1 and 2, and 3 has no name that a screen reader could say.
 
 ## Try it
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
 
 Download the zip from the [releases](https://github.com/Revengesuzuki/rsNoMouse/releases) or [build it](#build), then put your program after `--`:
 
@@ -74,7 +78,11 @@ The other keys are not pressed. rsNoMouse reads what the controls, the dialog an
 
 Exit code 0 means that no new fault was found. It does not mean that the window is accessible.
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
+
 ## In GitHub Actions
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
 
 ```yaml
 jobs:
@@ -123,7 +131,11 @@ Use test data. Moving the focus can have effects: it can select a radio button, 
 - The program and everything it started are closed at the end, without saving.
 - The picture shows whatever the window shows. Look at it before you pass it on.
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
+
 ## How often is it wrong?
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/measured-light.webp"><img align="right" width="110" src="docs/images/art/measured-dark.webp" alt=""></picture>
 
 More than 300 open-source programs were started and walked on 25 December 2026. Every finding counts here as the version of that moment reported it:
 
@@ -148,6 +160,8 @@ To see more cases, 31 dialogs were taken from the source code of other programs 
 Many walks do not get to the end. In the last random draw, 29 programs gave 9 clean windows, 6 with faults, 12 `not checked` and 2 that did not start. Most of the 12 draw everything themselves or start in an editor that keeps Tab.
 
 ## Where it does not work
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/limits-light.webp"><img align="right" width="110" src="docs/images/art/limits-dark.webp" alt=""></picture>
 
 - Programs that draw everything themselves show no controls to Windows and end as `not checked`. A single list or map that draws itself is `unsure` if Tab stops at it. So does a walk that takes longer than 90 seconds.
 - A key that the program handles by itself cannot be seen from outside. If your program has one for a control that is called unreachable, put it on the list.
@@ -177,5 +191,7 @@ ctest --test-dir build -C Release
 On Windows the tests open small windows and need the keyboard for about two minutes. Built with Visual Studio's compiler on Windows and with GCC on Linux. On Linux the program can judge saved walks, nothing more.
 
 ## License
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/license-light.webp"><img align="right" width="110" src="docs/images/art/license-dark.webp" alt=""></picture>
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). Copies must keep the [NOTICE](NOTICE) file.
