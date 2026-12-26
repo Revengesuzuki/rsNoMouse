@@ -518,3 +518,27 @@ The 209 walks at hand were judged by `d67d813` and by the draft once more: the s
 In the new part of `screen.cpp` one sign or word at a time was changed. Of 76 changes that could be built the tests missed 9. One got a test. The rest are limits that no window here reaches, a list that changes between two questions, and two that only cost time.
 
 151 tests in `tests`, 26 in `session`, 25 in `screen` and 14 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only.
+
+## Taken apart piece by piece, 26 December, late night
+
+Nothing ran on GitHub or on Windows, and no program was walked. `src`, `win` and `tests/options.cmake` were not changed, so the saved walks were not judged again. All changes to the code named here were made in a copy.
+
+**Conditions and statements.** So far one sign, number, word or statement at a time had been changed, in `judge.cpp` only signs and numbers. This time one part of a condition after the other was replaced by `true` or `false`. In `judge.cpp` and `win` single statements were taken out as well, and `true` and `false` swapped.
+
+| File | Could be built | Missed before | Missed now |
+|---|---|---|---|
+| `src/judge.cpp` | 915 | 140 | 41 |
+| `win/screen.cpp` | 717 | 109 | 104 |
+| `win/session.cpp` | 373 | 71 | 68 |
+| `keys`, `walk`, `accept`, `report`, `json`, `recording`, `picture` | 280 | 29 | 21 |
+
+- Of the 41, most only keep the code from reading outside a list or a word. The others change nothing in a report, as far as reading them tells. Two lists of ids for the window buttons do the same job twice.
+- What is left in `win` was read by line and not run one by one. Most of it are checks for answers that the stand-ins never give, waits, and memory that is given back.
+- `main.cpp` was not part of this.
+- The new tests: 10 in `judge_test`, 2 in `rest_test`, 2 in `session_test` and one in `whole_test`, and more lines in two others. Among them are a walk of more than 600 keys, which would have passed as finished, a program with higher rights, a window of the program in front that locks nothing, and radio buttons next to other buttons.
+
+**A fault in `judge.cpp`, not corrected.** One of the new tests had a window with two controls. Tab goes from the first into the second, and no key gets it out again. The exit code is 0. `stuck()` counts the stops of Tab and the controls that never had the focus. The first control is neither, because the walk began there. The same way nothing is said if Shift+Tab leads from the control to all the others. PLAN.md has the details and what a correction does to the saved walks. One of them shows the trap in a real program.
+
+**The rules.** Each of the 56 rules in `design.md` was taken out of the code or bent, in 105 places, and the tests had to notice. All were noticed but one: a nameless control that was missing from the list is "unsure" and not a fault (the second half of rule 22). It has a test now. Rule 17 was done in the round before. Two rules said less than the code does: rule 12 holds for everything that is no known kind of control, and rule 14 says nothing about a window with fewer than ten squares with something in them.
+
+163 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only.

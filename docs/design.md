@@ -32,9 +32,9 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 9. A control that got focus but was missing from the list means the list is incomplete. Read again once; if it happens again, nothing is "unreachable" any more.
 10. A shortcut written in the name or tooltip, such as "(Alt+Left)" or "Ctrl+B" at the end of a line, makes it "other key".
 11. Visible child windows that UI Automation leaves out are added to the list. Only under a window, pane, group, tab or custom control, because child windows of anything else are its parts, and only for Win32 and WinForms. One that lies under another counts as off screen.
-12. A stuck Tab on a plain pane is "unsure". The pane may draw its own controls and move between them unseen.
+12. A stuck Tab on a plain pane, or on anything else that is no known kind of control, is "unsure". It may draw its own controls and move between them unseen.
 13. If Tab leaves the focus in place, types nothing and changes the picture, the area seems to move the focus itself. It gets up to 30 Tabs to let the focus out.
-14. The window is cut into squares of 40 pixels. If more than half (55%) of the squares with something drawn in them touch no known control, the window is "not checked". Containers such as panes do not count as known.
+14. The window is cut into squares of 40 pixels. If more than half (55%) of the squares with something drawn in them touch no known control, the window is "not checked". Containers such as panes do not count as known. With fewer than ten such squares nothing is said about it.
 15. A round in which none of the controls got the focus is "not checked", and nothing in it is "unreachable".
 16. A key is held for 60 ms.
 17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element. After the page has scrolled the same kind, name and size do, if only one control has them. Where ids stay, a control with a new id is a new one, unless the program threw an old one away and made it again. For that the old one has to be gone, and the new one, its neighbours and everything around it have to look the same, up to something that kept its id. In the same place the neighbours do not count. If two old ones fit, or if the old one was missing from the list itself, it is a new one.
