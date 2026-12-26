@@ -159,6 +159,7 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 - Menus drawn by the program are not read, and neither are entries that it adds when a menu opens. Qt, WPF and WinForms draw theirs. If the window has such a menu bar, a control that Tab leaves out is `unsure` at most, because an entry may do the same. A button that Tab leaves out is `unsure` as well if another button opens a menu.
 - Some programs give the focus to parts that Windows only knows as the window itself, WPF programs most of all. Tab goes on from there, but the report cannot say what the part is.
 - If a program throws controls away and makes them again somewhere else while Tab goes round, for example in a list that scrolls, rsNoMouse knows them by what stands around them. If that has changed too, they count as missing from the list. The window is `not checked` then, and a button that Tab leaves out is only named there. The same goes for a list that shows Windows nothing but the rows on the screen.
+- A control that keeps Tab is not reported if the walk starts right in front of it and there is only one other control, or if Shift+Tab leads from it to all the others. The window can count as clean then. This is a known fault of rsNoMouse and not corrected yet.
 - Focus that gets lost after a button was pressed is not found.
 - A dialog that is open next to the window is named, but not walked.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.

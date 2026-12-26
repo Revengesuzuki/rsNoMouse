@@ -10,11 +10,13 @@ What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). T
 
 ## Waiting for the owner
 
-Three things wait for a yes, and nobody does them another way before:
+Four things wait for a yes, and nobody does them another way before:
 
 1. Two small corrections and two runs. In `tests/options.cmake`, `file(CHMOD ...)` becomes a call of `chmod`, because CMake refuses to change a file that it cannot read. Until then the test `options` fails for everybody but an administrator, on the Linux machine of GitHub as well. In `src/judge.cpp`, a name in `numberPads` changes because Clang warns about it. Then `options` runs once as a user without rights, and the script of the Action once with PowerShell and a stand-in for the program.
 2. The small run with the first 12 programs of the [measurement](docs/measurement.md) on GitHub's Windows machine.
 3. The web window in `src/judge.cpp`: `dialog()` returns the window itself, and a page that is mostly unknown is called clean. The file stays as it is until then.
+
+4. A trap that is not seen, in `stuck()` in `src/judge.cpp`. If the focus never comes back out of a control, the tool asks whether other controls wait. It counts the stops of Tab and the controls that never had the focus, and leaves out the first control and those that only Shift+Tab reached. So a window with two controls, where Tab goes from the first into the second and stays there, ends with exit code 0. The same happens if only Shift+Tab leads out and reaches all the others that way: no doubt is reported. In a copy the condition was changed so that controls that had the focus count as well. All tests pass with it, and 3 of 209 saved walks change: one gets a `trap`, two get an `unsure`. In the one with the trap the focus goes from a list into a box for a path, and no key gets it out. Nobody has looked that up in the source code of the program yet. Until this is allowed the README names the gap.
 
 The measurement with 56 programs needs a yes of its own.
 
