@@ -434,3 +434,39 @@ None of them was tried on Windows, and there was no compiler for Windows at hand
 - 147 tests in `tests`, 26 in `session` and 23 in `screen` pass with GCC and Clang, with GCC also with the address checks. The nine tests of CMake pass, `options` as administrator only.
 
 Seen and left alone: `program` of the Action may be the name of a folder. `Test-Path` says yes to that as well, and the walk would end with 2 and not with 3. There was no PowerShell at hand to show it.
+
+## The saved walks again, and small changes in `src`, 26 December, night
+
+Nothing ran on GitHub or on Windows, and no program was walked. `src/judge.cpp`, `win` and `tests/options.cmake` were not changed.
+
+**The saved walks.** They were looked for in the notes of the earlier rounds and in the files of all 28 Windows runs on GitHub. Nine runs still had theirs, a few minutes to some hours before GitHub deletes them: 226 walks of programs and 31 of dialogs, 257 of the 371. The rest came from older runs and was gone.
+
+- Each of the 257 was judged by `d67d813` and by the draft. Exit code, report, JSON and picture are the same for all of them. No verdict changed, so there was none to read.
+- The question about keys on a line of their own is settled for these walks. They hold 4480 different names and tooltips, 84 of them with more than one line. Not one gives another key than before. The rule stays, the tests show what it is for.
+- The numbers in the README that these walks can show were counted again: 70 "unreachable" in 16 dialogs, and four different controls in three of the last 109 programs. Both are right.
+
+**Small changes in `src`.** In all files but `judge.cpp` one sign, number, word or statement at a time was changed, and the tests `core`, `example`, `accepted`, `files` and `options` ran against it, the last one as administrator.
+
+| File | Could be built | Missed before | Missed now |
+|---|---|---|---|
+| `keys.cpp` | 266 | 8 | 11 |
+| `walk.cpp` | 168 | 4 | 4 |
+| `accept.cpp` | 154 | 5 | 5 |
+| `report.cpp` | 152 | 10 | 8 |
+| `main.cpp` | 151 | 15 | 14 |
+| `json.cpp` | 304 | 11 | 7 |
+| `recording.cpp` | 376 | 12 | 11 |
+| `picture.cpp` | 769 | 54 | 54 |
+
+- One fault came out of it. A key in brackets inside other brackets was not seen: "Bold (the marked text (Ctrl+B))". The test was there first and failed, then `keys.cpp` was corrected. The new lines are why more is missed there now, all of it without an effect.
+- New tests: JSON without a colon or a comma, words that only begin like `true`, an escape cut off at the end of the file, a picture with a negative side, the place of the line that counts doubts, the sentence about a window from the start, two dashes with nothing behind them, and a row of 400000 brackets.
+- What is still missed was read. In `main.cpp` it is mostly the part for Windows, and a list that may not be written, which an administrator can write anyway. In `picture.cpp` it is how the PNG is packed, not what is in it, and limits that are off by one. The rest changes nothing that anybody can see.
+
+**The texts.** README, `design.md`, `measurement.md`, the entry for 0.4.4, `action.yml` and `--help` were read against the code, `judge.cpp` included. Corrected:
+
+- The README did not say why five stops make six controls, or that the Action builds the program first and needs a compiler.
+- `design.md` called the other buttons of a radio group "arrow keys". They count as reached and are not listed. In rule 28 it is each square that is left out, not a column of them.
+- `measurement.md` spoke of 40 programs in the last random draw. The draw had 29, the run 40.
+- The output `result` of the Action is 3 for files too, and `--help` says what `--record` is for.
+
+No new fault was found in `judge.cpp`. 151 tests in `tests` pass with GCC and Clang, with GCC also with the address checks.

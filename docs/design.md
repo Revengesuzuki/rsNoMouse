@@ -11,7 +11,7 @@ rsNoMouse opens a window of a Windows program, walks it with Tab and Shift+Tab, 
 | no name | got focus, but has an empty name and no help text or text inside | 1 |
 | unsure | only one piece of evidence, or a likely other way | 0, listed |
 | other key | not reached by Tab, but an access key or shortcut is declared, or Enter or Esc does it in a dialog; the key was not tried | 0, listed |
-| arrow keys | member of a toolbar, tab strip, list, radio group or dialog group; arrows were not tried | 0, listed |
+| arrow keys | member of a toolbar, tab strip, list or dialog group; arrows were not tried. If Tab stops at one button of a radio group, the others count as reached and are not listed | 0, listed |
 | accepted | a fault that the user put on a list with a reason | 0, listed |
 | not checked | menu open, focus lost, empty tree, window closed or too large, program running as administrator, limit of time or keys | 2 |
 
@@ -30,7 +30,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 7. After a trap, the rest of the window is "not checked", not "unreachable".
 8. Nested clickable elements count once.
 9. A control that got focus but was missing from the list means the list is incomplete. Read again once; if it happens again, nothing is "unreachable" any more.
-10. A shortcut written in the name or tooltip, such as "(Alt+Left)", makes it "other key".
+10. A shortcut written in the name or tooltip, such as "(Alt+Left)" or "Ctrl+B" at the end of a line, makes it "other key".
 11. Visible child windows that UI Automation leaves out are added to the list. Only under a window, pane, group, tab or custom control, because child windows of anything else are its parts, and only for Win32 and WinForms. One that lies under another counts as off screen.
 12. A stuck Tab on a plain pane is "unsure". The pane may draw its own controls and move between them unseen.
 13. If Tab leaves the focus in place, types nothing and changes the picture, the area seems to move the focus itself. It gets up to 30 Tabs to let the focus out.
@@ -48,7 +48,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 25. If the opening keys end in a menu, the report says so and no key is sent.
 26. A control that sends the same command as a menu entry is "other key", unless the two names have no word in common. The numbers of WinForms, Delphi and Lazarus are not used, they give out their own. The same name alone makes it "unsure".
 27. If every stop lies inside one dialog of a web page, the dialog holds the focus on purpose. What is behind it is "not checked", in one line.
-28. In rule 14, a column of squares with nothing but a vertical line in it does not count.
+28. In rule 14, a square with nothing but a vertical line in it does not count.
 29. Buttons of a toolbar that has only words on it are menu items to UI Automation. They count as controls when the toolbar is one of Windows' own.
 30. A picture that reports clicks (SS_NOTIFY) and that Tab leaves out is "unsure".
 31. If the page shows no control yet, the tool looks again for up to 12 seconds.

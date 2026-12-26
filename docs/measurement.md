@@ -17,7 +17,7 @@ First a small run with 0.4.3, from its tag if `main` has moved on, and the first
 How it runs:
 
 - One run with 0.4.4, the next 56 programs, the first window of each program, `--wait 8000`, no other option. No second try and no replacement: what does not download or shows no window is counted as that.
-- In the last draw of this kind 40 programs took 15 minutes, and 21 of them ended with exit code 0 or 1. 56 programs should take about 21 minutes and give about 29 such windows. With the tests that is about 26 minutes, and Windows counts double.
+- In the last run of this kind 40 programs took 15 minutes, and 21 of them ended with exit code 0 or 1. 56 programs should take about 21 minutes and give about 29 such windows. With the tests that is about 26 minutes, and Windows counts double.
 
 How it is counted:
 
@@ -40,7 +40,7 @@ The form, for each fault:
 
 The answer comes from the source code, not from the reason in the report. After the last line ten answers, chosen by lot with the seed 20270104, are looked up once more without the first answer in sight. If two or more differ, all of them are done again.
 
-`measure.py` was tried on the 371 saved walks with made-up answers. Walks, exit codes and faults were counted a second time from the text report, and all numbers agreed. The last random draw had 48 faults in 40 walks, so 56 programs should give about 70 to look up.
+`measure.py` was tried on the 371 saved walks with made-up answers. Walks, exit codes and faults were counted a second time from the text report, and all numbers agreed. That last run had 48 faults in 40 walks, so 56 programs should give about 70 to look up.
 
 What the result means:
 
