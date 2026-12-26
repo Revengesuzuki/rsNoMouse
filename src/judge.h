@@ -31,7 +31,7 @@ struct Finding {
     std::optional<Verdict> was = {};     // the verdict before it was accepted
     std::string reason = {};             // and why somebody did
     int mark = 0;                        // its number in the picture, 0 without one
-    std::vector<int> also = {};          // more elements with the same doubt
+    std::vector<int> also = {};          // more elements with the same doubt, or the ones in a toolbar
 };
 void sortFindings(std::vector<Finding>& list);   // faults first
 std::string describe(const Element& e);          // Button "Reset"

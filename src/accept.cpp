@@ -65,15 +65,18 @@ std::string writeAccepted(const std::vector<Accepted>& list) {
 
 void accept(const Recording& r, Report& rep, const std::vector<Accepted>& list) {
     std::vector<int> left;
-    for (const Accepted& a : list) left.push_back(a.count);
-    for (Finding& f : rep.findings) if (isFault(f.verdict)) for (size_t i = 0; i < list.size(); i++) {
+    std::vector<size_t> order;
+    for (const Accepted& a : list) { order.push_back(left.size()); left.push_back(a.count); }
+    // The entries that say the most come first, so that a wide one does not take what they are there for.
+    auto letters = [&](size_t i) { size_t n = 0; for (const std::string* s : {&list[i].what, &list[i].where}) n += s->size() - size_t(std::count(s->begin(), s->end(), '*')); return n; };
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return letters(a) > letters(b); });
+    for (size_t i : order) for (Finding& f : rep.findings) {
         const Accepted& a = list[i];
         if (!left[i] || a.verdict != f.verdict || !matches(a.what, f.what) || !matches(a.where, f.where)) continue;
         left[i]--;
         f.was = f.verdict;
         f.verdict = Verdict::Accepted;
         f.reason = a.reason;
-        break;
     }
     sortFindings(rep.findings);
     if (!rep.complete || r.elements.empty()) return;

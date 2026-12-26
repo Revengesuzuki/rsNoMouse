@@ -156,11 +156,15 @@ struct Judge {
             if (m.entry) named++; else rest.push_back(i);
         }
         if (rest.empty() && !named) return add(Verdict::OtherKey, g, "Tab does not enter this group; everything in it has another key, for example " + example, int(list.size()));
-        if (rest.empty()) return add(Verdict::Unsure, g, start + "; the menu has entries with the same names", int(list.size()));
-        if (rest.size() == list.size() && r.menu.empty()) return add(Verdict::Unsure, g, start + "; a menu may offer the same commands", int(list.size()));
-        std::vector<std::string> names;
-        for (int i : rest) names.push_back(describe(all[size_t(i)]));
-        add(Verdict::Unsure, g, start + ". No other key and no menu entry was found for " + few(names), int(list.size()));
+        std::string doubt = "; the menu has entries with the same names";
+        if (rest.size() == list.size() && r.menu.empty()) doubt = "; a menu may offer the same commands";
+        else if (!rest.empty()) {
+            std::vector<std::string> names;
+            for (int i : rest) names.push_back(describe(all[size_t(i)]));
+            doubt = ". No other key and no menu entry was found for " + few(names);
+        }
+        add(Verdict::Unsure, g, start + doubt, int(list.size()));
+        out.findings.back().also = rest.empty() ? list : rest;
     }
 
     static bool holder(Type t) { return t == Type::List || t == Type::Tree || t == Type::DataGrid || t == Type::Tab; }
@@ -336,7 +340,7 @@ struct Judge {
         const Walk& w = out.walk;
         int keys = w.drawn + w.still;
         if (keys == 0) return "";
-        if (w.drawn > w.still) return ". Its picture changed after " + std::to_string(w.drawn) + " of " + std::to_string(keys) + " Tabs, so it seems to handle Tab itself";
+        if (w.drawn > w.still) return ". Its picture changed after " + std::to_string(w.drawn) + " of " + std::to_string(keys) + (keys == 1 ? " Tab" : " Tabs") + ", so it seems to handle Tab itself";
         if (w.drawn == 0) return ". Nothing on the screen changed after Tab either";
         return "";
     }
@@ -506,7 +510,7 @@ struct Judge {
         // What the program draws by itself may hold controls that nobody told us about.
         if (open < 0 && out.unexplained >= maxUnexplained) stop(std::to_string(out.unexplained) + "% of what the window shows belongs to no control Windows knows of. If there are controls in it, they were not checked" + (blocked ? "" : pictureText()));
         if (!out.complete) {
-            if (blocked && !missed.empty()) add(Verdict::NotChecked, -1, "the walk could not get past that control; " + std::to_string(missed.size()) + " controls were not checked" + (w.forward.stuckOn >= 0 ? leaveHint() : ""), int(missed.size()));
+            if (blocked && !missed.empty()) add(Verdict::NotChecked, -1, "the walk could not get past that control; " + std::to_string(missed.size()) + (missed.size() == 1 ? " control was" : " controls were") + " not checked" + (w.forward.stuckOn >= 0 ? leaveHint() : ""), int(missed.size()));
             return;
         }
         // A loop that leaves out earlier stops may be a trap or just a one-way first stop.
@@ -523,15 +527,20 @@ struct Judge {
         // The walk says nothing about the controls it left out, so one line has to do for all of them.
         int left = 0;
         std::vector<std::string> names;
+        std::vector<int> each;
         for (size_t k = from; k < out.findings.size();) {
             const Finding& doubt = out.findings[k];
             if (doubt.verdict != Verdict::Unsure) { k++; continue; }
             left += doubt.count;
             names.push_back(doubt.what);
+            // A toolbar stands for the buttons in it.
+            if (doubt.also.empty() || !isInside(r, doubt.also[0], doubt.element)) each.push_back(doubt.element);
+            each.insert(each.end(), doubt.also.begin(), doubt.also.end());
             out.findings.erase(out.findings.begin() + long(k));
         }
         if (!w.late && !w.strange) return;
         stop("some controls got focus that were missing from the list, so more may be missing" + (left ? ". Tab left out " + std::to_string(left) + (left == 1 ? " control: " : " controls: ") + few(names) : std::string()));
+        out.findings.back().also = std::move(each);
         out.complete = false;
     }
 
@@ -542,7 +551,7 @@ struct Judge {
         for (auto& [p, seen] : digits) if (seen == 0x3FF) {
             std::vector<int> pad;
             std::erase_if(list, [&, p = p](int i) { const bool in = all[size_t(i)].parent == p && all[size_t(i)].type == Type::Button; if (in) pad.push_back(i); return in; });
-            if (!pad.empty()) add(Verdict::Unsure, pad.front(), "Tab leaves out this and " + std::to_string(pad.size() - 1) + " more buttons next to the digits 0 to 9; keys like these can usually be typed", int(pad.size()));
+            together(pad, "Tab leaves out this button next to the digits 0 to 9; keys like these can usually be typed", "next to the digits 0 to 9 are left out by Tab; keys like these can usually be typed");
         }
     }
 
@@ -682,7 +691,7 @@ struct Judge {
         int inside = 0;
         // A combo box holds its own box and arrow.
         for (size_t j = 1; j < all.size() && e.type != Type::ComboBox; j++) inside += int(j) != i && isInside(r, int(j), i) && all[j].clickable && !blank(all[j].name) && all[j].type != Type::Image;
-        if (inside) return say(Verdict::Unsure, "it is a clickable area around " + std::to_string(inside) + " other controls, and Tab did not stop at the area itself");
+        if (inside) return say(Verdict::Unsure, "it is a clickable area around " + std::to_string(inside) + (inside == 1 ? " other control" : " other controls") + ", and Tab did not stop at the area itself");
         if (menu.entry) return say(Verdict::Unsure, "Tab did not stop here, but the menu entry " + menuText(*menu.entry) + " has the same name");
         for (size_t j = 1; j < all.size(); j++)
             if (all[j].type == Type::MenuItem && all[j].enabled && bare(all[j].name) == bare(e.name)) return say(Verdict::Unsure, "Tab did not stop here, but a menu entry has the same name");

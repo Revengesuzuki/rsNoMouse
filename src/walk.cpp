@@ -7,8 +7,9 @@
 namespace nomouse {
 
 bool isInside(const Recording& r, int child, int ancestor) {
-    for (int i = child; i >= 0; i = r.elements[i].parent) if (i == ancestor) return true;
-    return false;
+    // Parents come first in the list, so there is nothing to find above the ancestor.
+    while (child > ancestor) child = r.elements[size_t(child)].parent;
+    return child == ancestor && child >= 0;
 }
 
 int focusOf(const Recording& r, const Step& s) {

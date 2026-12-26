@@ -13,6 +13,8 @@ std::string place(const Rect& r) {
 // Control characters from a program's own texts must not reach the terminal.
 std::string clean(std::string s) {
     for (char& c : s) if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) c = ' ';
+    // U+0080 to U+009F. Some terminals take U+009B for the start of a command.
+    for (size_t i = 0; i + 1 < s.size(); i++) if (s[i] == '\xC2' && static_cast<unsigned char>(s[i + 1]) < 0xA0) s.replace(i, 2, " ");
     return s;
 }
 int addedCount(const Recording& r) {
@@ -103,10 +105,8 @@ std::string jsonReport(const Recording& r, const Report& rep) {
 std::string githubReport(const Recording& r, const Report& rep) {
     auto escape = [](const std::string& t, bool property) {
         std::string o;
-        for (char c : t) {
+        for (char c : clean(t)) {
             if (c == '%') o += "%25";
-            else if (c == '\r') o += "%0D";
-            else if (c == '\n') o += "%0A";
             else if (property && c == ':') o += "%3A";
             else if (property && c == ',') o += "%2C";
             else o += c;
@@ -114,12 +114,13 @@ std::string githubReport(const Recording& r, const Report& rep) {
         return o;
     };
     std::string s;
+    const std::string window = r.title.empty() ? "" : " in window \"" + r.title + "\"";
     for (const Finding& f : rep.findings) {
         if (f.verdict == Verdict::OtherKey || f.verdict == Verdict::ArrowKeys || f.verdict == Verdict::Accepted) continue;
         const char* level = isFault(f.verdict) ? "error" : f.verdict == Verdict::NotChecked ? "warning" : "notice";
-        s += std::string("::") + level + " title=" + escape("rsNoMouse: " + std::string(verdictName(f.verdict)), true) + "::" + escape(f.what + " in window \"" + r.title + "\": " + f.why, false) + "\n";
+        s += std::string("::") + level + " title=" + escape("rsNoMouse: " + std::string(verdictName(f.verdict)), true) + "::" + escape(f.what + (f.element > 0 ? window : "") + ": " + f.why, false) + "\n";
     }
-    for (const std::string& i : rep.idle) s += "::notice title=rsNoMouse%3A accepted finding not needed::" + escape(i + " in window \"" + r.title + "\" is on the list, but it did not come up", false) + "\n";
+    for (const std::string& i : rep.idle) s += "::notice title=rsNoMouse%3A accepted finding not needed::" + escape(i + window + " is on the list, but it did not come up", false) + "\n";
     return s;
 }
 

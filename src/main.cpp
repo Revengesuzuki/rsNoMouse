@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
 
 #ifndef RSNOMOUSE_VERSION
 #define RSNOMOUSE_VERSION "dev"
@@ -39,7 +40,7 @@ R"(rsNoMouse walks a window with Tab and lists the controls that never get focus
   --version
 
 Exit code: 0 no new fault, 1 fault found, 2 something could not be checked,
-3 wrong option or unreadable file.
+3 wrong option, missing program, or a file that cannot be read or written.
 
 The file with accepted findings is JSON. Each entry has "verdict", "what" and "where"
 as in the report, and a "reason". A * in "what" and "where" stands for any text.
@@ -50,11 +51,22 @@ Enter, Space and Esc are never sent, and no button is pressed unless you name it
 static std::filesystem::path place(const std::string& path) { return std::u8string(path.begin(), path.end()); }
 
 static bool save(const std::string& path, const std::string& text) {
-    if (path == "-") return std::fwrite(text.data(), 1, text.size(), stdout) == text.size();
+    if (path == "-") return std::fwrite(text.data(), 1, text.size(), stdout) == text.size() && std::fflush(stdout) == 0;
     std::ofstream f(place(path), std::ios::binary);
     f << text;
     f.close();
     return bool(f);
+}
+
+// Reasons in a list were written by hand. The old list goes only when the new one is on the disk.
+static bool replaceList(const std::string& path, const std::string& text) {
+    const std::string fresh = path + ".new";
+    std::error_code e;
+    bool done = save(fresh, text);
+    if (done && std::filesystem::exists(place(path), e)) done = bool(std::ofstream(place(path), std::ios::binary | std::ios::app));
+    if (done) std::filesystem::rename(place(fresh), place(path), e);
+    if (!done || e) std::filesystem::remove(place(fresh), e);
+    return done && !e;
 }
 
 static std::optional<std::string> load(const std::string& path) {
@@ -90,27 +102,36 @@ static int run(const std::vector<std::string>& args) {
         wait = std::stoi(args[i]);
     }
     if (replay.empty() == program.empty()) { std::fputs(usage, stderr); return 3; }
-    if (picture == "-") return wrong("--picture needs the name of a file");
+    // Only the findings go to standard output. The report would end up behind anything else.
+    if (picture == "-" || record == "-" || fresh == "-") return wrong((picture == "-" ? "--picture" : record == "-" ? "--record" : "--accept-new") + std::string(" needs the name of a file"));
     if (!known.empty() && !fresh.empty()) return wrong("--accept-new reads the file as well, leave out --accept");
 
+    auto read = [](const std::string& path, auto&& reader) {
+        const auto text = load(path);
+        if (!text) throw std::runtime_error("cannot read " + path);
+        try { return reader(*text); }
+        catch (const std::exception& e) { throw std::runtime_error(path + ": " + e.what()); }
+    };
     // Before the walk, so that a typing error in the file does not cost one.
     std::vector<Accepted> accepted;
+    bool starting = false;
     if (const std::string& path = known.empty() ? fresh : known; !path.empty()) {
-        if (auto text = load(path)) accepted = readAccepted(*text);
-        else if (fresh.empty()) return wrong("cannot read " + path);
+        // A list that is there but cannot be read must not be replaced by a new one.
+        std::error_code e;
+        starting = !fresh.empty() && !std::filesystem::exists(place(path), e) && !e;
+        if (!starting) accepted = read(path, readAccepted);
     }
 
     Recording r;
     if (!replay.empty()) {
-        auto text = load(replay);
-        if (!text) return wrong("cannot read " + replay);
-        r = readRecording(*text);
+        r = read(replay, readRecording);
     } else {
         std::string refused;
         auto keys = openingKeys(open, refused);
         if (!keys) return wrong("--open does not send \"" + refused + "\"");
         auto out = openingKeys(leave, refused);
         if (!out) return wrong("--leave does not send \"" + refused + "\"");
+        if ((!open.empty() && keys->empty()) || (!leave.empty() && out->empty())) return wrong(std::string(keys->empty() && !open.empty() ? "--open" : "--leave") + " names no key");
 #ifdef _WIN32
         r = recordProgram(program, {wait, dismiss, *keys, *out, leave});
 #else
@@ -118,26 +139,31 @@ static int run(const std::vector<std::string>& args) {
         return wrong("walking a program needs Windows; --replay works here");
 #endif
     }
-    if (!record.empty() && !save(record, writeRecording(r))) return wrong("cannot write " + record);
+    // From here on a file that cannot be written does not cost the findings.
+    int lost = 0;
+    auto written = [&](bool ok, const std::string& path) { if (!ok) lost = wrong("cannot write " + path); return ok; };
+    if (!record.empty()) written(save(record, writeRecording(r)), record);
     Report rep = judge(r);
     accept(r, rep, accepted);
     if (!fresh.empty()) {
-        if (int n = addAccepted(rep, accepted)) {
-            if (!save(fresh, writeAccepted(accepted))) return wrong("cannot write " + fresh);
-            std::fprintf(stderr, "rsnomouse: %d new in %s, please add the reasons\n", n, fresh.c_str());
-        }
+        std::vector<Accepted> longer = accepted;
+        const int n = addAccepted(rep, longer);
+        const bool saved = (!n && !starting) || written(replaceList(fresh, writeAccepted(longer)), fresh);
+        if (saved) accepted = std::move(longer);
+        if (saved && n) std::fprintf(stderr, "rsnomouse: %d new in %s, please add the reasons\n", n, fresh.c_str());
+        else if (saved && starting) std::fprintf(stderr, "rsnomouse: no fault to accept, %s is an empty list\n", fresh.c_str());
         rep = judge(r);
         accept(r, rep, accepted);
     }
     if (!picture.empty()) {
         const Image drawn = drawFindings(r, rep);
         if (drawn.pixels.empty()) std::fputs("rsnomouse: no window, so no picture\n", stderr);
-        else if (!save(picture, writePng(drawn))) return wrong("cannot write " + picture);
+        else written(save(picture, writePng(drawn)), picture);
     }
     if (json != "-") std::fputs(textReport(r, rep).c_str(), stdout);
     if (github) std::fputs(githubReport(r, rep).c_str(), json == "-" ? stderr : stdout);
-    if (!json.empty() && !save(json, jsonReport(r, rep))) return wrong("cannot write " + json);
-    return rep.exitCode();
+    if (!json.empty()) written(save(json, jsonReport(r, rep)), json);
+    return lost ? lost : rep.exitCode();
 }
 
 static int guarded(const std::vector<std::string>& args) {

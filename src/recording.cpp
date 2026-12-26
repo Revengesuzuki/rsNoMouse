@@ -2,6 +2,7 @@
 #include "json.h"
 #include "model.h"
 
+#include <algorithm>
 #include <iterator>
 #include <stdexcept>
 
@@ -15,6 +16,11 @@ constexpr std::string_view types[] = {
     "Window", "Pane", "Header", "HeaderItem", "Table", "TitleBar", "Separator", "Unknown"};
 static_assert(std::size(types) == size_t(Type::Unknown) + 1);
 constexpr std::string_view keys[] = {"", "Tab", "Shift+Tab", "Ctrl+Tab", "Leave"};
+
+// The walk stops reading at 5000 elements and 60 levels, twice that below a child window. The rest is room for late ones.
+// Judging takes minutes with ten times as many.
+constexpr size_t maxElements = 6000;
+constexpr int maxDepth = 150;
 
 std::string text(const Json& j, const char* k) { auto f = j.find(k); return f && f->kind == Json::String ? f->text : ""; }
 bool flag(const Json& j, const char* k, bool otherwise) { auto f = j.find(k); return f && f->kind == Json::Bool ? f->flag : otherwise; }
@@ -70,9 +76,9 @@ std::string stepJson(const Step& s) {
     w.flag("menu", s.menu, false);
     w.flag("away", s.away, false);
     w.flag("strange", s.strange, false);
-    if (s.typed) w.raw("typed", std::to_string(*s.typed));
+    if (s.typed) w.raw("typed", std::to_string(std::clamp(*s.typed, -1000000, 1000000)));     // reading takes no more
     if (s.drawn) w.raw("drawn", *s.drawn ? "true" : "false");
-    w.number("ms", s.ms, 0);
+    w.number("ms", std::min(s.ms, 1000000), 0);
     return w.end();
 }
 
@@ -130,10 +136,13 @@ Recording readRecording(std::string_view json) {
     r.sameWindow = flag(j, "sameWindow", false);
     if (auto p = j.find("picture")) r.picture = picture(*p);
     r.window = rect(j, "window");
+    std::vector<int> depth;
     if (auto list = j.find("elements")) for (const Json& e : list->items) {
         Element x;
         x.parent = number(e, "parent", -1);
         if (x.parent >= int(r.elements.size()) || (x.parent < 0 && !r.elements.empty())) throw std::runtime_error("recording: an element comes before its parent");
+        depth.push_back(x.parent < 0 ? 0 : depth[size_t(x.parent)] + 1);
+        if (depth.size() > maxElements || depth.back() > maxDepth) throw std::runtime_error("recording: more elements than a walk reads");
         x.type = typeFromName(text(e, "type"));
         x.name = text(e, "name");
         x.className = text(e, "class");
