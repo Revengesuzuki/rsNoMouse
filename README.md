@@ -12,7 +12,7 @@ This is a window from the tests. Tab never gets to 1 and 2, and 3 has no name th
 
 ## Try it
 
-Download the zip from the [releases](https://github.com/Revengesuzuki/rsNoMouse/releases) or [build it](#build), then put your program after `--`:
+Download the zip from the [releases](https://github.com/Revengesuzuki/rsNoMouse/releases) and unpack it, or [build it](#build). Then open a terminal in that folder and put your program after `--`:
 
 ```
 rsnomouse --picture window.png -- build\MyApp.exe
@@ -39,6 +39,8 @@ other key    Button "Advanced" at 216,404: Tab does not stop here; it declares t
 
 1 unreachable, 0 trap, 1 without a name; 0 unsure. 6 of 8 controls got focus.
 ```
+
+Five stops make six controls here because of the two radio buttons. Tab stops at one of them, the arrow keys lead to the other, and both count.
 
 ### Getting to the right window
 
@@ -87,6 +89,8 @@ jobs:
         with:
           program: build\Release\MyApp.exe
 ```
+
+The Action builds rsNoMouse from its source first, so the runner needs CMake and a C++ compiler. `windows-latest` has both.
 
 The step fails when a fault is found or the window could not be checked. `unchecked: warn` lets the second case pass. A wrong input always fails. Each fault becomes an error annotation, an unfinished walk a warning and a doubt a notice. GitHub shows ten of each kind per step, the report on the summary page has all faults.
 

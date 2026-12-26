@@ -31,6 +31,7 @@ Fixes only, no new options.
 - A star in a name worked as a wildcard in a list of accepted findings. With the times button `*` of a calculator on the list, the next forgotten button passed as well. `--accept-new` writes such a star as `**` now, and `**` stands for a star. Entries from before keep their meaning.
 - An option for a file, for keys or for the time with an empty value, or with the next option in its place, ends with exit code 3. `--json "$OUT"` with an empty variable wrote nothing and said nothing.
 - A key on a line of its own in a tooltip, such as "Bold" and below it "Ctrl+B", is seen. A control that was `unreachable` or `unsure` before can be `other key` now.
+- A key in brackets inside other brackets, as in "Bold (the marked text (Ctrl+B))", is seen.
 - `--picture` took 45 seconds for a large window with thousands of nested areas. It is below one second now.
 - Half a letter in a JSON file, as in `"\ud800\u0041"`, no longer takes the letter behind it along.
 

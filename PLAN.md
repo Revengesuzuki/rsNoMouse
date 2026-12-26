@@ -6,7 +6,7 @@ What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). T
 
 - 0.4.3 is the last release. `draft-0.4.4` holds the next version, fixes only. It is not merged and was not built on GitHub.
 - The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang.
-- The 371 saved walks are kept outside this repository and were not at hand lately. They have to be judged again before 0.4.4 goes out, because a key on a line of its own in a tooltip can turn "unreachable" or "unsure" into "other key". The reports of `d67d813` are what to compare with.
+- 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs.
 
 ## Waiting for the owner
 
@@ -34,7 +34,7 @@ All of it waits for the run before 0.4.4:
 
 ## Next
 
-1. Until 10 January no new features, only fixes. Judge the saved walks again as soon as they are at hand.
+1. Until 10 January no new features, only fixes. After every change in `src` the 257 saved walks are judged again. The 114 others follow if they turn up.
 2. The six walks that rules 44, 45, 47 and 49 are for, and the second Qt program, if the owner agrees. They can go into the Windows run before 0.4.4. They are no part of the measurement.
 3. The small run and then the measurement. After it the rule for boxes with a unit in their name, chosen in the history under "A key in brackets, or a unit".
 4. With the saved walks at hand: rule 17 only for toolkits whose ids change, see the end of the history.

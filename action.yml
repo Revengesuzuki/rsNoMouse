@@ -27,7 +27,7 @@ inputs:
     default: fail
 outputs:
   result:
-    description: 0 no new fault, 1 fault found, 2 something could not be checked, 3 wrong input
+    description: 0 no new fault, 1 fault found, 2 something could not be checked, 3 wrong input or a file that cannot be read or written
     value: ${{ steps.walk.outputs.result }}
   report:
     description: Path of the findings as JSON, empty if there is none
