@@ -374,6 +374,8 @@ Everything but `src/judge.cpp` was read once more for what happens when somethin
 - A full disk emptied a list of accepted findings. The new list is written next to the old one now and takes its place at the end.
 - With two files given, an error did not say which one was broken.
 - A very large text that Tab replaced made a saved walk unreadable.
+- In a saved walk a value of the wrong kind counted as missing. `"tabStop": "yes"` meant "no Tab stop", and the control was reported. Such a file is refused now. All 371 saved walks can still be read, with the same findings.
+- The claims of the README and of `--help` were compared with the code again. Nothing new came up.
 
 Not tried on Windows yet, all of it waits for the run before 0.4.4:
 
@@ -447,7 +449,7 @@ State of 26 December, 08:00. The branch `draft-0.4.4` holds the draft. It is not
 
 The measurement with 56 programs needs a yes of its own.
 
-After the first yes: corrections, tests on Linux, one Windows run with `action` switched on, then the list "Not tried on Windows yet" above, merge, 0.4.4 as a hidden pre-release. After the second: the small run from the tag `v0.4.3`. The list of programs and the saved walks are kept outside this repository. If they are lost, the draw can be made again from the rules above, and the SHA-256 tells whether it is the same.
+After the first yes: corrections, tests on Linux, one Windows run with `action` switched on, then the list "Not tried on Windows yet" above, merge, 0.4.4 as a hidden pre-release. After the second: the small run from the tag `v0.4.3`. The list of programs and the saved walks are kept outside this repository. The words that strike a program and the programs walked before are there as well. If all that is lost, a new draw by the same rules is needed, with a new SHA-256 written down before the run.
 
 ## Next
 

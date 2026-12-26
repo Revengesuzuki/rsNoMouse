@@ -16,6 +16,7 @@ Fixes only. No new options, and no rule for a verdict changed.
 - A file that cannot be written no longer costs the findings. The report and the other files still come, and the exit code is 3.
 - `--accept-new` keeps the old list if the new one cannot be written, on a full disk for example. Before, the file was left empty.
 - An error in a file names the file.
+- A saved walk with a value of the wrong kind or an unknown type of control is refused. Before, the value counted as missing, and a damaged `tabStop` could become an `unreachable`.
 - A walk in which Tab replaced a text of more than a million characters was saved in a way that `--replay` refused.
 - A saved walk with more than 6000 elements or 150 levels is refused with exit code 3. No walk is that large, and judging such a file could take minutes.
 - `--json -` ends with exit code 3 if the output cannot be written, on a full disk for example.
