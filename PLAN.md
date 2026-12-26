@@ -382,7 +382,7 @@ Not tried on Windows yet, all of it waits for the run before 0.4.4:
 - a second `--leave` key after another window came up, with the new planted window `minimizer`
 - a missing program as exit code 3, and the new list taking the place of the old one, on a real Windows (Wine did both)
 - the changed Action: a folder for each version, the empty output `report`
-- the six corrections in `win` that came after the reading at noon, see below
+- the six corrections in `win` that came after the reading at noon and the three after those, see below
 - the build with Visual Studio, and `tests/options.cmake`, `files.cmake`, `action.cmake` and `measure.cmake` there
 
 ## Reading as a stranger, 26 December, noon
@@ -432,6 +432,30 @@ Found in `win` by reading. Corrected in the draft afterwards, not run on Windows
 - `src/picture.cpp` was not done again, it had its turn at noon.
 - 143 tests in `tests` pass with GCC and Clang on Linux, also with address checks. `files.cmake` passes there too. `options.cmake`, `action.cmake` and `measure.cmake` were not run.
 - The README and the entry for 0.4.4 were read against the code. Corrected: macOS was named although nobody tried it, not every doubt shares a line, a list that draws itself is `unsure` only next to two other controls, the tests on Linux need CMake 3.21 because of `file(COPY_FILE)`. The changelog said that no rule for a verdict changed, but a key on a line of its own can change one. The numbers from 25 December cannot be checked against the code.
+
+## The six corrections read again, the picture sign by sign, 26 December, afternoon
+
+No program was walked, nothing ran on GitHub or on Windows. `src` was not changed.
+
+`win/session.cpp` and `win/screen.cpp` were read as if the six corrections were not there yet. Three of them hold as they are: the front window, the two times, the silent moves. The other three had something left, corrected now:
+
+- The sign of life for every key of `--open` was missing for `--leave`. 150 of those keys left 24 seconds without one, and after 20 the program is ended. `send` gives the sign now, for both.
+- Whether another window changes by itself was measured before the 2.5 seconds in which that window is read. One that was still moving then counted as restless for the whole walk, no picture was compared, and a list that keeps Tab was a `trap` instead of `unsure`. It is measured after the reading now, as for the first window.
+- A window that has just closed has no program any more, and `elevatedAbove` says "higher" for that. The walk ended with a wrong reason, although the search for the next window comes a few lines later.
+
+Each of the three was shown on Linux before and after: `win/session.cpp` itself, with stand-ins for Windows, for the reading of controls and for the clock. `win/screen.cpp` was only read.
+
+Whether Windows refuses the token of a program with higher rights is answered in part. Microsoft's page on `OpenProcessToken` says that both programs must come from the same account, so a refusal is possible.
+
+`src/picture.cpp` with one sign, number or statement changed at a time: 924 changes, of which 811 could be built. The tests missed 288, now they miss 52.
+
+- 169 of the 288 were in the digits and the lines that draw them. No test had looked at them, so a 3 could have been drawn as an 8.
+- New tests: the picture compared pixel by pixel with one that the test paints by itself, all six places for a number, a window too small for one, a saved walk drawn as boxes, colours that differ in one channel only. The decoder in the tests also refuses lengths and distances that the format does not know, and it checks the check sum.
+- An empty window of 1000 by 800 has to stay below 30000 bytes. With one sign changed it had 2.4 million, and nothing noticed.
+- Of the 52 left, three are about the limit of 60 million pixels, a test for that would need 240 MB. The others change nothing in the picture, at most the size of the file.
+- `tests/rest_test.cpp` and `tests/judge_test.cpp` have 145 tests together. They pass with GCC and Clang on Linux, also with address checks. `files.cmake` passes too. The other scripts were not run.
+
+The 371 saved walks were not at hand this time either. They were not judged again and not compared with `d67d813`.
 
 ## Measuring wrong alarms again, plan for January
 

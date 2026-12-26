@@ -36,10 +36,11 @@ Fixes only, no new options.
 Changed in the code, but not run on Windows yet:
 
 - If another window came to the front while the text and the picture of yours were being read, it got the Tab. The front window is now looked at once more, right before the key.
-- `--open` with more than about 25 keys ended the program with "stopped answering Windows", although it answered.
+- `--open` with more than about 25 keys, or `--leave` with more than about 120, ended the program with "stopped answering Windows", although it answered.
 - Where only Win32 knows the focus, every Tab counted as one that left it in place. A `trap` could become `unsure` that way.
 - If the walk goes on in another window, it checks again whether that window changes by itself.
 - A program whose rights Windows does not tell counts as one with higher rights, and the report says so.
+- If the first window closed right before its rights were read, the report blamed higher rights. The next window is walked now.
 - A program could be ended as hanging because two times were read in the wrong order. It needed a very bad moment.
 
 ## 0.4.3, 26 December 2026
