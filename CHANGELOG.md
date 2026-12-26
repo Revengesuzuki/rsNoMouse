@@ -4,7 +4,7 @@ All versions so far are early versions. The numbers on wrong alarms are in the [
 
 ## 0.4.4, 26 December 2026
 
-Fixes only. No new options, and no rule for a verdict changed.
+Fixes only, no new options.
 
 - If the first of several `--leave` keys brought up another window, the next one went to that window. Now nothing is sent there.
 - `--accept-new` replaced a list that was there but could not be read, and the reasons in it were lost. It ends with exit code 3 now.
@@ -29,9 +29,18 @@ Fixes only. No new options, and no rule for a verdict changed.
 - `--open "alt+f04"` got past the check for Alt+F4 and closed the window. F keys with a zero in front are refused now.
 - A star in a name worked as a wildcard in a list of accepted findings. With the times button `*` of a calculator on the list, the next forgotten button passed as well. `--accept-new` writes such a star as `**` now, and `**` stands for a star. Entries from before keep their meaning.
 - An option for a file, for keys or for the time with an empty value, or with the next option in its place, ends with exit code 3. `--json "$OUT"` with an empty variable wrote nothing and said nothing.
-- A key on a line of its own in a tooltip, such as "Bold" and below it "Ctrl+B", is seen.
+- A key on a line of its own in a tooltip, such as "Bold" and below it "Ctrl+B", is seen. A control that was `unreachable` or `unsure` before can be `other key` now.
 - `--picture` took 45 seconds for a large window with thousands of nested areas. It is below one second now.
 - Half a letter in a JSON file, as in `"\ud800\u0041"`, no longer takes the letter behind it along.
+
+Changed in the code, but not run on Windows yet:
+
+- If another window came to the front while the text and the picture of yours were being read, it got the Tab. The front window is now looked at once more, right before the key.
+- `--open` with more than about 25 keys ended the program with "stopped answering Windows", although it answered.
+- Where only Win32 knows the focus, every Tab counted as one that left it in place. A `trap` could become `unsure` that way.
+- If the walk goes on in another window, it checks again whether that window changes by itself.
+- A program whose rights Windows does not tell counts as one with higher rights, and the report says so.
+- A program could be ended as hanging because two times were read in the wrong order. It needed a very bad moment.
 
 ## 0.4.3, 26 December 2026
 
