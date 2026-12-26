@@ -43,6 +43,9 @@ foreach(option --json --record --picture --accept --accept-new --replay --open -
   endif()
 endforeach()
 
+# Nothing behind the two dashes is no program.
+run(3 --github --)
+has("rsnomouse [options] -- program.exe" err)
 run(3 --replay "${example}" --dismiss)
 has("--dismiss needs the name of a button" err)
 

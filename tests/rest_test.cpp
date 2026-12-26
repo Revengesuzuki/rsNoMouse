@@ -23,6 +23,8 @@ TEST("shortcuts written in names") {
         // Tooltips have more than one line.
         {"Bold\nCtrl+B", "Ctrl+B"}, {"Bold\r\nCtrl+B\r\nMakes the text bold", "Ctrl+B"}, {"Play\n(Space)", "Space"}, {"Find\nwith Ctrl+F\nor the menu", "Ctrl+F"},
         {"Run (F9)", "F9"}, {"Grid (F10)", "F10"}, {"Debug (F24)", "F24"}, {"Help (F1)", "F1"}, {"Save () (Ctrl+S)", "Ctrl+S"},
+        // Brackets in brackets. The inner ones hold the key, unless it is a bracket itself.
+        {"Bold (the marked text (Ctrl+B))", "Ctrl+B"}, {"Play [or pause [Space]]", "Space"}, {"Out ((((deep (F7)", "F7"}, {"Open (Ctrl+()", "Ctrl+("},
         // Other words for the modifiers, and letters of two, three and four bytes.
         {"Files (Win+E)", "Win+E"}, {"Save (Strg+S)", "Strg+S"}, {"Find (Cmd+K)", "Cmd+K"}, {"Copy (Control+C)", "Control+C"}, {"All (Shift+A)", "Shift+A"},
         {"Euro (Ctrl+\xC3\xA9)", "Ctrl+\xC3\xA9"}, {"Euro (Ctrl+\xE0\xB8\x81)", "Ctrl+\xE0\xB8\x81"}, {"Clef (Ctrl+\xF0\x9D\x84\x9E)", "Ctrl+\xF0\x9D\x84\x9E"},
@@ -1063,4 +1065,35 @@ TEST("small numbers survive a saved walk") {
     CHECK(again.steps[0].uia == 0 && again.steps[0].win32 == 0 && again.steps[0].ms == 1 && again.steps[0].typed == 1000000);
     // Four cells per digit, the first one on the left.
     CHECK(readRecording(R"({"format":1,"picture":{"at":[0,0,4,3],"busy":"af9"}})").picture.busy == std::vector<bool>({1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 1}));
+}
+
+TEST("a long row of brackets takes no time") {
+    CHECK(shortcutIn(std::string(400000, '(') + ")").empty());
+}
+
+TEST("a file that is not quite JSON") {
+    for (auto s : {R"({"a" 1})", R"({"a":1 "b":2})", R"({a":1})", "[1 2]", "[trux]", "[falsy]", "[nul1]", "\"\\u004", "\"\\u"}) {
+        if (!throws([&] { parseJson(s); })) std::printf("    %s was read\n", s);
+        CHECK(throws([&] { parseJson(s); }));
+    }
+}
+
+TEST("the count of doubts stands where the lines stop, and the window from the start is named") {
+    Recording r;
+    r.title = "Setup";
+    Report rep;
+    for (const char* why : {"a", "a", "a", "a", "b", "a", "a"}) rep.findings.push_back({Verdict::Unsure, -1, 1, "Button", "", why});
+    const std::string line = "unsure       Button: ", more = "unsure       3 more with the same reason, --json has them all\n";
+    CHECK(textReport(r, rep).find(line + "a\n" + line + "a\n" + line + "a\n" + more + line + "b\n\n") != std::string::npos);
+    CHECK(textReport(r, rep).find("The opening keys") == std::string::npos);
+    r.sameWindow = true;
+    CHECK(textReport(r, rep).find("The opening keys brought up no new window, so this is the one from the start.\n") != std::string::npos);
+}
+
+TEST("a picture with less than no width") {
+    for (auto at : {"-4,0", "0,-4"}) {
+        const std::string walk = R"({"format":1,"window":[0,0,9,9],"elements":[{"type":"Window"}],"start":{},"steps":[],"picture":{"at":[0,0,)" + std::string(at) + "]}}";
+        CHECK(throws([&] { readRecording(walk); }));
+    }
+    CHECK(readRecording(R"({"format":1,"window":[0,0,9,9],"elements":[{"type":"Window"}],"start":{},"steps":[],"picture":{"at":[0,0,4,0]}})").picture.cols == 4);
 }
