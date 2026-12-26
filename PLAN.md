@@ -37,7 +37,7 @@ Missing names are already covered by axe-windows, so that check stays small here
 | accepted | a fault that the user put on a list with a reason | 0, listed |
 | not checked | menu open, focus lost, empty tree, program running as administrator, step limit | 2 |
 
-A wrong option or an unreadable file ends with 3, so `unchecked: warn` in the Action cannot hide it.
+A wrong option, a missing program or an unreadable file ends with 3, so `unchecked: warn` in the Action cannot hide it.
 
 A run with any "not checked" window never prints that it passed. If a run has both, 1 wins and the unchecked part is still listed.
 
@@ -53,7 +53,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 8. Nested clickable elements count once.
 9. A control that got focus but was missing from the list means the list is incomplete. Read again once; if it happens again, nothing is "unreachable" any more.
 10. A shortcut written in the name or tooltip, such as "(Alt+Left)", makes it "other key".
-11. Visible child windows that UI Automation leaves out are added to the list. Only under a window, pane, group or tab, because child windows of anything else are its parts, and only for Win32 and WinForms. One that lies under another counts as off screen.
+11. Visible child windows that UI Automation leaves out are added to the list. Only under a window, pane, group, tab or custom control, because child windows of anything else are its parts, and only for Win32 and WinForms. One that lies under another counts as off screen.
 12. A stuck Tab on a plain pane is "unsure". The pane may draw its own controls and move between them unseen.
 13. If Tab leaves the focus in place, types nothing and changes the picture, the area seems to move the focus itself. It gets up to 30 Tabs to let the focus out.
 14. The window is cut into squares of 40 pixels. If more than half (55%) of the squares with something drawn in them touch no known control, the window is "not checked". Containers such as panes do not count as known.
@@ -102,10 +102,10 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 ## Safety
 
 - The key sender takes a fixed list of keys. Enter and Space are not on it, and `--open` refuses them too.
-- Before every key the tool checks that the front window belongs to the program it started. If not, it stops.
+- Before every key the tool checks which window is in front. If it is not the walked one, no key is sent, and rule 32 says how it goes on.
 - Esc is never sent. It can close a dialog and drop input.
-- F6 is never sent. In the first field run it opened the "move" dialog of a file manager.
-- Moving focus can still select a radio button. The README will say to use test data.
+- F6 is never sent unasked. In the first field run it opened the "move" dialog of a file manager.
+- Moving focus can still select a radio button. The README says to use test data.
 
 ## Build
 
@@ -157,7 +157,7 @@ All eleven Windows tests pass on `main`.
 
 ## Dialog templates, 25 December, evening
 
-The first idea was to sort the templates (RT_DIALOG) out of program files. 892 packages of a public list were unpacked on Linux, 209 of them had dialogs, 11187 dialogs in all. Only 29 leave a named button or a box without a Tab stop: the resource compiler sets WS_TABSTOP by itself, so somebody has to take it away on purpose. A search in public source code for exactly that gave 24 programs instead. One dialog of each was compiled and shown, and 8 more where the arrow keys should do the job.
+The first idea was to sort the templates (RT_DIALOG) out of program files. 892 packages of a public list were unpacked on Linux, 209 of them had dialogs, 11187 dialogs in all. Only 29 leave a named button or a box without a Tab stop: the resource compiler sets WS_TABSTOP by itself, so somebody has to take it away on purpose. A search in public source code for exactly that gave 24 programs instead. 31 dialogs were compiled and shown, most of them from these programs, the others because the arrow keys should do the job there.
 
 - The big finding was about our own rules. In a Windows dialog the arrow keys go round inside a group whether a control has a Tab stop or not. 0.1.0 would have called all of those "unreachable". Rules 19 and 20 are the answer.
 - `tests/dialogs.cpp` shows a template, tries the arrow keys from every Tab stop and writes down where they lead. Our first two readings of the groups were wrong, once in four dialogs and once in three. Three details mattered: Windows also starts from a control without a Tab stop if it has the focus, the end of the list is no border between two groups, and a label in the way stops the key instead of being passed over. The rule as it is now was first checked on Linux against all 40 records of real key presses and explains every one.
@@ -306,10 +306,154 @@ Decisions:
 - The line for many controls names five of them. The report on the screen is for people, and `--json` has the rest.
 - The nameless combo boxes with a value stay "unsure". Three are left, too few to call the rule right.
 
+## Reading everything against the code, 26 December, late
+
+README, changelog, plan, help text and workflows were read next to the code. Every command and example that works on Linux was run. No program was walked.
+
+- The package of 0.4.3 was opened on Linux and its program started with Wine 9. `--version`, `--help`, saved walks, lists, pictures and about 90 calls with wrong options and broken files gave the same exit codes as the Linux build. A walk ends there with "UI Automation is not available" and exit code 2, because Wine has none.
+- The step of the Action, as it was in 0.4.3, was run with PowerShell on Linux and a stand-in for the program: all inputs arrive, and the exit codes and outputs were compared.
+- What did not match is in the changelog under 0.4.4. `tests/options.cmake` checks the exit codes, the report and the list shown in the README, and the version numbers.
+- The README said two minutes for the Windows tests. The last run took 192 seconds.
+- This plan spoke of 24 dialogs and 8 more, the README of 31. The saved walks of three runs hold 31 different dialogs each, so 31 is right. Judged again by 0.2.0 and by the rules of today they give 70 "unreachable" in 16 dialogs, as written.
+
+## Second reading, 26 December, night
+
+`src`, the Action and every sentence of the README were read again, this time with broken and empty input in mind. No program was walked.
+
+- Five more faults, each shown by a failing test first: control characters in annotations, wide entries in the list of accepted findings, no list when there is no fault, blanks as keys, and a full disk behind `--json -`.
+- 2500 saved walks and 800 lists with values of the wrong kind went through the address and undefined behaviour checks of GCC. Nothing came up, and a walk that was saved again always gave the same exit code.
+- A window with 4900 more controls is judged and drawn in 0.6 seconds.
+- The four "unreachable" of the last 109 programs were counted again in the saved walks: four different controls in three programs.
+- Two versions of the Action in one job shared one build. Each version has a folder of its own now, named after the place of its source. `tests/action.cmake` reads `action.yml` for that and for inputs that go nowhere. It does not run the Action, only the Windows run does.
+
+## A key in brackets, or a unit
+
+"Play (Space)" and "Select (V)" name a key, "Distance (m)" and "Margin (left)" do not. Today all four are "other key", so a box that Tab leaves out can be missed. The texts of 371 saved walks, 269 of programs and 102 of dialogs, counted by control and each control once:
+
+| Control | One character alone | A named key alone | With Ctrl, Alt, Shift or an F key |
+|---|---|---|---|
+| buttons, ticks, radio buttons, links, menu items | 61 in 8 programs | 8 in 6 programs | 185 in 32 programs |
+| boxes to fill in and to choose from | 2 in 2 programs | 0 | 2 in 2 programs |
+
+- On things to press, 60 of the 61 read like keys. The other one is a number in a menu item, and menu items in a menu are not judged. Both boxes hold no key: a percent sign and a star that stands for any text.
+- Of the 12 findings that rest on such a text, two rest on a key without Ctrl, Alt, Shift or F: a letter on a radio button and a named key on a button. None is on a box.
+- Of all 371 walks together, 68 controls name a key without Ctrl, Alt, Shift or F, and two do not name one although it looks like it. That was read off the texts, not looked up in the source code.
+
+Six rules were counted on these walks with a script of its own, the program is unchanged. The first two columns are what really changes. The others ask what would happen if Tab left out every one of the 70 controls and nothing but the text spoke for a key:
+
+| Rule | Findings changed | Exit codes changed | Wrong faults of 68 | Needless doubts of 68 | Missed of 2 | Seen of 2 |
+|---|---|---|---|---|---|---|
+| as today | 0 | 0 | 0 | 0 | 2 | 0 |
+| boxes: "unsure" | 0 | 0 | 0 | 0 | 0 | 2 as a doubt |
+| boxes: no key | 0 | 0 | 0 | 0 | 0 | 2 as a fault |
+| one character on anything: "unsure" | 1 | 0 | 0 | 60 | 0 | 2 as a doubt |
+| one character on anything: no key | 1 | 0 | 47 | 0 | 0 | 2 as a fault |
+| a list of units on anything: "unsure" | 0 | 0 | 0 | 17 | 1 | 1 as a doubt |
+
+- Chosen: the second one. On an edit box, combo box, spinner or slider a key in the text counts only with Ctrl, Alt, Shift or as an F key. Any other one makes the control "unsure", with the reason that the text may name a key or a unit.
+- No rule takes away a wrong alarm in these walks, and the chosen one changes no finding. It is for boxes like "Distance (m)" without a Tab stop, which are not in the walks.
+- The third rule looks better here, but it rests on two boxes. "Search (/)" is a real key in many programs and would become a wrong fault.
+- A button named "Distance (m)" stays "other key". Rules for buttons cost far more than they bring.
+- The rule waits until the measurement is done. Then it goes into the fixes until 20 January, with a test for each kind of box, one for "Search (/)" and one for "Find (Ctrl+F)".
+
+## Bad and very large input, 26 December, morning
+
+The parts that read a saved walk, a list of accepted findings and the command line were built with the address and undefined behaviour checks of Clang and driven by its fuzzer. No program was walked.
+
+- 415000 inputs, starting from 60 saved walks. Each one that could be read was judged, saved, read again, accepted as a whole and drawn. Nothing crashed, and a saved walk never judged differently after it was saved again.
+- 4000 command lines out of options, file names, blanks and broken UTF-8, with the checks of GCC. The exit code was always 0, 1, 2 or 3.
+- Files up to 100 MB, 240000 steps, 300000 menu entries, names of 5 MB, 300000 accepted entries: at most 1.3 seconds each.
+- One fault: nothing limited the number of elements in a file. 50000 of them, or 5000 inside one another, kept the program busy for more than a minute. The walk itself stops at 5000 elements and 60 levels, so a file with more than 6000 or 150 is refused now. The largest walk that can come up is judged in about one second.
+- All 371 saved walks give the same report as before.
+
+## Error paths, 26 December, morning
+
+Everything but `src/judge.cpp` was read once more for what happens when something goes wrong. Each fault was shown by a failing test first (`tests/files.cmake`, `tests/rest_test.cpp`).
+
+- A wrong folder for `--record`, `--picture` or `--accept-new` ended the program after the walk, before the report.
+- A full disk emptied a list of accepted findings. The new list is written next to the old one now and takes its place at the end.
+- With two files given, an error did not say which one was broken.
+- A very large text that Tab replaced made a saved walk unreadable.
+
+Not tried on Windows yet, all of it waits for the run before 0.4.4:
+
+- a second `--leave` key after another window came up, with the new planted window `minimizer`
+- a missing program as exit code 3, and the new list taking the place of the old one, on a real Windows (Wine did both)
+- the changed Action: a folder for each version, the empty output `report`
+- the build with Visual Studio, and `tests/options.cmake`, `files.cmake`, `action.cmake` and `measure.cmake` there
+
+## Measuring wrong alarms again, plan for January
+
+The numbers in the README come from the programs that the rules were made with. This measurement takes programs that nobody has looked at, and one version that does not change until every finding is counted. It starts only when the owner has agreed to the run.
+
+The question: how often does a build fail although nothing is wrong with the window? "Unreachable" is too rare for a rate of its own. It did not come up in 43 windows of a random draw.
+
+Which programs:
+
+1. The start is the public package list as it was on 25 December 2026, 21:16 UTC. A script keeps open-source programs with a start menu entry that come as one zip, 7z or exe from a GitHub release, without an installer, and are below 150 MB.
+2. Browsers, network clients, system tools, games and the like go out by words in their description. The words were fixed before the shuffle, nothing is struck by hand.
+3. Programs that were walked before go out. 184 are known from the saved walks. The lists of the first runs were not kept, so a few may slip through.
+4. One program per GitHub owner, or one author could decide the result.
+5. The rest is sorted by address and shuffled with the seed 20270104. That leaves 272. The SHA-256 of the shuffled addresses, one per line, is `55cd8bad7677e449d264d99eef5831dbc30eb313a10f781bfae3d19d90f9aeec`. The names stay out.
+
+First a small run with 0.4.3, from its tag if `main` has moved on, and the first 12 programs of the list, to see whether the way of counting works. It is ready and has not been started, the owner has not agreed to it yet. About five minutes for the tests and four to five for the programs, with a limit of eight. Some six windows with exit code 0 or 1 are to be expected, which is too few for a rate, so the README gets no number from it. The measurement takes the 56 programs after these 12.
+
+How it runs:
+
+- One run with 0.4.4, the next 56 programs, the first window of each program, `--wait 8000`, no other option. No second try and no replacement: what does not download or shows no window is counted as that.
+- In the last draw of this kind 40 programs took 15 minutes, and 21 of them ended with exit code 0 or 1. 56 programs should take about 21 minutes and give about 29 such windows. With the tests that is about 26 minutes, and Windows counts double.
+
+How it is counted:
+
+- `tests/measure.py form` writes a line for every fault, `tests/measure.py count` counts the filled form and says which row of the table below holds. It refuses a form with a fault missing, there twice, or without an answer and a proof. The form holds names out of other programs and stays out of this repository.
+- Every fault is looked up in the source code of the walked version. It is wrong if the control can be reached with the keyboard after all, or if a screen reader gets a name for it.
+- What cannot be decided counts as wrong in the main number and is listed on its own.
+- The main number is the share of windows with exit code 0 or 1 in which at least one fault is wrong. Twenty nameless buttons in one window count once.
+- Next to it: right and wrong for each verdict, by finding and by program, and how many windows ended as "not checked".
+
+The form, for each fault:
+
+1. Version: which tag or commit is the walked file from?
+2. Place: which file and line makes the control?
+3. "Unreachable": who takes the Tab stop away, the program or the toolkit? Is there an access key, a shortcut, a menu entry with the same command, or a key handler in the control, its parents or the window?
+4. "Trap": what does the control do with Tab? Does another key lead out, and does the program say so?
+5. "No name": is there a name, a label tied to the control, or a text that the toolkit hands out as the name?
+6. State: was the control in a state that a person would meet, or only half set up at the start?
+7. Answer: `right`, `wrong` or `open`.
+8. Proof: file and line, and one sentence. For `open`, what is missing.
+
+The answer comes from the source code, not from the reason in the report. After the last line ten answers, chosen by lot with the seed 20270104, are looked up once more without the first answer in sight. If two or more differ, all of them are done again.
+
+`measure.py` was tried on the 371 saved walks with made-up answers. Walks, exit codes and faults were counted a second time from the text report, and all numbers agreed. The last random draw had 48 faults in 40 walks, so 56 programs should give about 70 to look up.
+
+What the result means:
+
+| Wrong windows | Consequence |
+|---|---|
+| none in 29 or more | the README may say "fewer than 1 in 10" (95% upper bound 9.8%) |
+| at most 1 in 10, or none in fewer than 29 | goal met, the README prints the counts and no rate |
+| more than 1 in 10 | goal missed, the README says so at the top, and the weak toolkit goes to "unsure" or "not checked" |
+
+With fewer than 10 "unreachable" from 5 programs the README keeps saying that they are too few. Programs picked for their source code are never mixed in. Rules that come out of this run are checked with its saved walks, but the measured number stays the one of 0.4.4. There is no second draw.
+
+Dates: the small run as soon as it is allowed, the measurement by 6 January, every fault looked up by 10 January, fixes until 20 January. If the run is not allowed by 10 January, it is dropped and the README stays as it is.
+
+## Waiting for the owner
+
+State of 26 December, 08:00. The branch `draft-0.4.4` holds the draft. It is not merged and was not built on GitHub. Two things wait for a yes, and nobody does them another way before:
+
+1. Two small corrections and two runs. In `tests/options.cmake`, `file(CHMOD ...)` becomes a call of `chmod`, because CMake refuses to change a file that it cannot read. Until then the test `options` fails for everybody but an administrator, on the Linux machine of GitHub as well. In `src/judge.cpp`, a name in `numberPads` changes because Clang warns about it. Then `options` runs once as a user without rights, and the script of the Action once with PowerShell and a stand-in for the program.
+2. The small run with the first 12 programs on GitHub's Windows machine.
+
+The measurement with 56 programs needs a yes of its own.
+
+After the first yes: corrections, tests on Linux, one Windows run with `action` switched on, then the list "Not tried on Windows yet" above, merge, 0.4.4 as a hidden pre-release. After the second: the small run from the tag `v0.4.3`. The list of programs and the saved walks are kept outside this repository. If they are lost, the draw can be made again from the rules above, and the SHA-256 tells whether it is the same.
+
 ## Next
 
 1. Until 10 January no new features, only fixes.
-2. If one more run with programs is made, it should take the six walks that rules 44, 45, 47 and 49 are for, and the second Qt program.
-3. Try the Action from another repository once this one is public.
-4. Windows minutes: the tests take about five minutes, and Windows counts double. The next run is the one before the final version, unless a fix needs it.
-5. From 21 January: checks and fixes only. Final version on 23 January.
+2. The six walks that rules 44, 45, 47 and 49 are for, and the second Qt program, if the owner agrees. They can go into the Windows run before 0.4.4. They are no part of the measurement.
+3. The small run and then the measurement above. After it, the rule for boxes with a unit in their name.
+4. Try the Action from another repository once this one is public.
+5. Windows minutes: the tests take about five minutes, and Windows counts double. The next run is the one before the final version, unless a fix needs it.
+6. From 21 January: checks and fixes only. Final version on 23 January.

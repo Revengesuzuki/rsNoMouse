@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(rsNoMouse VERSION 0.4.3 LANGUAGES CXX)
+project(rsNoMouse VERSION 0.4.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,6 +42,13 @@ add_test(NAME example COMMAND rsnomouse --replay ${CMAKE_SOURCE_DIR}/tests/examp
 set_tests_properties(example PROPERTIES PASS_REGULAR_EXPRESSION "1 unreachable, 0 trap, 1 without a name; 0 unsure")
 add_test(NAME accepted COMMAND rsnomouse --replay ${CMAKE_SOURCE_DIR}/tests/example.json --accept ${CMAKE_SOURCE_DIR}/tests/accepted.json --picture accepted.png)
 set_tests_properties(accepted PROPERTIES PASS_REGULAR_EXPRESSION "0 unreachable, 0 trap, 1 without a name, 1 accepted")
+add_test(NAME options COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DSOURCE=${CMAKE_SOURCE_DIR} -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/tests/options.cmake)
+add_test(NAME action COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/tests/action.cmake)
+add_test(NAME files COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DSOURCE=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/tests/files.cmake)
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+  add_test(NAME measure COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DSOURCE=${CMAKE_SOURCE_DIR} -DPYTHON=${Python3_EXECUTABLE} -P ${CMAKE_SOURCE_DIR}/tests/measure.cmake)
+endif()
 
 if(WIN32)
   # Only for the field run: looks up the keys that open a program's settings.
@@ -61,7 +68,7 @@ if(WIN32)
   if(MINGW)
     target_link_options(planted PRIVATE -municode -static)
   endif()
-  foreach(mode good faults page trap editor held canvas painting hang greeting menu commands welcome loading visitor asleep keeper described locked proxy)
+  foreach(mode good faults page trap editor held canvas painting hang greeting menu commands welcome loading visitor asleep keeper described locked proxy minimizer)
     add_test(NAME planted-${mode} COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DPLANTED=$<TARGET_FILE:planted>
       -DMODE=${mode} -P ${CMAKE_SOURCE_DIR}/tests/planted.cmake)
     # The window needs the keyboard for itself.

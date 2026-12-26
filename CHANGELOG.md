@@ -2,6 +2,30 @@
 
 All versions so far are early versions. The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
+## 0.4.4, 26 December 2026
+
+Fixes only. No new options, and no rule for a verdict changed.
+
+- If the first of several `--leave` keys brought up another window, the next one went to that window. Now nothing is sent there.
+- `--accept-new` replaced a list that was there but could not be read, and the reasons in it were lost. It ends with exit code 3 now.
+- A program that does not exist ends with exit code 3. It was 2 before, so `unchecked: warn` in the Action hid a typing error.
+- `--json` lists the buttons of a toolbar and of a number pad under `also`, and the controls behind the `not checked` line of an incomplete list. Before, at most five were named.
+- An entry with `*` in a list of accepted findings could use up a finding that a closer entry was there for, and the build failed. The entry that says the most comes first now.
+- `--accept-new` writes an empty list if there is no fault. Before, there was no file, and the next run with `--accept` ended with exit code 3.
+- `--open " "` and `--leave " "` are refused. They stood for no key, and with `--leave` the report said that the blanks had been tried.
+- A file that cannot be written no longer costs the findings. The report and the other files still come, and the exit code is 3.
+- `--accept-new` keeps the old list if the new one cannot be written, on a full disk for example. Before, the file was left empty.
+- An error in a file names the file.
+- A walk in which Tab replaced a text of more than a million characters was saved in a way that `--replay` refused.
+- A saved walk with more than 6000 elements or 150 levels is refused with exit code 3. No walk is that large, and judging such a file could take minutes.
+- `--json -` ends with exit code 3 if the output cannot be written, on a full disk for example.
+- Control characters in the texts of a program no longer get into the annotations, and U+0080 to U+009F not into the report either.
+- `--record -` and `--accept-new -` are refused. The report ended up in the same output and spoiled the file.
+- Two versions of the Action in one job no longer share a build. The second one ran the program of the first.
+- The Action leaves the output `report` empty if there is no report.
+- Annotations no longer say `in window ""` or name the window twice.
+- "1 controls" and "0 more buttons" are gone from the report.
+
 ## 0.4.3, 26 December 2026
 
 Shorter reports. No new options, and no fault was added or taken away in the saved walks.

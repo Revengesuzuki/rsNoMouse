@@ -30,7 +30,7 @@ outputs:
     description: 0 no new fault, 1 fault found, 2 something could not be checked, 3 wrong input
     value: ${{ steps.walk.outputs.result }}
   report:
-    description: Path of the findings as JSON
+    description: Path of the findings as JSON, empty if there is none
     value: ${{ steps.walk.outputs.report }}
   picture:
     description: Path of a PNG of the window with the findings marked
@@ -39,20 +39,24 @@ runs:
   using: composite
   steps:
     - name: Build rsNoMouse
+      id: build
       shell: pwsh
       env:
         SOURCE: ${{ github.action_path }}
       run: |
         if (-not $IsWindows) { Write-Output '::error::rsNoMouse needs a Windows runner'; exit 1 }
-        $build = "$env:RUNNER_TEMP\rsnomouse"
+        # Another version of the Action in the same job has another folder, and gets another build.
+        $build = "$env:RUNNER_TEMP\rsnomouse-" + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($env:SOURCE))).Substring(0, 8)
+        "tool=$build\Release\rsnomouse.exe" | Add-Content $env:GITHUB_OUTPUT
         if (Test-Path "$build\Release\rsnomouse.exe") { exit 0 }
-        cmake -S $env:SOURCE -B $build > "$env:RUNNER_TEMP\rsnomouse.log"
-        if (-not $LASTEXITCODE) { cmake --build $build --config Release --target rsnomouse >> "$env:RUNNER_TEMP\rsnomouse.log" }
-        if ($LASTEXITCODE) { Get-Content "$env:RUNNER_TEMP\rsnomouse.log" -Tail 40; exit 1 }
+        cmake -S $env:SOURCE -B $build > "$build.log"
+        if (-not $LASTEXITCODE) { cmake --build $build --config Release --target rsnomouse >> "$build.log" }
+        if ($LASTEXITCODE) { Get-Content "$build.log" -Tail 40; exit 1 }
     - name: Walk the window
       id: walk
       shell: pwsh
       env:
+        TOOL: ${{ steps.build.outputs.tool }}
         PROGRAM: ${{ inputs.program }}
         ARGUMENTS: ${{ inputs.arguments }}
         DISMISS: ${{ inputs.dismiss }}
@@ -73,12 +77,13 @@ runs:
         foreach ($name in $env:DISMISS -split '\r?\n' | Where-Object { $_ }) { $all += '--dismiss', $name }
         $all += '--', $program
         $all += @($env:ARGUMENTS -split '\r?\n' | Where-Object { $_ })
-        $text = @(& "$env:RUNNER_TEMP\rsnomouse\Release\rsnomouse.exe" @all)
+        $text = @(& $env:TOOL @all)
         $code = $LASTEXITCODE
         $text
         @('~~~~text') + @($text | Where-Object { $_ -notlike '::*' }) + '~~~~' | Add-Content $env:GITHUB_STEP_SUMMARY
         if (-not (Test-Path $picture)) { $picture = '' }
-        if ($code -eq 3) { Write-Output '::error title=rsNoMouse::An input is wrong or a file could not be read, see the log' }
+        if (-not (Test-Path $report)) { $report = '' }
+        if ($code -eq 3) { Write-Output '::error title=rsNoMouse::An input is wrong, or a file could not be read or written, see the log' }
         "result=$code", "report=$report", "picture=$picture" | Add-Content $env:GITHUB_OUTPUT
         if ($code -eq 2 -and $env:UNCHECKED -eq 'warn') { exit 0 }
         exit $code
