@@ -31,7 +31,7 @@ R"(rsNoMouse walks a window with Tab and lists the controls that never get focus
   --open "keys"     press these first, for example "alt+t o" or "ctrl+f"
   --dismiss name    press this button first, for example "Skip" in a welcome dialog
   --leave "keys"    for editors that keep Tab: the keys that lead out, for example "ctrl+m"
-  --record file     save the walk
+  --record file     save the walk, for --replay
   --accept file     faults listed there do not count, see below
   --accept-new file add the faults of this run to such a file, or start one
   --picture file    save a PNG of the window with the findings marked

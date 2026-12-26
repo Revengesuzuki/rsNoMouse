@@ -68,7 +68,9 @@ std::string shortcutIn(std::string_view text) {
         // "File(s)" is a plural, not a key.
         bool apart = i > 0 && (text[i - 1] == ' ' || text[i - 1] == '\n');
         if (int sure = chord(first); sure == 2 || (sure == 1 && apart)) return std::string(trim(in));
-        i = end;
+        // "Bold (the marked text (Ctrl+B))": the innermost pair is looked at as well, and only that one, or a long row of brackets would take minutes.
+        const size_t inner = text.rfind(text[i], end - 1);
+        i = inner > i ? inner - 1 : end;
     }
     // Without brackets a modifier is required, and the key ends its line: "Save\tCtrl+S", "Save - Ctrl+S".
     while (!text.empty()) {
