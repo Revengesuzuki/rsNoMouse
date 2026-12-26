@@ -382,6 +382,7 @@ Not tried on Windows yet, all of it waits for the run before 0.4.4:
 - a second `--leave` key after another window came up, with the new planted window `minimizer`
 - a missing program as exit code 3, and the new list taking the place of the old one, on a real Windows (Wine did both)
 - the changed Action: a folder for each version, the empty output `report`
+- the six corrections in `win` that came after the reading at noon, see below
 - the build with Visual Studio, and `tests/options.cmake`, `files.cmake`, `action.cmake` and `measure.cmake` there
 
 ## Reading as a stranger, 26 December, noon
@@ -414,7 +415,7 @@ Found in `src/judge.cpp` on the way, not corrected:
 
 - A window that is a web page as a whole can be called clean although most of it is unknown. If the window itself has the framework `Chrome` or `Gecko`, `dialog()` takes it for a dialog that holds every stop and returns 0. The two checks for the drawn part ask for `open < 0` and are skipped. Shown with a pretend window: two buttons, 100 percent unknown, exit code 0. The same window with `Win32` ends with 2. Whether real browsers name their window like this was not looked up. `dialog()` should not return the window itself.
 
-Found in `win` by reading, not tried and not corrected:
+Found in `win` by reading. Corrected in the draft afterwards, not run on Windows yet:
 
 1. `Walker::go`: before a Tab the front window is checked, but then the length of the text is read and the picture is taken, and only after that the key goes out. If another window comes to the front in between, it gets the Tab. That can take long when the program hangs. The keys of `--leave` are checked one by one. The check belongs right before `press`.
 2. `Walker::go`: every key of `--open` takes about 0.76 seconds, and nothing in that loop calls `alive()`. From about 26 keys on, the program is ended after 20 seconds with "stopped answering Windows", although it answers.
@@ -422,6 +423,15 @@ Found in `win` by reading, not tried and not corrected:
 4. `Walker::go`: whether the focus stayed is decided by UI Automation alone. Where it says nothing and only Win32 knows the focus, every move counts as "stayed", and the changed picture is noted as `drawn`. A saved walk made by hand shows what follows: after eight silent boxes, a table that keeps Tab is "unsure" and no longer "trap". `win32` has to be compared as well.
 5. `Walker::recall` may go on in another window, but whether a window changes by itself is measured only once, in the first one.
 6. `rights` returns 0 when the token of the program cannot be read, and `elevatedAbove` then says "not higher". The walk would end with "Tab does not bring the focus to any control" in place of the real reason.
+
+## The Windows side corrected, the other files sign by sign, 26 December
+
+- All six points of the list above are corrected in `win`, one line to a few lines each. **Not run on Windows yet**, and not built there either. The changed lines for the front window and for the silent moves were compiled on Linux with stand-ins for Windows and decide as they should. That says nothing about the rest.
+- A program whose token cannot be read now counts as one with higher rights. Whether Windows refuses the token of such a program was not looked up.
+- The same change of signs in `keys`, `walk`, `accept`, `report`, `json` and `recording`: of 952 changes that could be built, `judge_test.cpp` and `rest_test.cpp` missed 135, now they miss 79. In `src/main.cpp` `files.cmake` missed 54 of 156, now it misses 43. 25 of those are in the help text and 11 in lines that only matter on Windows. `options.cmake` was not part of this.
+- `src/picture.cpp` was not done again, it had its turn at noon.
+- 143 tests in `tests` pass with GCC and Clang on Linux, also with address checks. `files.cmake` passes there too. `options.cmake`, `action.cmake` and `measure.cmake` were not run.
+- The README and the entry for 0.4.4 were read against the code. Corrected: macOS was named although nobody tried it, not every doubt shares a line, a list that draws itself is `unsure` only next to two other controls, the tests on Linux need CMake 3.21 because of `file(COPY_FILE)`. The changelog said that no rule for a verdict changed, but a key on a line of its own can change one. The numbers from 25 December cannot be checked against the code.
 
 ## Measuring wrong alarms again, plan for January
 
@@ -481,10 +491,11 @@ Dates: the small run as soon as it is allowed, the measurement by 6 January, eve
 
 ## Waiting for the owner
 
-State of 26 December, noon. The branch `draft-0.4.4` holds the draft. It is not merged and was not built on GitHub. Two things wait for a yes, and nobody does them another way before:
+State of 26 December, noon. The branch `draft-0.4.4` holds the draft. It is not merged and was not built on GitHub. Three things wait for a yes, and nobody does them another way before:
 
 1. Two small corrections and two runs. In `tests/options.cmake`, `file(CHMOD ...)` becomes a call of `chmod`, because CMake refuses to change a file that it cannot read. Until then the test `options` fails for everybody but an administrator, on the Linux machine of GitHub as well. In `src/judge.cpp`, a name in `numberPads` changes because Clang warns about it. Then `options` runs once as a user without rights, and the script of the Action once with PowerShell and a stand-in for the program.
 2. The small run with the first 12 programs on GitHub's Windows machine.
+3. The web window in `src/judge.cpp`: `dialog()` returns the window itself, and a page that is mostly unknown is called clean. The file stays as it is until then.
 
 The measurement with 56 programs needs a yes of its own.
 
@@ -492,7 +503,7 @@ After the first yes: corrections, tests on Linux, one Windows run with `action` 
 
 ## Next
 
-1. Until 10 January no new features, only fixes. Judge the saved walks again with the draft, because of the keys on a line of their own. Correct the web window in `dialog()` and the faults in `win` from the last reading. Those in `win` need a Windows run.
+1. Until 10 January no new features, only fixes. Judge the saved walks again with the draft, because of the keys on a line of their own. The corrections in `win` need a Windows run, the web window needs a yes.
 2. The six walks that rules 44, 45, 47 and 49 are for, and the second Qt program, if the owner agrees. They can go into the Windows run before 0.4.4. They are no part of the measurement.
 3. The small run and then the measurement above. After it, the rule for boxes with a unit in their name.
 4. Try the Action from another repository once this one is public.
