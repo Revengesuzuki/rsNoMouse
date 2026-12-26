@@ -19,6 +19,10 @@
 // "planted proxy" names itself when it is asked for the focus, as a Qt window with a focus proxy does. Its three buttons are drawn.
 // "planted keeper" has an editor that types Tab until Ctrl+M is pressed.
 // "planted minimizer" has one where Ctrl+M minimizes the window and brings up another one. If that gets an X, the title changes.
+// "planted letters" has a menu with letters other than A to Z. Two of its entries have the same one, a capital and a small one.
+// "planted clock" is "planted canvas" with the taskbar of a second screen over its lower edge, and that never stands still.
+// "planted closing" closes its window after the second Tab.
+// "planted palette" has a small window that belongs to it and one that does not. If somebody asks the second one for its keys, the title changes.
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -63,12 +67,29 @@ static LRESULT CALLBACK keeper(HWND h, UINT m, WPARAM w, LPARAM l) {
     return CallWindowProcW(edit, h, m, w, l);
 }
 static bool locked = false;
+static HWND stranger;
 static LRESULT CALLBACK notice(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_GETDLGCODE && h == stranger) SetWindowTextW(mainWindow, L"A stranger was asked");
     if (m == WM_KEYDOWN && w == 'X') SetWindowTextW(mainWindow, L"A key went astray");
     if (m == WM_COMMAND || m == WM_TIMER) {
         EnableWindow(mainWindow, TRUE);
         DestroyWindow(h);
         SetFocus(firstControl);
+        return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static LRESULT CALLBACK ticking(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_TIMER) { InvalidateRect(h, nullptr, FALSE); return 0; }
+    if (m == WM_PAINT) {
+        PAINTSTRUCT p;
+        HDC d = BeginPaint(h, &p);
+        RECT r;
+        GetClientRect(h, &r);
+        const int shade = int(GetTickCount64() / 100 % 32) * 56 % 256;
+        SetBkColor(d, RGB(shade, shade, shade));
+        ExtTextOutW(d, 0, 0, ETO_OPAQUE, &r, nullptr, 0, nullptr);
+        EndPaint(h, &p);
         return 0;
     }
     return DefWindowProcW(h, m, w, l);
@@ -265,20 +286,33 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(file), L"&File");
         SetMenu(top, bar);
     }
+    const bool letters = wcsstr(args, L"letters");
+    if (letters) {
+        HMENU bar = CreateMenu(), file = CreatePopupMenu();
+        AppendMenuW(file, MF_STRING, 81, L"&\u00D6ffnen");
+        AppendMenuW(file, MF_STRING, 82, L"L&\u00F6schen");
+        AppendMenuW(file, MF_STRING, 83, L"&\u00DCber");
+        AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(file), L"&File");
+        SetMenu(top, bar);
+        SetWindowLongPtrW(add(L"BUTTON", L"\u00D6ffnen", WS_GROUP, 10, 45), GWLP_ID, 81);
+        SetWindowLongPtrW(add(L"BUTTON", L"L\u00F6schen", WS_GROUP, 10, 150), GWLP_ID, 82);
+        SetWindowLongPtrW(add(L"BUTTON", L"\u00DCber", WS_GROUP, 10, 185), GWLP_ID, 83);
+    }
     bool good = wcsstr(args, L"good") || wcsstr(args, L"greeting") || wcsstr(args, L"menu") || commands;
     const bool keep = wcsstr(args, L"keeper") || wcsstr(args, L"minimizer"), welcome = wcsstr(args, L"welcome"), visitor = wcsstr(args, L"visitor");
     asleep = wcsstr(args, L"asleep");
     locked = wcsstr(args, L"locked");
     minimizer = wcsstr(args, L"minimizer");
     const bool described = wcsstr(args, L"described");
-    good |= described || locked || keep || welcome || visitor || asleep || wcsstr(args, L"loading");
+    const bool ticks = wcsstr(args, L"clock"), closing = wcsstr(args, L"closing"), palette = wcsstr(args, L"palette");
+    good |= letters || closing || palette || described || locked || keep || welcome || visitor || asleep || wcsstr(args, L"loading");
     HWND first = add(L"BUTTON", L"Reachable", WS_TABSTOP | (commands ? WS_GROUP : 0), 10, 10);
     add(L"BUTTON", L"&Printed key", 0, 10, 80);
     add(L"BUTTON", L"Switched off", WS_TABSTOP | WS_DISABLED, 10, 115);
     add(L"BUTTON", L"Red", WS_TABSTOP | WS_GROUP | BS_AUTORADIOBUTTON, 200, 10);
     add(L"BUTTON", L"Green", BS_AUTORADIOBUTTON, 200, 40);
     add(L"BUTTON", L"Tick", WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX, 200, 110);
-    bool taking = wcsstr(args, L"canvas"), painting = wcsstr(args, L"painting");
+    bool taking = ticks || wcsstr(args, L"canvas"), painting = wcsstr(args, L"painting");
     if (taking || painting) add(L"rsCanvas", L"", taking ? WS_TABSTOP : 0, 200, 170, 290, 200);
     if (!good && !wcsstr(args, L"held") && !taking && !painting && !wcsstr(args, L"page")) {
         // In one group the arrow keys lead from one to the next, so each of these has its own.
@@ -320,6 +354,23 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         SetFocus(CreateWindowW(L"BUTTON", L"Got it", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 20, 40, 100, 26, other, nullptr, app, nullptr));
         EnableWindow(top, FALSE);
     }
+    // Windows shown like this leave the front to the one that is walked.
+    auto quietly = [&](HWND h) { ShowWindow(h, SW_SHOWNOACTIVATE); return h; };
+    if (ticks) {
+        c.lpfnWndProc = ticking;
+        c.lpszClassName = L"Shell_SecondaryTrayWnd";
+        RegisterClassW(&c);
+        RECT inside;
+        GetClientRect(top, &inside);
+        POINT at{10, inside.bottom - 30};
+        ClientToScreen(top, &at);
+        SetTimer(quietly(CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, c.lpszClassName, L"", WS_POPUP, at.x, at.y, 180, 26, nullptr, nullptr, app, nullptr)), 1, 100, nullptr);
+    }
+    if (palette) {
+        auto beside = [&](const wchar_t* title, int y, HWND owner) { return quietly(CreateWindowW(L"rsNotice", title, WS_POPUP | WS_CAPTION, 620, y, 200, 120, owner, nullptr, app, nullptr)); };
+        beside(L"Palette", 60, top);
+        stranger = beside(L"Stranger", 240, nullptr);
+    }
     if (wcsstr(args, L"hang")) SetTimer(top, 1, 1000, nullptr);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {
@@ -330,6 +381,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
             SetFocus(CreateWindowW(L"BUTTON", L"Answer", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 20, 40, 100, 26, other, nullptr, app, nullptr));
             EnableWindow(top, FALSE);
         }
+        if (second && closing) DestroyWindow(top);
         if (second && visitor) SetTimer(show(L"News"), 1, 1000, nullptr);
     }
     return 0;

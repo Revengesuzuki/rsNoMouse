@@ -14,7 +14,10 @@
 using screen::Node;
 
 static wchar_t letter(const std::wstring& accessKey) {
-    for (auto c = accessKey.rbegin(); c != accessKey.rend(); ++c) if (*c < 128 && std::iswalnum(*c)) return wchar_t(std::towlower(*c));
+    for (auto c = accessKey.rbegin(); c != accessKey.rend(); ++c) {
+        if (*c >= 128) return 0; // --open does not send it, and what stands in front of it is "Alt"
+        if (std::iswalnum(*c)) return wchar_t(std::towlower(*c));
+    }
     return 0;
 }
 static std::string ascii(const std::wstring& s) {

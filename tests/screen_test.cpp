@@ -411,6 +411,7 @@ BOOL BitBlt(HDC to, int, int, int w, int h, HDC from, int fx, int fy, DWORD) {
     return 1;
 }
 BOOL GdiFlush() { return 1; }
+void CoUninitialize() {}
 UINT SendInput(UINT n, INPUT* in, int) { desk.keys.insert(desk.keys.end(), in, in + n); desk.sent.push_back(desk.now); return n; }
 UINT MapVirtualKeyW(UINT code, UINT) { return code + 100; }
 
@@ -1129,4 +1130,22 @@ TEST("windows in front and behind") {
     CHECK(screen::titleOf(main).size() == 199);
     main->deaf = true;
     CHECK(screen::titleOf(main).empty());
+}
+
+#include "menukeys.cpp"
+
+TEST("the helper of the field run presses only letters that a menu has") {
+    HWND main = start(), open = window(L"#32768", nullptr);
+    open->rect = {0, 0, 50, 50};
+    Thing* bar = thing(UIA_MenuBarControlTypeId, L"Menu", main->thing);
+    thing(UIA_MenuItemControlTypeId, L"Öffnen", bar)->accessKey = L"Alt+Ö"; // no key for it, and none made of "Alt"
+    thing(UIA_MenuItemControlTypeId, L"Datei", bar)->accessKey = L"Alt+D";
+    open->thing = thing(UIA_MenuControlTypeId, L"Datei", nullptr);
+    thing(UIA_MenuItemControlTypeId, L"Options...", open->thing)->accessKey = L"O";
+    std::wstring words[] = {L"menukeys", L"0", L"program.exe"};
+    wchar_t* list[] = {words[0].data(), words[1].data(), words[2].data()};
+    CHECK(wmain(3, list) == 0 && desk.line == L"\"program.exe\"" && clean());
+    std::vector<WORD> down;
+    for (const INPUT& i : desk.keys) if (!(i.ki.dwFlags & KEYEVENTF_KEYUP)) down.push_back(i.ki.wVk);
+    CHECK((down == std::vector<WORD>{VK_MENU, 'D', VK_MENU}));
 }
