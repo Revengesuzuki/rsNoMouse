@@ -1,8 +1,10 @@
-# rsNoMouse
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/banner-light.webp"><img width="100%" src="docs/images/art/banner-dark.webp" alt="rsNoMouse. A mousetrap with a Tab key as bait."></picture>
 
 Unplug the mouse and open your own Windows program. Can you still press every button?
 
 rsNoMouse does that round for you. It starts the program, presses Tab until it is back where it began, does the same with Shift+Tab, and lists the buttons and boxes that never got the focus. It runs on the command line and as a GitHub Action.
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Your program starts. Tab is pressed until it is back where it began. Buttons that never got the focus are listed."></picture>
 
 > **State:** 0.4.4, an early version. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) What changed on the Windows side since 0.4.3 has not been tried on Windows yet, only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists it.
 
@@ -12,13 +14,15 @@ This is a window from the tests. Tab never gets to 1 and 2, and 3 has no name th
 
 ## Try it
 
-Download the zip from the [releases](https://github.com/Revengesuzuki/rsNoMouse/releases) and unpack it, or [build it](#build). Then open a terminal in that folder and put your program after `--`:
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
+
+Download the zip from the [releases](https://github.com/Revengesuzuki/rsNoMouse/releases) and unpack it, or [build it](#build). Then open a terminal in that folder and put your program after `--`. PowerShell wants `.\rsnomouse` instead of `rsnomouse`:
 
 ```
 rsnomouse --picture window.png -- build\MyApp.exe
 ```
 
-The report looks like this one. The walk behind it is saved in this repository, so the line works on Linux too:
+The report looks like this one. The walk behind it is saved in this repository, so the line works on Linux too, once you have [built it](#build):
 
 ```
 $ rsnomouse --replay tests/example.json
@@ -76,7 +80,11 @@ The other keys are not pressed. rsNoMouse reads what the controls, the dialog an
 
 Exit code 0 means that no new fault was found. It does not mean that the window is accessible.
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
+
 ## In GitHub Actions
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
 
 ```yaml
 jobs:
@@ -127,7 +135,11 @@ Use test data. Moving the focus can have effects: it can select a radio button, 
 - The program and everything it started are closed at the end, without saving.
 - The picture shows whatever the window shows. Look at it before you pass it on.
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
+
 ## How often is it wrong?
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/measured-light.webp"><img align="right" width="110" src="docs/images/art/measured-dark.webp" alt=""></picture>
 
 More than 300 open-source programs were started and walked on 25 December 2026. Every finding counts here as the version of that moment reported it:
 
@@ -153,6 +165,8 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 
 ## Where it does not work
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/limits-light.webp"><img align="right" width="110" src="docs/images/art/limits-dark.webp" alt=""></picture>
+
 - Programs that draw everything themselves show no controls to Windows and end as `not checked`. If most of a window is one list or map that draws itself, that area is `unsure`, as long as Tab stops at it and at two other controls.
 - A walk that takes longer than 90 seconds or 600 keys ends as `not checked`, and so does a window with more than 5000 elements or one whose list takes longer than 15 seconds to read.
 - A key that the program handles by itself cannot be seen from outside. If your program has one for a control that is called unreachable, put it on the list.
@@ -173,7 +187,7 @@ What changed from version to version is in the [changelog](CHANGELOG.md).
 
 ## Build
 
-CMake 3.20 and a C++20 compiler, no other libraries. The tests on Linux need CMake 3.21.
+CMake 3.20 and a C++20 compiler, no other libraries. The tests on Linux need CMake 3.21, and the one named `options` fails there unless an administrator runs it. That is a fault of the test and not corrected yet.
 
 ```
 cmake -S . -B build
@@ -181,8 +195,12 @@ cmake --build build --config Release
 ctest --test-dir build -C Release
 ```
 
+The program is `build/rsnomouse` then, or `build\Release\rsnomouse.exe` with Visual Studio.
+
 One test needs Python 3 and is left out without it. On Windows the tests open small windows and need the keyboard for more than three minutes. Built with Visual Studio's compiler on Windows and with GCC on Linux. On Linux the program can judge saved walks, nothing more.
 
 ## License
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/license-light.webp"><img align="right" width="110" src="docs/images/art/license-dark.webp" alt=""></picture>
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). Copies must keep the [NOTICE](NOTICE) file.

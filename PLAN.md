@@ -2,11 +2,11 @@
 
 What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). The finished rounds of work are in [docs/history.md](docs/history.md), the measurement planned for January is in [docs/measurement.md](docs/measurement.md).
 
-## State, 26 December 2026
+## State, 27 December 2026
 
-- 0.4.3 is the last release. `draft-0.4.4` holds the next version, fixes only. It is not merged and was not built on GitHub.
+- 0.4.3 is the last release. `draft-0.4.4` holds the next version, fixes only. It is not merged and was not built on GitHub. `main` got the pictures of the README on 27 December, and the draft has the same ones.
 - The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the eight verdicts, one that gets it and one that does not.
-- 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs.
+- 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs. On 27 December none was at hand, and GitHub has none left. Since then only `src/main.cpp` has changed in `src`, which judges nothing.
 
 ## Waiting for the owner
 
@@ -27,6 +27,7 @@ After the first yes: corrections, tests on Linux, one Windows run with `action` 
 All of it waits for the run before 0.4.4:
 
 - a second `--leave` key after another window came up, with the new planted window `minimizer`
+- the three corrections in `src/main.cpp` of 27 December: two options that name one file, a free name for the new list, a folder in the place of a file
 - a missing program as exit code 3, and the new list taking the place of the old one, on a real Windows (Wine did both)
 - the changed Action: a folder for each version, the empty output `report`, and the place of the program with another generator. Only its two calls of CMake ran, on Linux
 - everything that changed in `win` since 0.4.3. The changelog lists it, and Linux only shows what the code makes of an answer
@@ -38,7 +39,7 @@ All of it waits for the run before 0.4.4:
 
 ## Next
 
-1. Until 10 January no new features, only fixes. After every change in `src` the 257 saved walks are judged again. The 114 others follow if they turn up.
+1. Until 10 January no new features, only fixes. After a change in how `src` judges, the saved walks have to be judged again. For that the 257 have to be at hand first, see above.
 2. The six walks that rules 44, 45, 47 and 49 are for, and the second Qt program, if the owner agrees. They can go into the Windows run before 0.4.4. They are no part of the measurement.
 3. The small run and then the measurement. After it the rule for boxes with a unit in their name, chosen in the history under "A key in brackets, or a unit".
 4. Try the Action from another repository once this one is public.

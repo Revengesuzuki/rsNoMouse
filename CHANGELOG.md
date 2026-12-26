@@ -15,7 +15,9 @@ Fixes only, no new options.
 - `--open " "` and `--leave " "` are refused. They stood for no key, and with `--leave` the report said that the blanks had been tried.
 - A file that cannot be written no longer costs the findings. The report and the other files still come, and the exit code is 3.
 - `--accept-new` keeps the old list if the new one cannot be written, on a full disk for example. Before, the file was left empty.
-- An error in a file names the file.
+- An error in a file names the file. On Linux that goes for a folder in the place of a file too.
+- Two options that name the same file are refused with exit code 3. With `--accept list.json --json list.json` the findings took the place of the reasons in the list, and with `--replay` that of the saved walk.
+- `--accept-new list.json` overwrote and then deleted a file named `list.json.new` if you had one.
 - A saved walk with a value of the wrong kind or an unknown type of control is refused. Before, the value counted as missing, and a damaged `tabStop` could become an `unreachable`.
 - A walk in which Tab replaced a text of more than a million characters was saved in a way that `--replay` refused.
 - A saved walk with more than 6000 elements or 150 levels is refused with exit code 3. No walk is that large, and judging such a file could take minutes.
