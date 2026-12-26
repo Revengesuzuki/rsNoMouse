@@ -558,6 +558,8 @@ int Tree::focused(std::vector<Node>& list) {
             if (!n.name.empty() && o.rect.right - o.rect.left == n.rect.right - n.rect.left && o.rect.bottom - o.rect.top == n.rect.bottom - n.rect.top) { moved = int(i); count++; }
         }
         if (same >= 0) return same;
+        // Where ids stay, a new id is another control, for example in the next palette that opened. So the same question is asked again.
+        if (count == 1 && !key.empty()) if (auto again = this->focus(); !again || id(again.p) == key) count = 0;
         if (count == 1) return moved;
     }
     Com<IUIAutomationElement> e;
