@@ -494,6 +494,8 @@ bool Tree::read(HWND w, std::vector<Node>& out) {
     out.clear();
     index_.clear();
     cut_ = many_ = false;
+    read_ = 0;
+    restless_ = false;
     top_ = w;
     deadline_ = GetTickCount64() + 15000;
     Com<IUIAutomationElement> root;
@@ -501,6 +503,7 @@ bool Tree::read(HWND w, std::vector<Node>& out) {
     walk(root.p, -1, 0, out);
     if (!cut_ && !out.empty()) addChildWindows(w, out);
     if (!cut_ && !out.empty()) addDialogKeys(w, out);
+    read_ = int(out.size());
     return !cut_;
 }
 
@@ -509,6 +512,64 @@ static std::wstring withoutKey(const Node& n) {
     for (const std::wstring& key : {n.accessKey, std::wstring(L"Enter")})
         if (!key.empty() && n.name.size() > key.size() + 1 && n.name.ends_with(L" " + key)) return n.name.substr(0, n.name.size() - key.size() - 1);
     return n.name;
+}
+
+static bool alike(const Node& a, const Node& b) { return a.type == b.type && a.className == b.className && a.automationId == b.automationId && withoutKey(a) == withoutKey(b); }
+
+// Did the program throw one of these away and make it again, as when a toolbar is drawn anew? -1 if not, or if it could be several.
+// The old one has to be gone, and everything around the new one has to look the same, neighbours included, up to something that stayed.
+// For one in the same place it is enough that what they stand in looks the same.
+int Tree::madeAnew(IUIAutomationElement* e, const std::vector<int>& old, int place, const std::vector<Node>& list) {
+    // The new one and what is around it. A place is -1 for something that the list does not know by its id.
+    struct Level { std::vector<Node> now; std::vector<int> places; size_t at = 0; };
+    std::vector<Level> levels;
+    std::vector<int> mine = id(e);
+    Com<IUIAutomationElement> parent;
+    walker_->GetParentElement(e, parent.put());
+    int stayed = -1;
+    for (int up = 0; parent && stayed < 0 && up < 60; up++) {
+        Level l;
+        bool found = false;
+        Com<IUIAutomationElement> child;
+        walker_->GetFirstChildElementBuildCache(parent.p, wants_.p, child.put());
+        for (int i = 0; child && i < 1000; i++) {
+            alive();
+            const std::vector<int> key = id(child.p);
+            if (key == mine) { l.at = l.now.size(); found = true; }
+            const auto it = index_.find(key);
+            l.places.push_back(it == index_.end() ? -1 : it->second);
+            l.now.push_back(describe(child.p, 0));
+            Com<IUIAutomationElement> next;
+            walker_->GetNextSiblingElementBuildCache(child.p, wants_.p, next.put());
+            child = std::move(next);
+        }
+        if (!found) return place;
+        levels.push_back(std::move(l));
+        mine = id(parent.p);
+        if (const auto it = index_.find(mine); it != index_.end()) stayed = it->second;
+        Com<IUIAutomationElement> next;
+        walker_->GetParentElement(parent.p, next.put());
+        parent = std::move(next);
+    }
+    auto same = [&](int i, bool neighbours) {
+        if (stayed < 0 || i >= read_) return false;                  // nobody knows what was around those that came after the reading
+        for (const Level& l : levels) {
+            const int above = list[size_t(i)].parent;
+            std::vector<int> before;
+            for (int k = above + 1; k < read_; k++) if (list[size_t(k)].parent == above) before.push_back(k);
+            if (above < 0 || (neighbours && std::find(l.places.begin(), l.places.end(), i) != l.places.end())) return false;
+            // A list may have scrolled by some rows, so only the part that both have is compared.
+            const size_t was = size_t(std::find(before.begin(), before.end(), i) - before.begin()), left = std::min(l.at, was);
+            for (size_t n = l.at - left, k = was - left; n < l.now.size() && k < before.size(); n++, k++)
+                if ((neighbours || n == l.at) && !alike(l.now[n], list[size_t(before[k])])) return false;
+            i = above;
+        }
+        return i == stayed;
+    };
+    std::vector<int> fit;
+    for (int i : old) if (same(i, true)) fit.push_back(i);
+    if (fit.size() == 1) return fit[0];
+    return place >= read_ || (place >= 0 && same(place, false)) ? place : -1;
 }
 
 Com<IUIAutomationElement> Tree::focus() {
@@ -548,19 +609,31 @@ int Tree::focused(std::vector<Node>& list) {
         for (size_t i = 0; i < list.size(); i++) if (list[i].window == static_cast<HWND>(own)) return int(i);
     // Some toolkits give an element a new id every time somebody asks. Then its looks have to do.
     if (Node n = describe(focus.p, 0); true) {
-        int same = -1, moved = -1, count = 0;
+        int place = -1;
+        std::vector<int> looks;
         const std::wstring name = withoutKey(n);
         for (size_t i = 1; i < list.size(); i++) {
             const Node& o = list[i];
             if (o.type != n.type || withoutKey(o) != name || o.className != n.className || o.automationId != n.automationId) continue;
-            if (EqualRect(&o.rect, &n.rect)) same = int(i);
-            // The same thing after the page has scrolled.
-            if (!n.name.empty() && o.rect.right - o.rect.left == n.rect.right - n.rect.left && o.rect.bottom - o.rect.top == n.rect.bottom - n.rect.top) { moved = int(i); count++; }
+            if (EqualRect(&o.rect, &n.rect)) place = int(i);
+            if (o.rect.right - o.rect.left == n.rect.right - n.rect.left && o.rect.bottom - o.rect.top == n.rect.bottom - n.rect.top) looks.push_back(int(i));
         }
-        if (same >= 0) return same;
-        // Where ids stay, a new id is another control, for example in the next palette that opened. So the same question is asked again.
-        if (count == 1 && !key.empty()) if (auto again = this->focus(); !again || id(again.p) == key) count = 0;
-        if (count == 1) return moved;
+        if (place >= 0 && (key.empty() || restless_)) return place;
+        // Where ids stay, a new id can be another control, for example in the next palette that opened. So the same question is asked again.
+        bool stays = false;
+        if (!looks.empty() && !key.empty()) {
+            auto again = this->focus();
+            stays = !again || id(again.p) == key;
+            restless_ |= !stays;
+        }
+        if (stays) {
+            if (const int old = madeAnew(focus.p, looks, place, list); old >= 0) {
+                index_.emplace(std::move(key), old);
+                return old;
+            }
+        } else if (place >= 0) return place;
+        // The same thing after the page has scrolled.
+        else if (looks.size() == 1 && !n.name.empty()) return looks[0];
     }
     Com<IUIAutomationElement> e;
     walker_->GetParentElement(focus.p, e.put());

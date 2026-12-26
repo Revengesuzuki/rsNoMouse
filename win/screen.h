@@ -107,6 +107,7 @@ public:
     int press(HWND w, const std::wstring& name);
 private:
     Com<IUIAutomationElement> focus();
+    int madeAnew(IUIAutomationElement* e, const std::vector<int>& old, int place, const std::vector<Node>& list);
     std::vector<int> id(IUIAutomationElement* e);
     Node describe(IUIAutomationElement* e, int parent);
     void walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out, bool onlyNew = false);
@@ -117,8 +118,10 @@ private:
     Com<IUIAutomationTreeWalker> walker_;
     std::map<std::vector<int>, int> index_;
     HWND top_ = nullptr;             // the window that was read last
+    int read_ = 0;                   // so many elements it had then, the rest of the list came later
     ULONGLONG deadline_ = 0;
     bool cut_ = false, many_ = false;
+    bool restless_ = false;          // the program gives out a new id with every question
 };
 
 }
