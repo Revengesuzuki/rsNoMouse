@@ -41,7 +41,12 @@ Changed in the code, but not run on Windows yet:
 - If the walk goes on in another window, it checks again whether that window changes by itself.
 - A program whose rights Windows does not tell counts as one with higher rights, and the report says so.
 - If the first window closed right before its rights were read, the report blamed higher rights. The next window is walked now.
-- A program that takes several seconds for each answer about the focus was ended as hanging. Every answer counts as a sign of life now.
+- A program that takes several seconds for each answer about the focus was ended as hanging. Every answer counts as a sign of life now. The same went for a slow window with many child windows and for the search for the button of `--dismiss`. The child windows also fall under the limit of 15 seconds now.
+- Two menu entries with the same letter only take turns, and the report names no key for them. With letters other than A to Z, a small and a capital one counted as two, for example in "&Öffnen" and "L&öschen", and the report named a key that does not choose the entry.
+- With several screens only the first taskbar was painted over. A clock on another one could look like a change in your window.
+- If a dialog lay in front of the window, all other programs with a window on the desktop were asked which keys they take. Only your window is asked now.
+- If the window closed while the focus was being looked up and another program had a menu open, the report blamed a menu.
+- The report could give your own window as the one that came to the front, if that one was gone again right away.
 - If the window closes during the walk, the report says so. Before, it only said that another window came to the front, or that the window could not be read.
 - A program could be ended as hanging because two times were read in the wrong order. It needed a very bad moment.
 
