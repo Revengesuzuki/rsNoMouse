@@ -542,3 +542,33 @@ Nothing ran on GitHub or on Windows, and no program was walked. `src`, `win` and
 **The rules.** Each of the 56 rules in `design.md` was taken out of the code or bent, in 105 places, and the tests had to notice. All were noticed but one: a nameless control that was missing from the list is "unsure" and not a fault (the second half of rule 22). It has a test now. Rule 17 was done in the round before. Two rules said less than the code does: rule 12 holds for everything that is no known kind of control, and rule 14 says nothing about a window with fewer than ten squares with something in them.
 
 163 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only.
+
+## `main.cpp`, three faults, and the README line by line, 27 December
+
+Nothing ran on GitHub or on Windows, and no program was walked. `src/judge.cpp`, `win` and `tests/options.cmake` were not changed. No saved walk was at hand, and the pages of the old runs do not offer them any more, so none was judged again. Of `src` only `main.cpp` changed. It reads and writes the files and judges nothing.
+
+**One change at a time.** The round before had left out `main.cpp`. Its signs, numbers, words, names, statements and texts were changed one by one, and every part of a condition became `true` and `false`. The part for Windows and the text of `--help` stayed out. Then `files`, `options`, `measure` and `accepted` ran.
+
+| `src/main.cpp` | Could be built | Missed |
+|---|---|---|
+| before | 515 | 40 |
+| now, as administrator | 558 | 25 |
+| now, as an ordinary user | 558 | 18 |
+
+- An administrator can write a list that is locked. The new test for that runs only without these rights, as on GitHub's Linux machine. `files` ran once that way here. `options` did not, that run waits for a yes.
+- Of the 18, four are about `--wait`, which only counts on Windows. Two need a list that cannot take the place of the old one although it could be written. The others change a file name nobody sees, or nothing at all.
+- The first count was wrong. A changed program had written into `tests/accepted.json`, and from there on every test failed for that reason. Each change gets its own copy of the tests now.
+
+**Three faults, found by hand on the way, corrected.**
+
+- `--accept list.json --json list.json` read the list and then wrote the findings over it. The reasons were lost, and the exit code was that of the findings. `--replay` with the same name for another file lost the saved walk. Two options that name one file are refused now, also if the names are written differently or one is a link.
+- `--accept-new list.json` writes `list.json.new` first. A file that had this name before was overwritten and removed. A free name is taken now.
+- A folder in the place of a file gave an error of the C++ library that did not say which file it was about. That happened on Linux only.
+
+Looked at and left alone: if the list is a link, the new list takes the place of the link. The report itself on a full disk is cut off without exit code 3, only `--json -` notices that.
+
+**The README.** Every command in it that Linux can run ran in a clean folder, and the exit codes were compared with the table, one saved walk made up for each result. All were right, and so was the report of the example. Three things were missing: where the program is after a build, that PowerShell wants `.\rsnomouse`, and that `options` fails on Linux without administrator rights.
+
+The README has pictures since today, the same ones on `main`. The drawing for "Install" is not used, there is no such section.
+
+163 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only.
