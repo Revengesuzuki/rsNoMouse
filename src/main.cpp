@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <utility>
 
 #ifndef RSNOMOUSE_VERSION
 #define RSNOMOUSE_VERSION "dev"
@@ -61,8 +62,9 @@ static bool save(const std::string& path, const std::string& text) {
 
 // Reasons in a list were written by hand. The old list goes only when the new one is on the disk.
 static bool replaceList(const std::string& path, const std::string& text) {
-    const std::string fresh = path + ".new";
     std::error_code e;
+    std::string fresh = path + ".new";
+    while (std::filesystem::exists(place(fresh), e)) fresh += "_";
     bool done = save(fresh, text);
     if (done && std::filesystem::exists(place(path), e)) done = bool(std::ofstream(place(path), std::ios::binary | std::ios::app));
     if (done) std::filesystem::rename(place(fresh), place(path), e);
@@ -73,7 +75,15 @@ static bool replaceList(const std::string& path, const std::string& text) {
 static std::optional<std::string> load(const std::string& path) {
     std::ifstream f(place(path), std::ios::binary);
     if (!f) return std::nullopt;
-    return std::string((std::istreambuf_iterator<char>(f)), {});
+    // A folder can be opened on Linux, but not read.
+    try { return std::string((std::istreambuf_iterator<char>(f)), {}); }
+    catch (const std::ios_base::failure&) { return std::nullopt; }
+}
+
+static bool sameFile(const std::string& a, const std::string& b) {
+    std::error_code e;
+    if (std::filesystem::equivalent(place(a), place(b), e)) return true;
+    return std::filesystem::absolute(place(a), e).lexically_normal() == std::filesystem::absolute(place(b), e).lexically_normal();
 }
 
 static int run(const std::vector<std::string>& args) {
@@ -109,6 +119,12 @@ static int run(const std::vector<std::string>& args) {
     // Only the findings go to standard output. The report would end up behind anything else.
     if (picture == "-" || record == "-" || fresh == "-") return wrong((picture == "-" ? "--picture" : record == "-" ? "--record" : "--accept-new") + std::string(" needs the name of a file"));
     if (!known.empty() && !fresh.empty()) return wrong("--accept-new reads the file as well, leave out --accept");
+    // One would take the place of the other, and with it a saved walk or the reasons in a list.
+    const std::pair<const char*, const std::string*> files[] = {{"--replay", &replay}, {"--accept", &known}, {"--accept-new", &fresh}, {"--record", &record}, {"--picture", &picture}, {"--json", &json}};
+    for (size_t i = 0; i < std::size(files); i++) for (size_t k = i + 1; k < std::size(files); k++) {
+        const std::string &a = *files[i].second, &b = *files[k].second;
+        if (!a.empty() && !b.empty() && sameFile(a, b)) return wrong(std::string(files[i].first) + " and " + files[k].first + " name the same file");
+    }
 
     auto read = [](const std::string& path, auto&& reader) {
         const auto text = load(path);
