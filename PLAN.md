@@ -384,6 +384,22 @@ Not tried on Windows yet, all of it waits for the run before 0.4.4:
 - the changed Action: a folder for each version, the empty output `report`
 - the build with Visual Studio, and `tests/options.cmake`, `files.cmake`, `action.cmake` and `measure.cmake` there
 
+## Reading as a stranger, 26 December, noon
+
+Everything but `src/judge.cpp` was read from top to bottom, and the README next to it. `win` and the tests that need Windows were only read, not built. No program was walked, nothing ran on GitHub.
+
+- Six faults, all in the changelog: `alt+f04`, a star in a name, options without a value, keys on a line of their own, a slow picture, half a letter in JSON. Five were shown by a failing test first. The slow one was measured: 3840 by 2160 with 5000 areas of that size took 45 seconds and takes 0.3 now. 300 random pictures came out byte for byte as before.
+- `**` for a star and not a backslash, because titles hold paths. `C:\work\*` would have changed its meaning.
+- `--dismiss` still takes a name that starts with two dashes, a button may be called that. For a file `./--name` works.
+- What no test noticed was found by changing one sign at a time in the code (`<` to `<=`, `and` to `or`, `true` to `false` and so on) and running the tests of Linux. Outside `src/main.cpp` and `src/judge.cpp` 197 of about 650 such changes went unnoticed before and about 60 do now. Most of those make no difference, for example a loop that looks at one more pixel outside the picture.
+- New tests: the walk key by key, the limits of a saved walk, the words of the report, where the numbers in the picture go, the PNG read by a decoder of its own, what goes to standard output and what does not, a list that grows.
+- Two sentences of the README did not hold: that `--open` refuses Alt+F4, and that a new fault fails the build although a list is there. They hold now. The README got one more sentence, for `**`.
+
+Open from this reading:
+
+- The key on a line of its own can turn "unreachable" or "unsure" into "other key". The saved walks are not in this repository, so they have to be judged again before 0.4.4 goes out. The README says what the rules of today give for them.
+- `src/judge.cpp` was read and not changed. The same change of signs has not been done there.
+
 ## Measuring wrong alarms again, plan for January
 
 The numbers in the README come from the programs that the rules were made with. This measurement takes programs that nobody has looked at, and one version that does not change until every finding is counted. It starts only when the owner has agreed to the run.
@@ -442,7 +458,7 @@ Dates: the small run as soon as it is allowed, the measurement by 6 January, eve
 
 ## Waiting for the owner
 
-State of 26 December, 08:00. The branch `draft-0.4.4` holds the draft. It is not merged and was not built on GitHub. Two things wait for a yes, and nobody does them another way before:
+State of 26 December, noon. The branch `draft-0.4.4` holds the draft. It is not merged and was not built on GitHub. Two things wait for a yes, and nobody does them another way before:
 
 1. Two small corrections and two runs. In `tests/options.cmake`, `file(CHMOD ...)` becomes a call of `chmod`, because CMake refuses to change a file that it cannot read. Until then the test `options` fails for everybody but an administrator, on the Linux machine of GitHub as well. In `src/judge.cpp`, a name in `numberPads` changes because Clang warns about it. Then `options` runs once as a user without rights, and the script of the Action once with PowerShell and a stand-in for the program.
 2. The small run with the first 12 programs on GitHub's Windows machine.
@@ -453,7 +469,7 @@ After the first yes: corrections, tests on Linux, one Windows run with `action` 
 
 ## Next
 
-1. Until 10 January no new features, only fixes.
+1. Until 10 January no new features, only fixes. Judge the saved walks again with the draft, because of the keys on a line of their own.
 2. The six walks that rules 44, 45, 47 and 49 are for, and the second Qt program, if the owner agrees. They can go into the Windows run before 0.4.4. They are no part of the measurement.
 3. The small run and then the measurement above. After it, the rule for boxes with a unit in their name.
 4. Try the Action from another repository once this one is public.

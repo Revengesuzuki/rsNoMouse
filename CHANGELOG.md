@@ -26,6 +26,12 @@ Fixes only. No new options, and no rule for a verdict changed.
 - The Action leaves the output `report` empty if there is no report.
 - Annotations no longer say `in window ""` or name the window twice.
 - "1 controls" and "0 more buttons" are gone from the report.
+- `--open "alt+f04"` got past the check for Alt+F4 and closed the window. F keys with a zero in front are refused now.
+- A star in a name worked as a wildcard in a list of accepted findings. With the times button `*` of a calculator on the list, the next forgotten button passed as well. `--accept-new` writes such a star as `**` now, and `**` stands for a star. Entries from before keep their meaning.
+- An option for a file, for keys or for the time with an empty value, or with the next option in its place, ends with exit code 3. `--json "$OUT"` with an empty variable wrote nothing and said nothing.
+- A key on a line of its own in a tooltip, such as "Bold" and below it "Ctrl+B", is seen.
+- `--picture` took 45 seconds for a large window with thousands of nested areas. It is below one second now.
+- Half a letter in a JSON file, as in `"\ud800\u0041"`, no longer takes the letter behind it along.
 
 ## 0.4.3, 26 December 2026
 

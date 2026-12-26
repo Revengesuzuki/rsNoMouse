@@ -111,7 +111,7 @@ rsnomouse --accept-new accepted.json -- build\MyApp.exe
 ]}
 ```
 
-Fill in the reason and use `--accept accepted.json` from then on. An entry covers one finding, or as many as its `"count"` says, so a new fault still fails the build. If several entries fit, the one that says the most is used first. A `*` in `what` or `where` stands for any text, for example for a file name in the title. The report tells you when an entry is not needed any more.
+Fill in the reason and use `--accept accepted.json` from then on. An entry covers one finding, or as many as its `"count"` says, so a new fault still fails the build. If several entries fit, the one that says the most is used first. A `*` in `what` or `where` stands for any text, for example for a file name in the title. A star that belongs to the name is written as `**`. The report tells you when an entry is not needed any more.
 
 ## Is it safe to run?
 
