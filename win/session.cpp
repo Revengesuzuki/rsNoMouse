@@ -139,6 +139,7 @@ public:
                 }
             }
             if (k == Key::None) {
+                if (!IsWindow(window_)) r_.notes.push_back("The window closed during the walk.");
                 // Some programs take keys only after they have been left and entered once.
                 const bool dead = asleep();
                 if (woken && !dead) r_.notes.push_back("Tab did nothing until the window had been left and entered again. Somebody who starts it without a mouse has to do the same.");
@@ -197,7 +198,9 @@ private:
 
     std::string restart(bool other = false) {
         r_.steps.clear();
-        if (std::string e = readTree(); !e.empty()) return e;
+        std::string e = readTree();
+        if (!IsWindow(window_)) return gone;
+        if (!e.empty()) return e;
         const screen::Shot now = screen::shoot(window_);
         if (other) quiet_ = holdsStill(now); // after the reading, a new window needs a moment to settle
         fillPicture(now);
@@ -313,7 +316,7 @@ private:
         r_.title = toUtf8(text);
         GetClassNameW(window_, text, 512);
         r_.className = toUtf8(text);
-        RECT w;
+        RECT w{};
         GetWindowRect(window_, &w);
         r_.window = box(w);
         const auto menu = screen::menuOf(window_);
@@ -359,6 +362,7 @@ private:
     }
 
     Step look(Key k) {
+        screen::alive(); // one key takes several looks, and a slow program still answers
         Step s;
         s.key = k;
         size_t known = nodes_.size();
