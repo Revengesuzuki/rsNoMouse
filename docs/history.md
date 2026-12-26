@@ -407,3 +407,30 @@ Then one sign, number, word or statement at a time was changed:
 Seen and left alone: rule 17 also holds for toolkits whose ids do not change. If a control comes up during the walk and has the kind, name and size of exactly one control on the list, it is taken for that one. To change it, the saved walks should be at hand.
 
 The README, the rules and `--help` were compared with the code. `--help` is right. In the README the limits for large and slow windows were missing. In `design.md` the limits were missing as well (rule 56 now), the text said that `win` has no code of rsNoMouse in it, although `session` is there and `screen` takes one function from `src/picture.h`, and that the Windows job is short.
+
+## Planted windows and the Action, two faults, 26 December, late evening
+
+No program was walked, nothing ran on GitHub or on Windows. `src`, `win` and `tests/options.cmake` were not changed. The 371 saved walks were not at hand, so they were not judged and not compared with the reports of `d67d813`.
+
+`planted.cpp`, `planted.cmake`, `dialogs.cpp` and `menukeys.cpp` were read next to `win` as it is now, then `action.yml` and `windows.yml`. Both faults were shown by a failing test first:
+
+- The Action looks for the program in the folder `Release`. Visual Studio makes that folder, but a job can set `CMAKE_GENERATOR` for its own project, and the Action gets it too. With Makefiles and with Ninja the program was one folder higher, with Ninja Multi-Config it was in place. Now the Action names the folder and the build type itself. `action.cmake` takes the two calls of CMake out of `action.yml` and builds a stand-in with them. With the same arguments `rsnomouse` itself ended up in `Release` with all three generators.
+- `menukeys` looked for the last letter from A to Z in a key. In "Alt+Ö" that is the "t" of "Alt", so it pressed Alt+T and wrote down keys that do not exist. It leaves out such a menu now, because `--open` does not send the letter anyway. The file is built on Linux too, as part of the test `screen`.
+
+Four planted windows are new, for changes in 0.4.4 that no planted window showed:
+
+| Window | What it shows |
+|---|---|
+| `letters` | the entries "Öffnen" and "Löschen" have the same letter and get no key, "Über" gets one |
+| `clock` | a second taskbar over the window changes all the time, and the change after Tab still counts |
+| `closing` | the window closes after the second Tab, and the report says so |
+| `palette` | a small window of the program is on the list, and a window next to it that does not belong to it is not asked for its keys |
+
+None of them was tried on Windows, and there was no compiler for Windows at hand. The code was checked with GCC and Clang and throwaway headers, without the part for UI Automation, which did not change. For `letters`, `closing` and `palette` the expected findings were compared with made-up walks, and the menu keys of the old version fail there. For `clock` they are those of `canvas`.
+
+- `dialogs.cpp` needs no change. Nothing in it depends on what changed in `win`.
+- `windows.yml` was read without finding a fault.
+- `planted.cmake` reads the output as UTF-8 now. Before, CMake on Windows went by the code page of the console.
+- 147 tests in `tests`, 26 in `session` and 23 in `screen` pass with GCC and Clang, with GCC also with the address checks. The nine tests of CMake pass, `options` as administrator only.
+
+Seen and left alone: `program` of the Action may be the name of a folder. `Test-Path` says yes to that as well, and the walk would end with 2 and not with 3. There was no PowerShell at hand to show it.
