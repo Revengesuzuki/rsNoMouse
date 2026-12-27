@@ -23,6 +23,7 @@ Fixes only, no new options.
 - A saved walk with a value of the wrong kind or an unknown type of control is refused. Before, the value counted as missing, and a damaged `tabStop` could become an `unreachable`.
 - A walk in which Tab replaced a text of more than a million characters was saved in a way that `--replay` refused.
 - A saved walk with more than 6000 elements or 150 levels is refused with exit code 3. No walk is that large, and judging such a file could take minutes.
+- A saved walk or a list with more than a million values is refused with exit code 3 before it fills the memory. A file of 20 MB with ten million numbers took 2 GB before. The largest walk that can be saved has fewer than 200000 values.
 - `--json -` ends with exit code 3 if the output cannot be written, on a full disk for example.
 - Control characters in the texts of a program no longer get into the annotations, and U+0080 to U+009F not into the report either.
 - `--record -` and `--accept-new -` are refused. The report ended up in the same output and spoiled the file.

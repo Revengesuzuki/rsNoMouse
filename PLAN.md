@@ -7,17 +7,18 @@ What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). T
 - 0.4.3 is the last release. `draft-0.4.4` holds the next version, fixes only. It is not merged and was not built on GitHub. `main` got the pictures of the README on 27 December and was then merged into the draft, so nothing stands in the way of the merge later.
 - The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the eight verdicts, one that gets it and one that does not.
 - 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs. On 27 December none was at hand, and GitHub has none left. Since then only `src/main.cpp` and `src/json.cpp` have changed in `src`, which judge nothing.
+- [docs/rules.md](docs/rules.md) names the code and a test for each rule. Whoever changes a rule changes that line too.
 - Every source file has been taken apart one change at a time now, and the code that reads files has had damaged ones of every kind. The history has both. Nothing is open there.
 
 ## Waiting for the owner
 
-Four things wait for a yes, and nobody does them another way before:
+Five things wait for a yes, and nobody does them another way before:
 
 1. Two small corrections and two runs. In `tests/options.cmake`, `file(CHMOD ...)` becomes a call of `chmod`, because CMake refuses to change a file that it cannot read. Until then the test `options` fails for everybody but an administrator, on the Linux machine of GitHub as well. In `src/judge.cpp`, a name in `numberPads` changes because Clang warns about it. Then `options` runs once as a user without rights, and the script of the Action once with PowerShell and a stand-in for the program.
 2. The small run with the first 12 programs of the [measurement](docs/measurement.md) on GitHub's Windows machine.
 3. The web window in `src/judge.cpp`: `dialog()` returns the window itself, and a page that is mostly unknown is called clean. The file stays as it is until then.
-
 4. A trap that is not seen, in `stuck()` in `src/judge.cpp`. If the focus never comes back out of a control, the tool asks whether other controls wait. It counts the stops of Tab and the controls that never had the focus, and leaves out the first control and those that only Shift+Tab reached. So a window with two controls, where Tab goes from the first into the second and stays there, ends with exit code 0. The same happens if only Shift+Tab leads out and reaches all the others that way: no doubt is reported. In a copy the condition was changed so that controls that had the focus count as well. All tests pass with it, and 3 of 209 saved walks change: one gets a `trap`, two get an `unsure`. In the one with the trap the focus goes from a list into a box for a path, and no key gets it out. Nobody has looked that up in the source code of the program yet. Until this is allowed the README names the gap.
+5. Rules 18 and 23 in [design.md](docs/design.md) promise more than `src/judge.cpp` does. Parts of Windows' own file dialog and boxes that only show text are to be "unsure" at most. That holds if Tab leaves them out. If one of them gets the focus and has no name, `names()` calls it "no name", and `stuck()` can call a part of the file dialog a "trap". Both end with exit code 1. Either the code follows the rules, or the rules say "if Tab leaves it out". For the file dialog the code should change, because the program cannot correct what belongs to Windows. For the box the sentence should change, because a box without a name is a fault even if it only shows text.
 
 The measurement with 56 programs needs a yes of its own.
 
@@ -28,7 +29,7 @@ After the first yes: corrections, tests on Linux, one Windows run with `action` 
 All of it waits for the run before 0.4.4:
 
 - a second `--leave` key after another window came up, with the new planted window `minimizer`
-- the corrections in `src/main.cpp` and `src/json.cpp` of 27 December: two options that name one file, a free name for the new list, a folder in the place of a file, a file that is not UTF-8
+- the corrections in `src/main.cpp` and `src/json.cpp` of 27 December: two options that name one file, a free name for the new list, a folder in the place of a file, a file that is not UTF-8, a file with more than a million values
 - a missing program as exit code 3, and the new list taking the place of the old one, on a real Windows (Wine did both)
 - the changed Action: a folder for each version, the empty output `report`, and the place of the program with another generator. Only its two calls of CMake ran, on Linux
 - everything that changed in `win` since 0.4.3. The changelog lists it, and Linux only shows what the code makes of an answer

@@ -141,17 +141,19 @@ Use test data. Moving the focus can have effects: it can select a radio button, 
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/measured-light.webp"><img align="right" width="110" src="docs/images/art/measured-dark.webp" alt=""></picture>
 
-More than 300 open-source programs were started and walked on 25 December 2026. Every finding counts here as the version of that moment reported it:
+About 300 open-source programs were started on 25 December 2026. Not every one showed a window that could be walked. Every finding counts here as the version of that moment reported it:
 
 | Result | Looked up in the source code | Right | Wrong |
 |---|---|---|---|
 | `unreachable` | 56 | 11 | 45 |
-| `trap` | 1 | 1 | 0 |
+| `trap` | 2 | 1 | 1 |
 | `no name` | 130 | 115 | 15 |
 
 40 of the 45 wrong `unreachable` are the buttons of one calculator, whose keys you can type. The other five come from four programs, and most had a key or a menu entry. The right ones come from six programs.
 
-13 of the 15 wrong `no name` had a tooltip that Qt hands out in a place where rsNoMouse did not look.
+13 of the 15 wrong `no name` had a tooltip that Qt hands out in a place where rsNoMouse did not look. The `no name` of the very first runs are not in the table, because nobody wrote down how many there were. At least three of them were wrong, links with their text inside.
+
+The wrong `trap` was a mistake of rsNoMouse. It let go of Tab faster than a finger can, and the program missed the key. The key is held for 60 milliseconds now.
 
 0.4.1 and 0.4.2 have rules for these cases, 0.4.3 has shorter reports. The last 109 programs were picked because their source code seems to take buttons out of the Tab order. Judged again with the rules of today they give four `unreachable`, all right. The rules were made from these same programs, so that says little about yours. No real program has been walked with 0.4.2 or later yet, only the saved walks were judged again.
 
@@ -181,7 +183,9 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 
 ## Other tools
 
-[Accessibility Insights](https://accessibilityinsights.io/docs/windows/getstarted/fastpass/) shows the Tab stops while you press the keys yourself, and it checks much more than the keyboard. [axe-windows](https://github.com/microsoft/axe-windows) reads the properties of controls without pressing keys. The old [AccChecker](https://learn.microsoft.com/en-us/windows/win32/winauto/verification-routines) from the Windows SDK documents a Tab check, but the command line in SDK 10.0.26100 did not offer it.
+[Accessibility Insights](https://accessibilityinsights.io/docs/windows/getstarted/fastpass/) shows the Tab stops while you press the keys yourself, and it checks much more than the keyboard. [axe-windows](https://github.com/microsoft/axe-windows) reads the properties of controls without pressing keys. The old [AccChecker](https://learn.microsoft.com/en-us/windows/win32/winauto/verification-routines) from the Windows SDK documents a Tab check, but the command line in SDK 10.0.26100 did not offer it. Microsoft calls it a legacy tool.
+
+Two young tools look for the same faults in the source code, without starting the program: [XamlA11y](https://github.com/HSU-YU-MING/cornhsu-xamla11y) in XAML files and [WinForms Tab Audit](https://github.com/justtesting-some/winforms-tab-audit) in the designer files of Windows Forms.
 
 What changed from version to version is in the [changelog](CHANGELOG.md).
 
