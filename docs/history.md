@@ -572,3 +572,36 @@ Looked at and left alone: if the list is a link, the new list takes the place of
 The README has pictures since today, the same ones on `main`. The drawing for "Install" is not used, there is no such section.
 
 163 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only.
+
+## Damaged files, and names and texts one by one, 27 December, night
+
+Nothing ran on GitHub or on Windows, and no program was walked. `src/judge.cpp`, `win` and `tests/options.cmake` were not changed. In `src` it was `json.cpp` and `main.cpp`. How a walk is judged is the same, so no saved walk is missing for this round. The branch `readme-pictures` was the same as `main` and is deleted.
+
+**Damaged files.** Saved walks and lists were damaged by a program that keeps every input that reaches new code: bytes changed, cut off, put in or taken out, values out of range or of another kind, parts of other files, letters that are not UTF-8. About 740000 inputs went through the final reader, with the address checks of GCC. 133000 of them came from 14 files in which each byte was taken out, cut off at or replaced in turn. What could be read was judged, reported, drawn, written and read again.
+
+- No crash, no access outside of anything, no input that took three seconds.
+- A walk or list that was written and read again was the same one and got the same report. A new list covered its own faults each time.
+- A file that is not UTF-8 was read. An entry with an umlaut from an editor that saves in another encoding fitted nothing, and the report did not say why. The same bytes went on into the file of `--json`, which is no JSON then. Such a file is refused now, with the place.
+- The key of a step is only looked at when the walk is followed. A wrong one was refused without the name of the file, after `--record` had written the walk again. It is refused while reading now.
+- Large files, up to 200 MB: the slowest took five seconds, a list with 100000 entries for a window with 6000 controls. A file with ten million numbers needs 2 GB of memory before it is refused. That is left alone, no walk looks like that.
+
+**One change at a time.** Names that could be mixed up, such as `x` and `y` or `className` and `automationId`, and texts had been tried in `main.cpp` only. Now they were in all files but `judge.cpp`. In `src` signs, words, statements, every part of a condition and, except in `picture.cpp`, numbers were done again, because the lists of the rounds before are gone.
+
+| File | Could be built | Missed before | Missed now |
+|---|---|---|---|
+| `json.cpp` | 523 | 45 | 24 |
+| `keys.cpp` | 505 | 49 | 25 |
+| `accept.cpp` | 314 | 18 | 12 |
+| `report.cpp` | 406 | 45 | 16 |
+| `recording.cpp` | 773 | 64 | 13 |
+| `walk.cpp` | 307 | 8 | 8 |
+| `picture.cpp`, without numbers | 591 | 37 | 26 |
+| `win/screen.cpp`, names and texts | 138 | 8 | 6 |
+| `win/session.cpp`, names and texts | 126 | 18 | 12 |
+
+- No fault came out of it. The gaps were real, though: 28 of the 29 names for keys such as "Home", most of the names of controls in a saved walk, `x` and `y` of the picture, the names in the JSON report, the messages about a damaged file, and entries of a list that belong to another window. All have tests now, twelve new ones in `tests` and more lines in `session` and `screen`.
+- What is left was read. It changes nothing in a report, only how long something takes, or needs an answer that Windows does not give.
+
+**Options and exit codes.** `--help`, the README, `design.md`, `action.yml` and the code were compared one by one. The exit codes agree, and so do the inputs and outputs of the Action. What was missing: `--help` did not say which keys `--open` and `--leave` take, that `--dismiss` can be given more than once, or that there is a `--help`. The README named only some of the keys that are refused, and nobody said that `--wait` ends at 999999.
+
+175 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only. `files` passes as an ordinary user too.

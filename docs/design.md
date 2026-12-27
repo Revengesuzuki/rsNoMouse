@@ -80,7 +80,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 
 ## Safety
 
-- The key sender takes a fixed list of keys. Enter and Space are not on it, and `--open` refuses them too.
+- The key sender takes a fixed list of keys. Enter and Space are not on it, and `--open` and `--leave` refuse them too.
 - Before every key the tool checks which window is in front. If it is not the walked one, no key is sent, and rule 32 says how it goes on.
 - Esc is never sent. It can close a dialog and drop input.
 - F6 is never sent unasked. In the first field run it opened the "move" dialog of a file manager.
