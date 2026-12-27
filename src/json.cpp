@@ -101,11 +101,27 @@ struct Reader {
     }
 };
 
+// Where the text stops being UTF-8, or npos. An editor may have saved the file in another encoding.
+size_t notUtf8(std::string_view s) {
+    for (size_t i = 0; i < s.size();) {
+        auto at = [&](size_t k) { return i + k < s.size() ? static_cast<unsigned char>(s[i + k]) : 0u; };
+        const unsigned c = at(0);
+        const size_t more = c < 0x80 ? 0 : c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3;
+        for (size_t k = 1; k <= more; k++) if ((at(k) & 0xC0) != 0x80) return i;
+        // Longer than it had to be, half of a pair, or past the last letter there is.
+        const unsigned two = c << 8 | at(1);
+        if (more && (c < 0xC2 || c > 0xF4 || (c == 0xE0 && two < 0xE0A0) || (c == 0xED && two > 0xED9F) || (c == 0xF0 && two < 0xF090) || (c == 0xF4 && two > 0xF48F))) return i;
+        i += more + 1;
+    }
+    return std::string_view::npos;
+}
+
 }
 
 Json parseJson(std::string_view text) {
     if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);       // some Windows editors put this in front
     Reader r{text};
+    if (const size_t at = notUtf8(text); at != std::string_view::npos) { r.i = at; r.fail("not UTF-8"); }
     Json j = r.value();
     r.space();
     if (r.i != text.size()) r.fail("text after the end");

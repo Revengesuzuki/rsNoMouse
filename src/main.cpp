@@ -30,7 +30,8 @@ R"(rsNoMouse walks a window with Tab and lists the controls that never get focus
 
   --wait ms         time for the window to come up (default 3000)
   --open "keys"     press these first, for example "alt+t o" or "ctrl+f"
-  --dismiss name    press this button first, for example "Skip" in a welcome dialog
+  --dismiss name    press this button first, for example "Skip" in a welcome dialog,
+                    once more for each further button
   --leave "keys"    for editors that keep Tab: the keys that lead out, for example "ctrl+m"
   --record file     save the walk, for --replay
   --accept file     faults listed there do not count, see below
@@ -38,7 +39,7 @@ R"(rsNoMouse walks a window with Tab and lists the controls that never get focus
   --picture file    save a PNG of the window with the findings marked
   --json file       write the findings as JSON, - for standard output
   --github          also print GitHub annotations
-  --version
+  --version, --help
 
 Exit code: 0 no new fault, 1 fault found, 2 something could not be checked,
 3 wrong option, missing program, or a file that cannot be read or written.
@@ -46,6 +47,8 @@ Exit code: 0 no new fault, 1 fault found, 2 something could not be checked,
 The file with accepted findings is JSON. Each entry has "verdict", "what" and "where"
 as in the report, and a "reason". A * in "what" and "where" stands for any text,
 and ** for a star.
+Keys are letters, digits, the comma, arrows as in "alt+down" and F1 to F24, with
+ctrl, alt and shift. Alt+F4 is refused.
 Enter, Space and Esc are never sent, and no button is pressed unless you name it.
 )";
 
@@ -112,7 +115,7 @@ static int run(const std::vector<std::string>& args) {
         if (!given || args[i + 1].starts_with("--")) return wrong(a + " needs a value");
         i++;
         if (to) { *to = args[i]; continue; }
-        if (args[i].size() > 6 || args[i].find_first_not_of("0123456789") != std::string::npos) return wrong("--wait needs a number of milliseconds");
+        if (args[i].size() > 6 || args[i].find_first_not_of("0123456789") != std::string::npos) return wrong("--wait needs a number of milliseconds, 999999 at most");
         wait = std::stoi(args[i]);
     }
     if (replay.empty() == program.empty()) { std::fputs(usage, stderr); return 3; }
@@ -144,7 +147,8 @@ static int run(const std::vector<std::string>& args) {
 
     Recording r;
     if (!replay.empty()) {
-        r = read(replay, readRecording);
+        // A key that the walk would not have pressed shows only when it is followed.
+        r = read(replay, [](const std::string& text) { Recording walk = readRecording(text); follow(walk); return walk; });
     } else {
         std::string refused;
         auto keys = openingKeys(open, refused);
