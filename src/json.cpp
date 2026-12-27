@@ -124,6 +124,7 @@ size_t notUtf8(std::string_view s) {
 }
 
 Json parseJson(std::string_view text) {
+    if (text.size() > maxJson) Reader{text, maxJson}.fail("more than 64 MB, no walk or list is that large");
     if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);       // some Windows editors put this in front
     Reader r{text};
     if (const size_t at = notUtf8(text); at != std::string_view::npos) { r.i = at; r.fail("not UTF-8"); }

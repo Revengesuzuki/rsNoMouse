@@ -21,6 +21,8 @@ constexpr std::string_view keys[] = {"", "Tab", "Shift+Tab", "Ctrl+Tab", "Leave"
 // Judging takes minutes with ten times as many.
 constexpr size_t maxElements = 6000;
 constexpr int maxDepth = 150;
+// The report repeats names and ids for every finding. One id of a megabyte in a small file filled 4 GB.
+constexpr size_t maxLabel = 4000;
 
 // What is missing has its usual value. What is there and of another kind is a damaged file, and guessing would blame a control.
 const Json* get(const Json& j, const char* k, Json::Kind kind) {
@@ -30,6 +32,14 @@ const Json* get(const Json& j, const char* k, Json::Kind kind) {
     return f;
 }
 std::string text(const Json& j, const char* k) { auto f = get(j, k, Json::String); return f ? f->text : ""; }
+// Refusing a longer one would not do, the walk saves what a program says.
+std::string label(const Json& j, const char* k) {
+    std::string s = text(j, k);
+    if (s.size() <= maxLabel) return s;
+    size_t n = maxLabel;
+    while ((static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) n--;     // not in the middle of a letter
+    return s.substr(0, n);
+}
 bool flag(const Json& j, const char* k, bool otherwise) { auto f = get(j, k, Json::Bool); return f ? f->flag : otherwise; }
 int number(const Json& j, const char* k, int otherwise) {
     auto f = get(j, k, Json::Number);
@@ -135,7 +145,7 @@ Recording readRecording(std::string_view json) {
     if (number(j, "format", 0) != 1) throw std::runtime_error("recording: unknown format");
     Recording r;
     r.program = text(j, "program");
-    r.title = text(j, "title");
+    r.title = label(j, "title");
     r.className = text(j, "class");
     r.problem = text(j, "problem");
     r.cut = text(j, "cut");
@@ -157,12 +167,12 @@ Recording readRecording(std::string_view json) {
         const std::string type = text(e, "type");
         x.type = typeFromName(type);
         if (x.type == Type::Unknown && !type.empty() && type != typeName(Type::Unknown)) throw std::runtime_error("recording: there is no control of the type " + type);
-        x.name = text(e, "name");
-        x.className = text(e, "class");
-        x.automationId = text(e, "id");
-        x.framework = text(e, "framework");
-        x.accessKey = text(e, "accessKey");
-        x.shortcut = text(e, "shortcut");
+        x.name = label(e, "name");
+        x.className = label(e, "class");
+        x.automationId = label(e, "id");
+        x.framework = label(e, "framework");
+        x.accessKey = label(e, "accessKey");
+        x.shortcut = label(e, "shortcut");
         x.help = text(e, "help");
         x.rect = rect(e, "rect");
         x.enabled = flag(e, "enabled", true);
@@ -179,7 +189,7 @@ Recording readRecording(std::string_view json) {
         x.popup = flag(e, "popup", false);
         r.elements.push_back(std::move(x));
     }
-    if (auto list = get(j, "menu", Json::Array)) for (const Json& e : list->items) r.menu.push_back({text(e, "path"), text(e, "name"), text(e, "keys"), text(e, "shortcut"), number(e, "id", 0)});
+    if (auto list = get(j, "menu", Json::Array)) for (const Json& e : list->items) r.menu.push_back({label(e, "path"), label(e, "name"), label(e, "keys"), label(e, "shortcut"), number(e, "id", 0)});
     int count = int(r.elements.size());
     for (const Element& e : r.elements) if (e.down >= count || e.up >= count) throw std::runtime_error("recording: an arrow key leads past the element list");
     if (auto s = get(j, "start", Json::Object)) r.start = step(*s, count);

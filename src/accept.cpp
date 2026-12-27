@@ -53,6 +53,8 @@ std::vector<Accepted> readAccepted(std::string_view json) {
         }
         for (Verdict v : {Verdict::Unreachable, Verdict::Trap, Verdict::NoName}) if (verdict == verdictName(v)) { a.verdict = v; verdict.clear(); }
         if (!verdict.empty() || !e.find("verdict")) throw wrong(at + ": \"verdict\" must be unreachable, trap or no name");
+        // One entry can fit thousands of findings, and each of them gets the reason. It is refused and not cut, somebody wrote it.
+        if (a.reason.size() > 10000) throw wrong(at + ": \"reason\" is longer than 10000 bytes");
         if (a.what.empty() || a.where.empty()) throw wrong(at + ": \"what\" and \"where\" are needed, * stands for any text");
         out.push_back(std::move(a));
     }

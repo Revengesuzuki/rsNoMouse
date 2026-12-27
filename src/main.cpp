@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "accept.h"
+#include "json.h"
 #include "keys.h"
 #include "picture.h"
 #include "report.h"
@@ -13,8 +14,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
+#include <string>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #ifndef RSNOMOUSE_VERSION
 #define RSNOMOUSE_VERSION "dev"
@@ -78,9 +82,12 @@ static bool replaceList(const std::string& path, const std::string& text) {
 static std::optional<std::string> load(const std::string& path) {
     std::ifstream f(place(path), std::ios::binary);
     if (!f) return std::nullopt;
-    // A folder can be opened on Linux, but not read.
-    try { return std::string((std::istreambuf_iterator<char>(f)), {}); }
-    catch (const std::ios_base::failure&) { return std::nullopt; }
+    // One byte more than allowed is enough to refuse it. A folder can be opened on Linux, but not read.
+    std::string text;
+    std::vector<char> part(1 << 16);
+    while (f && text.size() <= maxJson) { f.read(part.data(), std::streamsize(part.size())); text.append(part.data(), size_t(f.gcount())); }
+    if (f.bad()) return std::nullopt;
+    return text;
 }
 
 static bool sameFile(const std::string& a, const std::string& b) {
@@ -166,13 +173,18 @@ static int run(const std::vector<std::string>& args) {
     // From here on a file that cannot be written does not cost the findings.
     int lost = 0;
     auto written = [&](bool ok, const std::string& path) { if (!ok) lost = wrong("cannot write " + path); return ok; };
-    if (!record.empty()) written(save(record, writeRecording(r)), record);
+    auto fits = [&](const std::string& text, const std::string& path) {
+        if (text.size() > maxJson) lost = wrong("cannot write " + path + ", with more than 64 MB nothing here could read it");
+        return text.size() <= maxJson;
+    };
+    if (!record.empty()) if (const std::string walk = writeRecording(r); fits(walk, record)) written(save(record, walk), record);
     Report rep = judge(r);
     accept(r, rep, accepted);
     if (!fresh.empty()) {
         std::vector<Accepted> longer = accepted;
         const int n = addAccepted(rep, longer);
-        const bool saved = (!n && !starting) || written(replaceList(fresh, writeAccepted(longer)), fresh);
+        const std::string list = n || starting ? writeAccepted(longer) : "";
+        const bool saved = list.empty() || (fits(list, fresh) && written(replaceList(fresh, list), fresh));
         if (saved) accepted = std::move(longer);
         if (saved && n) std::fprintf(stderr, "rsnomouse: %d new in %s, please add the reasons\n", n, fresh.c_str());
         else if (saved && starting) std::fprintf(stderr, "rsnomouse: no fault to accept, %s is an empty list\n", fresh.c_str());
