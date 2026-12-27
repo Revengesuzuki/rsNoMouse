@@ -17,6 +17,8 @@ Fixes only, no new options.
 - `--accept-new` keeps the old list if the new one cannot be written, on a full disk for example. Before, the file was left empty.
 - An error in a file names the file. On Linux that goes for a folder in the place of a file too.
 - Two options that name the same file are refused with exit code 3. With `--accept list.json --json list.json` the findings took the place of the reasons in the list, and with `--replay` that of the saved walk.
+- A file that is not UTF-8 is refused with exit code 3. An entry with an umlaut from a list saved in another encoding fitted nothing, and the same letters made the file of `--json` unreadable for others.
+- A saved walk with a key that no walk would have pressed there was refused without the name of the file, and only after `--record` had written it again.
 - `--accept-new list.json` overwrote and then deleted a file named `list.json.new` if you had one.
 - A saved walk with a value of the wrong kind or an unknown type of control is refused. Before, the value counted as missing, and a damaged `tabStop` could become an `unreachable`.
 - A walk in which Tab replaced a text of more than a million characters was saved in a way that `--replay` refused.

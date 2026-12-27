@@ -129,7 +129,7 @@ Fill in the reason and use `--accept accepted.json` from then on. An entry cover
 
 Use test data. Moving the focus can have effects: it can select a radio button, and an editor gets a few tabs typed into it.
 
-- The walk presses Tab, Shift+Tab and, where Tab gets stuck, Ctrl+Tab. It never sends Enter, Space, Esc or F6 on its own, and `--open` and `--leave` refuse Enter, Space, Esc, Delete, Backspace and Alt+F4.
+- The walk presses Tab, Shift+Tab and, where Tab gets stuck, Ctrl+Tab. It never sends Enter, Space, Esc or F6 on its own, and `--open` and `--leave` take letters, digits, the comma, arrow keys and F1 to F24, with Ctrl, Alt and Shift. They refuse everything else, Enter, Space, Esc, Delete and Backspace among it, and Alt+F4.
 - It presses no button, except the ones you name with `--dismiss`.
 - It looks at the front window before every key and sends nothing if that is another one. It then goes back to your window and starts again, once.
 - The program and everything it started are closed at the end, without saving.
