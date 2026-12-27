@@ -605,3 +605,42 @@ Nothing ran on GitHub or on Windows, and no program was walked. `src/judge.cpp`,
 **Options and exit codes.** `--help`, the README, `design.md`, `action.yml` and the code were compared one by one. The exit codes agree, and so do the inputs and outputs of the Action. What was missing: `--help` did not say which keys `--open` and `--leave` take, that `--dismiss` can be given more than once, or that there is a `--help`. The README named only some of the keys that are refused, and nobody said that `--wait` ends at 999999.
 
 175 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only. `files` passes as an ordinary user too.
+
+## A limit for values, the rules with their tests, and the numbers in the README, 27 December, early morning
+
+Nothing ran on GitHub or on Windows, and no program was walked. `src/judge.cpp`, `win` and `tests/options.cmake` were not changed. In `src` it was `json.cpp`, which judges nothing.
+
+**Ten million numbers.** The round before had left alone that such a file needs 2 GB before it is refused. No real walk was at hand to be measured, so the limit comes from what the program can save: 6000 elements with every value there is, 3000 menu entries, 600 steps and the picture of a screen of 7680 by 4320 make fewer than 200000 values. The example in `tests` has 170. The limit is a million, five times the largest walk. It counts values and not bytes, because one value takes two bytes in the file and up to 200 in memory.
+
+| File | Size | Before | Now |
+|---|---|---|---|
+| ten million numbers | 20 MB | 2063 MB, 1.3 s | 257 MB, 0.1 s |
+| ten million empty texts | 30 MB | 2072 MB, 1.4 s | 267 MB, 0.2 s |
+| five million objects with one number | 40 MB | 1770 MB, 1.4 s | 191 MB, 0.2 s |
+| a walk of 6000 elements with every value, 2000 menu entries and 600 steps | 3 MB | 43 MB | 43 MB |
+
+- The memory is the most that the program had at one time, on Linux, built with GCC.
+- A list with 166000 entries is still read, with 235 MB. The files with 240000 steps and with 300000 entries that an earlier round tried are refused now. Nobody has such a list, and a walk ends after 600 keys.
+- A large file with few values is not limited. One with a single text of 100 MB took 505 MB.
+
+**The rules and their tests.** An earlier round had taken all 56 rules out of the code and seen the tests notice, but it had not written down which test holds which rule. This was done again for that, in 136 places, with the verdicts, the exit codes and the section "Safety" as well, which had not been part of it. The result is [rules.md](rules.md).
+
+- Two places went unnoticed. Two nameless controls outside the window share a line (rule 51), and only one was ever tested. The limit of 90 seconds (rule 56) could be five seconds longer. Both have tests now.
+- One sentence was missing in `design.md`: the keys of `--open` go to whichever window of the program is in front.
+- Rules 18 and 23 say more than `judge.cpp` does. That is in PLAN.md and waits.
+
+**The numbers in the README**, compared with the records in this file:
+
+- "More than 300 programs were started and walked" was too much. The groups named here add up to 303 at the most, a few may be in it twice, and not every one showed a window. The README says "about 300 were started" now.
+- The table had one `trap`. There were two in real programs. The first, of 0.1.0, was wrong and our own fault, see "The two loose ends of 0.1.0". The sentence further down that calls the second one the first in a real program is wrong.
+- The 130 `no name` begin with the run of the settings dialogs. Those of the runs before were never counted, and at least three were wrong. The README says so now.
+- 56 `unreachable` with 11 right and 45 wrong, 130 `no name` with 115 and 15, 13 of these 15 from tooltips of Qt, 43 windows without `unreachable`, 31 dialogs with 70, 55, 8 and 7, and the four that are left of the last 109 programs: all agree.
+- Not written down here, and without the saved walks not to be counted again: that the right `unreachable` come from six programs and the other five wrong ones from four, 33 `no name` in the third run of which 21 were looked up, and 9, 6, 12 and 2 for the last draw of 29. They stay as they are.
+
+**Other tools**, looked up again:
+
+- Accessibility Insights: its page says that a person presses the keys, and the tool numbers the stops. AccChecker: the page still has a routine that sends Tab, `CheckTabbingUia`, and Microsoft calls the program a legacy tool. axe-windows: version 2.4.2 of November 2024 is still the newest.
+- New are two tools that look for controls without a keyboard in the source code: XamlA11y for WPF, WinUI, Avalonia and MAUI (0.8.0 of 26 December 2026), and WinForms Tab Audit for `Designer.cs` files (0.2.0, a preview). Neither starts the program. They were not tried, this comes from their own pages.
+- For web pages there are young tools that press Tab and compare, as rsNoMouse does for windows. None that does it for Windows programs was found.
+
+176 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only. `files` passes as an ordinary user too.
