@@ -6,11 +6,11 @@ rsNoMouse opens a window of a Windows program, walks it with Tab and Shift+Tab, 
 
 | Verdict | Meaning | Exit code |
 |---|---|---|
-| unreachable | Tab and Shift+Tab finished a full round and never got there, and the control says it cannot take focus | 1 |
+| unreachable | Tab and Shift+Tab finished a full round and never got there, and the control says it is no Tab stop or cannot take focus | 1 |
 | trap | Tab, Shift+Tab and Ctrl+Tab all leave focus in place while other controls wait, Tab typed nothing, and the place is a known kind of control | 1 |
 | no name | got focus, but has an empty name and no help text or text inside | 1 |
 | unsure | only one piece of evidence, or a likely other way | 0, listed |
-| other key | not reached by Tab, but an access key or shortcut is declared, or Enter or Esc does it in a dialog; the key was not tried | 0, listed |
+| other key | not reached by Tab, but an access key or shortcut is declared, a menu entry sends the same command, or Enter or Esc does it in a dialog; the key was not tried. Also an editor that keeps Tab and lets it go after the keys of `--leave`, and those were pressed | 0, listed |
 | arrow keys | member of a toolbar, tab strip, list or dialog group; arrows were not tried. If Tab stops at one button of a radio group, the others count as reached and are not listed | 0, listed |
 | accepted | a fault that the user put on a list with a reason | 0, listed |
 | not checked | menu open, focus lost, empty tree, window closed or too large, program running as administrator, limit of time or keys | 2 |
@@ -75,8 +75,8 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 52. If no control got the focus, or if the list was incomplete, the controls that Tab left out get no doubt of their own. "Other key" and "arrow keys" stay.
 53. A window with a title bar right under the walked one is a dialog of its own. It is named, and its controls do not count.
 54. WPF gives the focus to the entries of a list and not to the list, so an empty one is no control. The arrow of a narrow Qt toolbar is none either.
-55. The text in a combo box is its value and no name. If the box has a help text, that counts.
-56. There are limits, and behind each of them the window is "not checked": 5000 elements, 1000 children of one element, 60 levels, 15 seconds for reading the list, 600 keys, 90 seconds for the walk.
+55. The text in a combo box is its value and no name. A box with nothing but a value stays "unsure", and if it has a help text, the report names that instead.
+56. There are limits, and behind each of them the window is "not checked": 5000 elements, 1000 children of one element, 60 levels, 15 seconds for reading the list, 600 keys, 90 seconds for the walk, 20 seconds in which the program answers nothing.
 
 ## Safety
 
@@ -91,8 +91,9 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 C++20 and CMake, no third-party libraries.
 
 - `core`: walk, verdicts, reports, pictures, files. No Windows headers, so it builds and is tested on Linux.
-- `win`: `screen` starts a program, reads UI Automation and sends keys. It knows nothing about walks and verdicts, because rsScaled needs the same layer. All it takes from `src` is the function that paints over a part of a picture. `session` leads the walk.
-- `--record file` saves a run and `--replay file` judges it again. Most tests replay recordings on Linux, which keeps Windows minutes low.
+- `win`: `screen` starts a program, reads UI Automation and sends keys. It knows nothing about walks and verdicts, so that another tool can use the same layer. All it takes from `src` is the function that paints over a part of a picture. `session` leads the walk.
+- `--record file` saves a run and `--replay file` judges it again. Most tests judge made-up walks on Linux, which keeps Windows minutes low.
+- A saved walk or a list of accepted findings with more than 64 MB or a million values is refused, and `--record` and `--accept-new` write none above 64 MB. In a saved walk, names, ids, keys and menu entries longer than 4000 bytes are cut when it is read, because the report repeats them. Help texts stay whole, a key may stand at their end.
 - Both files in `win` are also built on Linux with stand-ins for Windows (`tests/fake`, `tests/session_test.cpp`, `tests/screen_test.cpp`). `tests/whole_test.cpp` takes both and the verdicts together, with a pair of windows for each verdict. That tests the order of things and what the code makes of an answer, and nothing about Windows.
 - A Windows job, started by hand, walks the planted windows.
 

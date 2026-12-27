@@ -644,3 +644,37 @@ Nothing ran on GitHub or on Windows, and no program was walked. `src/judge.cpp`,
 - For web pages there are young tools that press Tab and compare, as rsNoMouse does for windows. None that does it for Windows programs was found.
 
 176 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only. `files` passes as an ordinary user too.
+
+## Long texts in a file, a build with mingw, and the rules read against the code, 27 December, morning
+
+Nothing ran on GitHub or on Windows, and no program was walked. `src/judge.cpp`, `win` and `tests/options.cmake` were not changed.
+
+**One long text.** The round before counts values and had left this open. The tests came first and failed with the old code.
+
+| File | Size | Before | Now |
+|---|---|---|---|
+| a list with one text of 100 MB | 100 MB | 517 MB, read | 200 MB, refused |
+| a walk with one name of 100 MB | 100 MB | 322 MB, read | 200 MB, refused |
+| a walk with 1000 buttons in a window whose id has 1 MB | 1 MB | 4021 MB | 25 MB |
+| the same walk with a short id, and one entry with a reason of 1 MB for all of them | 1 MB | 4028 MB | refused |
+| a list with one text, right below the limit | 64 MB | 332 MB | 332 MB |
+| a million values and one text, right below both limits | 64 MB | 512 MB | 512 MB |
+| 6000 elements with every value, 3000 menu entries and 600 steps | 3 MB | 44 MB | 44 MB |
+
+- The memory is the most that the program had at one time, on Linux, built with GCC.
+- The limit is the size of the file, 64 MB. The walk takes names and help texts as long as the program hands them out, so there is no longest text to go by. What the walk does limit adds up to 37 MB for the menu, if each of 3000 entries lies seven menus deep and every name has 511 letters of three bytes, and to 3 MB for 6000 elements with ordinary names. A test writes such a walk with 500 bytes in each text of each element, 65.8 million bytes in all, and reads it again. The limit is 67108864.
+- `--record` and `--accept-new` write no file above the limit. They end with exit code 3 then, the report still comes, and an old list stays. So `--replay` and `--accept` never refuse a file for its size that the tool wrote itself.
+- Reading stops one block after the limit, so a file without an end does not fill the memory either.
+- The two rows with 4 GB came out while the first one was measured. The report names the window for every finding, and it cuts names but no ids. Names, ids, classes, keys and menu entries are cut after 4000 bytes when a saved walk is read. Refusing them would not do, because a walk saves what the program says. Only a program with an id that long gets another report from `--replay` than from the walk. Help texts stay whole, because a key may stand at their end and the report shows 80 bytes of them. The reason in a list is refused above 10000 bytes and not cut, because somebody wrote it.
+- 26 changes, one at a time, were made to the new lines. The tests noticed 25. The last one makes no difference: a text of exactly 4000 bytes is copied instead of handed on.
+
+**mingw.** GCC 13 of mingw built the whole project on Linux, with the four newest planted windows `letters`, `clock`, `closing` and `palette` and both files in `win`. No error and no warning. Clang 18, told to build for Windows with the same headers, has nothing to say about `win`, `planted.cpp`, `dialogs.cpp` and `menukeys.cpp` either, only the known warning in `judge.cpp` about a name in `numberPads`. The programs were not started, so this says nothing about how the windows behave.
+
+**The documents against the code.** Every rule in `design.md`, every sentence about behaviour in the README and every function and test named in `rules.md` was compared with the code. The numbers under "How often is it wrong?" and the other tools had their turn in the round before. All 204 names in the tables of `rules.md` exist. Wrong or missing were:
+
+- Rule 55 did not say that a combo box with nothing but a value is "unsure". That was decided earlier, see above.
+- Rule 56 and the README left out the 20 seconds after which a program that does not answer is ended. The test for it is in `rules.md` now. Without the limit it does not come to an end.
+- "Other key" in the table of `design.md` left out menu entries with the same command and editors that `--leave` gets out of. "Unreachable" left out controls without a Tab stop style.
+- `design.md` said that most tests replay recordings. They judge walks made up in the code.
+
+178 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only. The example and a walk of 6000 elements give the same JSON and the same saved walk as before, byte for byte.

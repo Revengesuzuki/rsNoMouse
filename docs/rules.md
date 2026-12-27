@@ -65,7 +65,7 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | 53 | `judge`: `ownedWindows` | `tests`: "a dialog next to the window" |
 | 54 | `judge`: `wanted` | `tests`: "nothing to stop at" |
 | 55 | `judge`: `names`, `textInside` | `tests`: "where the text of a nameless control comes from", "many controls with one doubt" |
-| 56 | `screen`: `walk`, `read`; `walk`: `follow`; `session`: `go` | `screen`: "a window with too much in it"; `tests`: "walks that end in some other way"; `session`: "a walk that takes too long" |
+| 56 | `screen`: `walk`, `read`; `walk`: `follow`; `session`: `go`, `recordProgram` | `screen`: "a window with too much in it"; `tests`: "walks that end in some other way"; `session`: "a walk that takes too long", "a program that hangs" |
 
 ## Verdicts and safety
 
@@ -84,3 +84,5 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | the window in front | `session`: `go` | `session`: "another program in front gets no key", "the keys that open a window, and the button to press first" |
 
 The exit code 3 of `main.cpp`, for wrong options and for files that cannot be read or written, is held by `tests/options.cmake` and `tests/files.cmake`.
+
+The limits for files are `maxJson` in `json.h`, `maxValues` in `json.cpp`, `maxElements`, `maxDepth` and `maxLabel` in `recording.cpp`, and the one for a reason in `readAccepted`. In `tests` they are held by "a file with more values than any walk or list is refused before it fills the memory", "the size of a file has a limit, and the largest walk fits", "a recording larger than any walk is refused", "a long name or id is cut, because the report repeats it for every finding" and "what is wrong with a list of accepted findings", and `tests/files.cmake` tries them with the program itself.
