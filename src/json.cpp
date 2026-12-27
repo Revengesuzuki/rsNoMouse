@@ -7,10 +7,14 @@
 namespace nomouse {
 namespace {
 
+// Each value takes up to 200 bytes of memory, whatever little it takes in the file. The largest walk that can be
+// saved has fewer than 200000: 6000 elements with all they can have, 3000 menu entries and 600 steps.
+constexpr int maxValues = 1000000;
+
 struct Reader {
     std::string_view s;
     size_t i = 0;
-    int depth = 0;
+    int depth = 0, values = 0;
 
     [[noreturn]] void fail(const char* what) { throw std::runtime_error("JSON: " + std::string(what) + " at byte " + std::to_string(i)); }
     void space() { while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) i++; }
@@ -70,6 +74,7 @@ struct Reader {
     }
     Json value() {
         if (++depth > 64) fail("nested too deep");
+        if (++values > maxValues) fail("more than 1000000 values, no walk or list has that many");
         Json j;
         char c = peek();
         if (c == '{') {
