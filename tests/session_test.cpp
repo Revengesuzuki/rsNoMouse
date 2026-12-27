@@ -207,7 +207,7 @@ bool leaveAndReturn(HWND w) { desk.left++; w->sleeps = false; Sleep(600); return
 Shot shoot(HWND w) {
     Sleep(20);
     if (!IsWindow(w)) return {};
-    Shot s{0, 0, 40, 30, std::vector<DWORD>(1200, 0)};
+    Shot s{3, 5, 40, 30, std::vector<DWORD>(1200, 0)};
     const DWORD seen = desk.now < w->restless ? DWORD(desk.now / 20 * 40 % 256) : DWORD(w->drawn * 64 % 256);
     std::fill(s.pixels.begin(), s.pixels.begin() + std::ptrdiff_t(w->spot), seen);
     s.pixels.back() = 0xFF123456;       // Windows leaves something in the byte that is no color
@@ -538,6 +538,15 @@ TEST("a window that sleeps until it was left once") {
     desk.onTab = [=] { if (desk.tabs == 2) { w->order.clear(); w->focus = 0; } };
     run = walk();
     CHECK(run.rep.exitCode() == 2 && desk.left == 0 && run.r.steps[0].uia == 1 && says(run, Verdict::NotChecked, "only knows as the window itself"));
+    // The same if only one of the two ever says where it is.
+    for (bool silent : {false, true}) {
+        w = start();
+        w->silent = silent;
+        if (!silent) for (auto& n : w->nodes) n.window = nullptr;
+        desk.onTab = [=] { if (desk.tabs == 2) { w->order.clear(); w->focus = 0; } };
+        run = walk();
+        CHECK(desk.left == 0 && (silent ? run.r.steps[0].win32 : run.r.steps[0].uia) == 1 && (silent ? run.r.steps[0].uia : run.r.steps[0].win32) < 1);
+    }
 }
 
 TEST("a control that comes up late") {
@@ -655,6 +664,7 @@ TEST("everything Windows says about a control arrives") {
     n.rect = {-2000000, 5, 2000000, 1500000};
     w->nodes[3].framework = L"WinForm";
     w->nodes[3].focusable = false;
+    w->nodes[3].clickable = true;
     w->nodes[3].parent = 2;
     w->nodes[4].framework = L"Qt";
     w->nodes[4].type = 50040;
@@ -665,12 +675,12 @@ TEST("everything Windows says about a control arrives") {
     const Element &a = r.elements[2], &b = r.elements[3], &c = r.elements[4];
     CHECK(a.className == "class" && a.automationId == "id" && a.framework == "Win32" && a.accessKey == "Alt+A" && a.shortcut == "Ctrl+A" && a.help == "help" && a.name == "c2");
     CHECK(!a.enabled && a.offscreen && a.focusable && a.clickable && a.added && a.down == 3 && a.up == 4 && a.readOnly && a.command == 7 && a.popup && a.tabStop == true && a.type == Type::Button);
-    CHECK(b.enabled && !b.offscreen && !b.focusable && !b.clickable && !b.added && b.down == -1 && b.up == -1 && !b.readOnly && b.command == 8 && !c.command && !b.popup && b.tabStop == true && b.parent == 2);
+    CHECK(b.enabled && !b.offscreen && !b.focusable && b.clickable && !b.added && b.down == -1 && b.up == -1 && !b.readOnly && b.command == 8 && !c.command && !b.popup && b.tabStop == true && b.parent == 2);
     CHECK(!c.tabStop && c.type == Type::Unknown && r.elements[1].type == Type::Unknown && r.elements[0].type == Type::Window);
     CHECK(a.rect.x == -1000000 && a.rect.y == 5 && a.rect.w == 1000000 && a.rect.h == 1000000 && b.rect.x == 10 && b.rect.w == 90 && b.rect.h == 20);
     CHECK(r.title == "Main" && r.className == "Made up" && r.window.w == 400 && r.window.h == 300);
     CHECK(r.menu.size() == 1 && r.menu[0].path == "File > Open" && r.menu[0].name == "Open" && r.menu[0].keys == "Alt+F O" && r.menu[0].shortcut == "Ctrl+O" && r.menu[0].id == 8);
-    CHECK(r.shot.w == 40 && r.shot.h == 30 && r.picture.cols == 5 && r.picture.rows == 3);
+    CHECK(r.shot.x == 3 && r.shot.y == 5 && r.shot.w == 40 && r.shot.h == 30 && r.picture.x == 3 && r.picture.y == 5 && r.picture.cols == 5 && r.picture.rows == 3);
 }
 
 TEST("what a key did to the text and to the picture") {
@@ -776,6 +786,12 @@ TEST("a focus that nobody knows is not a window that sleeps") {
     const Run run = walk();
     CHECK(run.r.start.strange && run.r.start.uia == -1 && run.r.notes.empty() && run.rep.exitCode() == 2);
     CHECK(run.r.steps.size() == 10 && run.r.steps[0].win32 == 1 && run.r.steps[0].strange);
+    // Not even Win32 knows it.
+    w = start();
+    w->strange = true;
+    for (auto& n : w->nodes) n.window = nullptr;
+    const Recording r = walk().r;
+    CHECK(r.steps.size() == 3 && r.steps[0].win32 == -1 && r.steps[0].strange && desk.left == 0);
 }
 
 TEST("another window of the program that locks nothing is no dialog") {

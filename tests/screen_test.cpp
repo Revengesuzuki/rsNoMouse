@@ -385,7 +385,8 @@ TEST("elements with a new id every time") {
         HWND w = start();
         Thing* t = thing(button, L"Copy", w->thing);
         t->restless = true;
-        t->className = t->automationId = L"x";
+        t->className = L"x";
+        t->automationId = L"z";
         Reader now(w);
         t->rect = {50, 50, 50 + t->rect.right - t->rect.left, 50 + t->rect.bottom - t->rect.top};
         change(*t);

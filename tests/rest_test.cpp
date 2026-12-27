@@ -1122,3 +1122,224 @@ TEST("an arrow alone in brackets, and Win32 inside of UI Automation") {
     r.start.win32 = 3;
     CHECK(follow(r).conflict);
 }
+
+TEST("a file in another encoding") {
+    // The first and the last letter of each length, and what lies next to them.
+    for (const char* s : {"\x7F", "\xC2\x80", "\xDF\xBF", "\xE0\xA0\x80", "\xE1\x80\x80", "\xED\x9F\xBF", "\xEE\x80\x80", "\xEF\xBF\xBF", "\xF0\x90\x80\x80", "\xF1\x80\x80\x80", "\xF4\x8F\xBF\xBF"}) {
+        CHECK(parseJson("\"" + std::string(s) + "\"").text == s);
+    }
+    for (const char* s : {"\x80", "\xBF", "\xC0\x80", "\xC1\xBF", "\xE0\x9F\xBF", "\xED\xA0\x80", "\xF0\x8F\xBF\xBF", "\xF4\x90\x80\x80", "\xF5\x80\x80\x80", "\xFF",
+                          "\xC2", "\xC2 ", "\xC2\xC2", "\xE1\x80", "\xE1\x80 ", "\xE1 \x80", "\xF1\x80\x80", "\xF1\x80\x80 ", "\xF1\x80 \x80", "\xD6" "ffnen"}) {
+        std::string why;
+        try { parseJson("[\"\xC3\x84\", \"" + std::string(s) + "\"]"); } catch (const std::runtime_error& e) { why = e.what(); }
+        CHECK(why == "JSON: not UTF-8 at byte 8");
+    }
+    CHECK(throws([] { parseJson("\"\xC2"); }) && throws([] { parseJson("\"\xF1\x80\x80"); }));
+}
+
+TEST("what is wrong with a file, and where") {
+    const std::pair<const char*, const char*> cases[] = {
+        {"", "unexpected end at byte 0"}, {"{\"a\":", "unexpected end at byte 5"}, {"[1 2]", "unexpected character at byte 3"}, {"[.5]", "unexpected character at byte 1"},
+        {"[tru]", "unknown word at byte 1"}, {"\"\\u12", "short \\u escape at byte 3"}, {"\"\\u12x4\"", "bad \\u escape at byte 6"}, {"\"ab", "open string at byte 3"}, {"\"ab\\", "open string at byte 4"},
+        {"\"a\tb\"", "control character in string at byte 3"}, {"\"\\x\"", "bad escape at byte 3"}, {"1234567890123456789", "number too long at byte 18"}, {"{} x", "text after the end at byte 3"}};
+    for (auto& [json, wanted] : cases) {
+        std::string why;
+        try { parseJson(json); } catch (const std::runtime_error& e) { why = e.what(); }
+        if (why != "JSON: " + std::string(wanted)) std::printf("    %s: %s\n", json, why.c_str());
+        CHECK(why == "JSON: " + std::string(wanted));
+    }
+    std::string deep;
+    try { parseJson(std::string(65, '[')); } catch (const std::runtime_error& e) { deep = e.what(); }
+    CHECK(deep == "JSON: nested too deep at byte 64");
+    CHECK(parseJson("\"a\\nb\\tc\\rd\\be\\ff\\/g\\\\h\\\"i\"").text == "a\nb\tc\rd\be\ff/g\\h\"i");
+}
+
+TEST("every key that has a name") {
+    for (const char* key : {"Space", "Spacebar", "Enter", "Return", "Esc", "Escape", "Tab", "Del", "Delete", "Ins", "Insert", "Home", "End", "PgUp", "PgDn", "PageUp", "PageDown", "Page Up", "Page Down",
+                            "Backspace", "Left", "Right", "Up", "Down", "Plus", "\xE2\x86\x90", "\xE2\x86\x91", "\xE2\x86\x92", "\xE2\x86\x93", "F1", "F24"}) {
+        const std::string name = key, both = "Ctrl+" + name;
+        if (shortcutIn("Go (" + name + ")") != name) std::printf("    %s\n", key);
+        CHECK(shortcutIn("Go (" + name + ")") == name && shortcutIn("Go (" + both + ")") == both);
+    }
+    CHECK(shortcutIn("Go (Hom)").empty() && shortcutIn("Go (Ctrl+Hom)").empty() && shortcutIn("Go (F25)").empty() && shortcutIn("Go (F0)").empty());
+}
+
+TEST("the JSON and the annotations to the letter") {
+    Recording r = readRecording(R"({"format":1,"program":"x.exe","title":"Main","window":[0,0,600,400],"notes":["one","two"],"elements":[
+        {"type":"Window","name":"Main","rect":[0,0,600,400]},
+        {"parent":0,"type":"Button","name":"OK","framework":"Win32","rect":[10,20,80,30],"focusable":true,"clickable":true,"tabStop":true,"added":true},
+        {"parent":0,"type":"Button","framework":"Win32","rect":[110,21,81,31],"focusable":true,"clickable":true,"tabStop":true,"added":true},
+        {"parent":0,"type":"Button","name":"Reset","framework":"Win32","rect":[210,22,82,32],"focusable":true,"clickable":true,"tabStop":false},
+        {"parent":0,"type":"Button","name":"Import","framework":"Win32","rect":[310,23,83,33],"focusable":true,"clickable":true,"tabStop":true}],
+        "start":{"uia":1},"steps":[{"key":"Tab","uia":2},{"key":"Tab","uia":1},{"key":"Tab","uia":2},{"key":"Shift+Tab","uia":1},{"key":"Shift+Tab","uia":2},{"key":"Shift+Tab","uia":1}]})");
+    Report rep = judge(r);
+    accept(r, rep, readAccepted(R"({"format":1,"accepted":[{"verdict":"no name","what":"Button without a name","where":"*"},{"verdict":"trap","what":"A","where":"*"},{"verdict":"trap","what":"B","where":"*"}]})"));
+    std::vector<std::string> why;
+    for (const Finding& f : rep.findings) why.push_back(f.why);
+    CHECK(why.size() == 3 && why[0] != why[1] && why[1] != why[2]);
+    CHECK(jsonReport(r, rep) == "{\"program\":\"x.exe\",\"window\":\"Main\",\"exit\":1,\"controls\":4,\"focused\":2,\"added\":2,\"unexplained\":-1,\"findings\":["
+        "\n {\"verdict\":\"unreachable\",\"what\":\"Button \\\"Reset\\\"\",\"where\":\"Window \\\"Main\\\"\",\"why\":\"" + why[0] + "\",\"count\":1,\"rect\":[210,22,82,32]},"
+        "\n {\"verdict\":\"unsure\",\"what\":\"Button \\\"Import\\\"\",\"where\":\"Window \\\"Main\\\"\",\"why\":\"" + why[1] + "\",\"count\":1,\"rect\":[310,23,83,33]},"
+        "\n {\"verdict\":\"accepted\",\"what\":\"Button without a name\",\"where\":\"Window \\\"Main\\\"\",\"why\":\"" + why[2] + "\",\"count\":1,\"rect\":[110,21,81,31],\"was\":\"no name\",\"reason\":\"\"}"
+        "],\"notes\":[\"one\",\"two\"],\"notNeeded\":[\"trap A\",\"trap B\"]}\n");
+    const std::string end = " in window \"Main\"";
+    CHECK(githubReport(r, rep) == "::error title=rsNoMouse%3A unreachable::Button \"Reset\"" + end + ": " + why[0] + "\n::notice title=rsNoMouse%3A unsure::Button \"Import\"" + end + ": " + why[1] +
+        "\n::notice title=rsNoMouse%3A accepted finding not needed::trap A" + end + " is on the list, but it did not come up\n::notice title=rsNoMouse%3A accepted finding not needed::trap B" + end + " is on the list, but it did not come up\n");
+    const std::string text = textReport(r, rep);
+    CHECK(text.find("\n2 elements were missing from UI Automation's list and came from the child windows.\n") != std::string::npos);
+    CHECK(text.find("\naccepted     Button without a name at 110,21: no name, accepted without a reason\nnot needed   trap A: on the list of accepted findings, but it did not come up\nnot needed   trap B: ") != std::string::npos);
+    // Drawn, each frame has its number.
+    drawFindings(r, rep);
+    const std::string drawn = jsonReport(r, rep);
+    CHECK(parseJson(drawn).find("findings")->items.size() == 3 && drawn.find("\"rect\":[210,22,82,32],\"mark\":1}") != std::string::npos && drawn.find("\"reason\":\"\",\"mark\":3}") != std::string::npos);
+    r.elements[1].added = false;
+    r.sameWindow = true;
+    const std::string once = textReport(r, rep);
+    CHECK(once.starts_with("window \"Main\"\nTab: 2 stops, came round. Shift+Tab: 2 stops, came round.\n1 element was missing from ") && once.find("\none\ntwo\nThe opening keys brought up no new window") != std::string::npos);
+}
+
+TEST("a report about no window, and about a walk that broke off") {
+    Recording none = readRecording(R"({"format":1,"program":"x.exe","problem":"no window came up"})");
+    Report rep = judge(none);
+    CHECK(textReport(none, rep) == "x.exe\n\nnot checked  " + rep.findings[0].what + ": " + rep.findings[0].why + "\n\ncould not check everything; 0 unsure. 0 of 0 controls got focus.\n");
+    CHECK(githubReport(none, rep) == "::warning title=rsNoMouse%3A not checked::" + rep.findings[0].what + ": " + rep.findings[0].why + "\n");
+    // Without a title no window is named.
+    FakeWindow w("");
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    w.dead(Type::Button, "Reset");
+    CHECK(githubReport(w.r, w.run()).find("::Button \"Reset\": ") != std::string::npos);
+    // One way round, then a menu on the way back.
+    w.menuAt = 4;
+    const std::string s = textReport(w.r, w.run());
+    if (s.find("came round. Shift+Tab: ") == std::string::npos || s.find(", stopped early.") == std::string::npos) std::printf("%s", s.c_str());
+    CHECK(s.find("came round. Shift+Tab: ") != std::string::npos && s.find(", stopped early.") != std::string::npos);
+}
+
+TEST("lists for more than one window, and what makes an entry the closer one") {
+    FakeWindow w("Main");
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    w.dead(Type::Button, "Reset");
+    auto entry = [](const char* what, const char* where, const char* reason) { return Accepted{Verdict::Unreachable, what, where, reason, 1}; };
+    auto reason = [&](std::vector<Accepted> list) { Report r = w.run(); accept(w.r, r, list); return r.findings[0].reason; };
+    CHECK(reason({entry("Button \"Reset\"", "*", "wide"), entry("Button \"Reset\"", "Window \"Main\"", "close")}) == "close");
+    CHECK(reason({entry("Button \"Rese*\"", "*", "wide"), entry("Button \"Reset\"", "*", "close")}) == "close");
+    // One file for several windows: what belongs to another one is no news here.
+    Report r = w.run();
+    accept(w.r, r, {entry("Button \"Other\"", "Window \"Settings\" > Group \"Colors\"", ""), entry("Button \"Gone\"", "Window \"Main\" > Group \"Colors\"", "")});
+    CHECK(r.idle == std::vector<std::string>({"unreachable Button \"Gone\""}));
+}
+
+TEST("what is wrong with a list of accepted findings") {
+    auto why = [](const std::string& s) { try { readAccepted(s); } catch (const std::runtime_error& e) { return std::string(e.what()); } return std::string(); };
+    const std::string start = R"({"format":1,"accepted":[{"verdict":"trap","what":"a","where":"b"},)";
+    CHECK(why("{}") == "accepted findings: the file needs \"format\": 1 and a list named \"accepted\"");
+    CHECK(why(start + R"({"verdict":"trap","what":"a","were":"b"}]})") == "accepted findings: entry 2: \"were\" is unknown or has the wrong kind of value");
+    CHECK(why(start + R"({"verdict":"trap","what":"a","where":"b","count":"2"}]})") == "accepted findings: entry 2: \"count\" is unknown or has the wrong kind of value");
+    CHECK(why(start + R"({"verdict":"unsure","what":"a","where":"b"}]})") == "accepted findings: entry 2: \"verdict\" must be unreachable, trap or no name");
+    CHECK(why(start + R"({"verdict":"trap","what":"a"}]})") == "accepted findings: entry 2: \"what\" and \"where\" are needed, * stands for any text");
+}
+
+TEST("the names in a saved walk") {
+    // Another spelling, or two that changed places, and older walks would be read wrong.
+    const char* names[] = {"Button", "CheckBox", "ComboBox", "Edit", "Hyperlink", "Image", "ListItem", "List", "Menu", "MenuBar", "MenuItem", "ProgressBar", "RadioButton", "ScrollBar", "Slider", "Spinner",
+        "StatusBar", "Tab", "TabItem", "Text", "ToolBar", "ToolTip", "Tree", "TreeItem", "Custom", "Group", "Thumb", "DataGrid", "DataItem", "Document", "SplitButton", "Window", "Pane", "Header", "HeaderItem",
+        "Table", "TitleBar", "Separator", "Unknown"};
+    int n = 0;
+    for (Type type : {Type::Button, Type::CheckBox, Type::ComboBox, Type::Edit, Type::Hyperlink, Type::Image, Type::ListItem, Type::List, Type::Menu, Type::MenuBar, Type::MenuItem, Type::ProgressBar, Type::RadioButton,
+             Type::ScrollBar, Type::Slider, Type::Spinner, Type::StatusBar, Type::Tab, Type::TabItem, Type::Text, Type::ToolBar, Type::ToolTip, Type::Tree, Type::TreeItem, Type::Custom, Type::Group, Type::Thumb,
+             Type::DataGrid, Type::DataItem, Type::Document, Type::SplitButton, Type::Window, Type::Pane, Type::Header, Type::HeaderItem, Type::Table, Type::TitleBar, Type::Separator, Type::Unknown}) {
+        CHECK(typeName(type) == names[n] && typeFromName(names[n]) == type);
+        n++;
+    }
+    CHECK(n == int(std::size(names)));
+}
+
+TEST("each value of a saved walk under its own name") {
+    Recording r;
+    r.elements.resize(3);
+    r.elements[1].parent = r.elements[2].parent = 0;
+    r.picture = {3, 5, 6, 1, {true, false, false, true, true, false}};
+    auto line = [&](const Step& s) { r.steps = {s}; const std::string w = writeRecording(r); const size_t at = w.find("\"steps\":[\n ") + 11; return w.substr(at, w.rfind("]}") - at); };
+    Step s;
+    s.key = Key::Tab;
+    s.uia = 1;
+    s.win32 = 2;
+    s.ms = 7;
+    CHECK(line(s) == R"({"key":"Tab","uia":1,"win32":2,"ms":7})");
+    s.menu = true;
+    CHECK(line(s) == R"({"key":"Tab","uia":1,"win32":2,"menu":true,"ms":7})");
+    s.menu = false, s.away = true;
+    CHECK(line(s) == R"({"key":"Tab","uia":1,"win32":2,"away":true,"ms":7})");
+    s.away = false, s.strange = true, s.typed = 0, s.drawn = false;
+    CHECK(line(s) == R"({"key":"Tab","uia":1,"win32":2,"strange":true,"typed":0,"drawn":false,"ms":7})");
+    CHECK(writeRecording(r).find(R"("picture":{"at":[3,5,6,1],"busy":"98"})") != std::string::npos);
+    const Picture back = readRecording(writeRecording(r)).picture;
+    CHECK(back.x == 3 && back.y == 5 && back.cols == 6 && back.rows == 1 && back.busy == r.picture.busy);
+}
+
+TEST("what is wrong with a saved walk") {
+    auto why = [](const std::string& s) { try { readRecording("{\"format\":1" + s + "}"); } catch (const std::runtime_error& e) { return std::string(e.what()); } return std::string(); };
+    const std::pair<const char*, const char*> cases[] = {
+        {R"(,"elements":[7])", "an object is missing"}, {R"(,"title":7)", "title has the wrong kind of value"}, {R"(,"elements":[{"command":1000001}])", "command is out of range"},
+        {R"(,"window":[1,2,3])", "a rect needs four numbers"}, {R"(,"window":[1,2,3,4,5])", "a rect needs four numbers"}, {R"(,"window":[1,2,3,"4"])", "a rect needs four numbers"}, {R"(,"window":[1,2,3,1000001])", "rect is out of range"},
+        {R"(,"steps":[{"key":"Tab","uia":0}])", "a step points past the element list"}, {R"(,"picture":{"at":[0,0,4,1],"busy":"00"})", "the picture has the wrong size"}, {R"(,"picture":{"at":[0,0,4,1],"busy":"g"})", "the picture is not in hex"},
+        {R"(,"steps":[{"key":"Enter"}])", "the walk never sends Enter"}, {R"(,"format":2)", "unknown format"}, {R"(,"notes":[1])", "notes has the wrong kind of value"}, {R"(,"elements":[{"parent":0}])", "an element comes before its parent"},
+        {R"(,"elements":[{"type":"Buton"}])", "there is no control of the type Buton"}, {R"(,"elements":[{"down":1}])", "an arrow key leads past the element list"}};
+    for (auto& [json, wanted] : cases) {
+        if (why(json) != "recording: " + std::string(wanted)) std::printf("    %s: %s\n", json, why(json).c_str());
+        CHECK(why(json) == "recording: " + std::string(wanted));
+    }
+    std::string many = ",\"elements\":[{}";
+    for (int i = 0; i < 6000; i++) many += ",{\"parent\":0}";
+    CHECK(why(many + "]") == "recording: more elements than a walk reads");
+}
+
+TEST("what is drawn over the edges of the window") {
+    // Once wider than high and further down than right, once the other way round.
+    for (const Rect& window : {Rect{50, 60, 100, 80}, Rect{60, 50, 80, 100}}) {
+        Recording r;
+        r.window = window;
+        r.picture = {window.x - 8, window.y - 16, 20, 20, std::vector<bool>(400, true)};
+        const int right = window.right(), bottom = window.bottom();
+        for (Rect box : {window, Rect{window.x - 9, window.y - 7, 30, 20}, Rect{right - 11, bottom - 13, 40, 50}, Rect{window.x - 20, window.y - 20, 300, 300}}) { r.elements.push_back({}); r.elements.back().rect = box; }
+        Report none;
+        const Image im = drawFindings(r, none);
+        CHECK(im.pixels.size() == 8000);
+        int wrong = 0;
+        for (int y = window.y; y < bottom; y++) for (int x = window.x; x < right; x++) {
+            auto edge = [&](const Rect& b) { return x >= b.x && x < b.right() && y >= b.y && y < b.bottom() && (x == b.x || x == b.right() - 1 || y == b.y || y == b.bottom() - 1); };
+            const std::uint32_t want = edge(r.elements[1].rect) || edge(r.elements[2].rect) ? 0xA0A8B4 : 0xE4E8EE;
+            wrong += im.pixels[size_t(y - window.y) * size_t(window.w) + size_t(x - window.x)] != want;
+        }
+        CHECK(wrong == 0);
+    }
+    Image shot{30, 70, 16, 24, std::vector<std::uint32_t>(16 * 24, 0)};
+    const Picture cells = busyCells(shot);
+    CHECK(cells.x == 30 && cells.y == 70 && cells.cols == 2 && cells.rows == 3);
+}
+
+TEST("which findings get a frame") {
+    Recording r;
+    r.window = {0, 0, 400, 200};
+    for (Rect box : {Rect{0, 0, 400, 200}, Rect{20, 40, 60, 20}, Rect{120, 40, 60, 20}, Rect{25, 45, 10, 10}, Rect{900, 40, 60, 20}, Rect{220, 40, 60, 20}, Rect{320, 40, 60, 20}}) {
+        r.elements.push_back({});
+        r.elements.back().rect = box;
+        r.elements.back().parent = r.elements.size() > 1 ? 0 : -1;
+    }
+    r.elements[3].parent = 1;
+    auto framed = [&](const Image& im, int e) { const Rect& b = r.elements[size_t(e)].rect; return im.pixels[size_t(b.y + 10) * 400 + size_t(b.x - 2)] != 0xFFFFFF; };
+    Report rep;
+    // What has no frame stands before what has one: a line about the window, another key, a part of the control itself, something outside.
+    for (auto [verdict, element] : {std::pair{Verdict::NotChecked, 0}, std::pair{Verdict::NotChecked, -1}, std::pair{Verdict::OtherKey, 2}, std::pair{Verdict::Unsure, 1}, std::pair{Verdict::Accepted, 6}}) {
+        rep.findings.push_back({});
+        rep.findings.back().verdict = verdict;
+        rep.findings.back().element = element;
+    }
+    rep.findings[3].also = {3, 4, 5};
+    const Image im = drawFindings(r, rep);
+    CHECK(framed(im, 1) && framed(im, 5) && framed(im, 6) && !framed(im, 2));
+    CHECK(im.pixels[50 * 400 + 23] == 0xFFFFFF);
+    CHECK(rep.findings[3].mark == 1 && rep.findings[4].mark == 2 && !rep.findings[0].mark && !rep.findings[2].mark);
+}
