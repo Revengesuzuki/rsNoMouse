@@ -10,6 +10,7 @@
 
 #include <random>
 #include <stdexcept>
+#include <tuple>
 
 using namespace nomouse;
 
@@ -200,6 +201,62 @@ TEST("a file with more values than any walk or list is refused before it fills t
     CHECK(!refused("{\"a\":0,\"b\":[]}", 333333, "") && refused("{\"a\":0,\"b\":[]}", 333334, many));
     // It stops at the first one too many, whatever comes after it.
     CHECK(refused("0", 1500000, "at byte 1999999"));
+}
+
+TEST("the size of a file has a limit, and the largest walk fits") {
+    auto why = [](const std::string& s) { try { parseJson(s); } catch (const std::exception& e) { return std::string(e.what()); } return std::string(); };
+    // files.cmake reads a file right at the limit.
+    CHECK(why(std::string(maxJson, ' ') + "0") == "JSON: more than 64 MB, no walk or list is that large at byte 67108864");
+    // Everything the walk has a limit for, at that limit: 6000 elements with every value, 600 steps, a picture larger than any screen
+    // and 3000 menu entries, seven menus deep, each 511 letters of three bytes. Names have no limit of their own.
+    std::string entry, path;
+    for (int i = 0; i < 511; i++) entry += "\xE6\x96\x87";
+    for (int i = 0; i < 7; i++) path += (i ? " > " : "") + entry;
+    Recording r;
+    r.program = r.title = r.className = entry;
+    r.picture = {0, 0, 4000, 1000, std::vector<bool>(4000000, true)};
+    for (int i = 0; i < 6000; i++) {
+        Element e;
+        e.parent = i ? 0 : -1;
+        e.type = Type::Hyperlink;
+        e.name = e.className = e.automationId = e.framework = e.accessKey = e.shortcut = e.help = std::string(500, 'a');
+        e.rect = {-1000000, -1000000, 1000000, 1000000};
+        e.enabled = false;
+        e.offscreen = e.focusable = e.clickable = e.late = e.added = e.readOnly = e.popup = true;
+        e.tabStop = true;
+        e.down = e.up = 5999;
+        e.command = 65535;
+        r.elements.push_back(e);
+    }
+    for (int i = 0; i < 3000; i++) r.menu.push_back({path, entry, "Alt+A B C D E F G", entry, 65535});
+    for (int i = 0; i < 600; i++) { Step s{Key::ShiftTab, 5999, 5999, true, true, true, -1000000, true, 1000000}; r.steps.push_back(s); }
+    const std::string saved = writeRecording(r);
+    CHECK(saved.size() == 65758541 && saved.size() <= maxJson);
+    Recording again = readRecording(saved);
+    CHECK(again.menu.size() == 3000 && again.menu[2999].path == path.substr(0, 3999));   // see the next test
+    again.menu = r.menu;
+    CHECK(writeRecording(again) == saved);
+}
+
+TEST("a long name or id is cut, because the report repeats it for every finding") {
+    const std::string long4 = std::string(4000, 'a'), more = long4 + "b";
+    Recording r;
+    r.title = more;
+    Element e;
+    e.name = e.className = e.automationId = e.framework = e.accessKey = e.shortcut = e.help = more;
+    r.elements = {e};
+    r.menu = {{more, more, more, more, 1}};
+    r.notes = {more};
+    const Recording cut = readRecording(writeRecording(r));
+    const Element& c = cut.elements[0];
+    for (const std::string* s : {&cut.title, &c.name, &c.className, &c.automationId, &c.framework, &c.accessKey, &c.shortcut, &cut.menu[0].path, &cut.menu[0].name, &cut.menu[0].keys, &cut.menu[0].shortcut}) CHECK(*s == long4);
+    // A tooltip has its key at the end.
+    CHECK(c.help == more && cut.notes[0] == more);
+    // Never in the middle of a letter.
+    for (auto& [at, letter, left] : {std::tuple{3999, "\xC3\xA4", 3999}, {3998, "\xC3\xA4", 4000}, {3997, "\xF0\x9F\x98\x80", 3997}, {3996, "\xF0\x9F\x98\x80", 4000}}) {
+        r.title = std::string(size_t(at), 'a') + letter + "bbbb";
+        CHECK(readRecording(writeRecording(r)).title == r.title.substr(0, size_t(left)));
+    }
 }
 
 TEST("a recording larger than any walk is refused") {
@@ -1253,6 +1310,8 @@ TEST("what is wrong with a list of accepted findings") {
     CHECK(why(start + R"({"verdict":"trap","what":"a","were":"b"}]})") == "accepted findings: entry 2: \"were\" is unknown or has the wrong kind of value");
     CHECK(why(start + R"({"verdict":"trap","what":"a","where":"b","count":"2"}]})") == "accepted findings: entry 2: \"count\" is unknown or has the wrong kind of value");
     CHECK(why(start + R"({"verdict":"unsure","what":"a","where":"b"}]})") == "accepted findings: entry 2: \"verdict\" must be unreachable, trap or no name");
+    CHECK(why(start + R"({"verdict":"trap","what":"a","where":"b","reason":")" + std::string(10000, 'r') + "\"}]}").empty());
+    CHECK(why(start + R"({"verdict":"trap","what":"a","where":"b","reason":")" + std::string(10001, 'r') + "\"}]}") == "accepted findings: entry 2: \"reason\" is longer than 10000 bytes");
     CHECK(why(start + R"({"verdict":"trap","what":"a"}]})") == "accepted findings: entry 2: \"what\" and \"where\" are needed, * stands for any text");
 }
 
