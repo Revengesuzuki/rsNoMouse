@@ -128,6 +128,22 @@ has("half.json: " err)
 run(3 --replay half.json --accept "${SOURCE}/tests/accepted.json")
 has("half.json: " err)
 
+# Ten million numbers took 2 GB before they were refused. No walk and no list has a tenth of that.
+string(REPEAT "0," 1000000 many)
+file(WRITE "${here}/many.json" "[${many}0]")
+foreach(option --replay --accept --accept-new)
+  if(option STREQUAL "--replay")
+    run(3 --replay many.json)
+  else()
+    run(3 --replay "${example}" ${option} many.json)
+  endif()
+  has("many.json: JSON: more than 1000000 values, no walk or list has that many at byte 1999999" err)
+endforeach()
+file(SIZE "${here}/many.json" size)
+if(NOT size EQUAL 2000003)
+  message(SEND_ERROR "a list that was refused was written again, it has ${size} bytes now")
+endif()
+
 # A full disk while a list is written: the old one stays as it was.
 if(UNIX)
   configure_file("${SOURCE}/tests/accepted.json" "${here}/list.json" COPYONLY)

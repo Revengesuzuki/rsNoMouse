@@ -187,6 +187,21 @@ TEST("a value of the wrong kind is no missing value") {
     CHECK(throws([] { readRecording(R"({"format":1,"elements":[7]})"); }));
 }
 
+TEST("a file with more values than any walk or list is refused before it fills the memory") {
+    // The list itself is a value too. What stands in it makes no difference, and neither do fields.
+    auto refused = [](const std::string& one, int times, const char* why) {
+        std::string json = "[";
+        for (int k = 0; k < times; k++) json += (k ? "," : "") + one;
+        try { parseJson(json + "]"); } catch (const std::exception& e) { return std::string(e.what()).find(why) != std::string::npos; }
+        return false;
+    };
+    const char* many = "JSON: more than 1000000 values, no walk or list has that many at byte ";
+    CHECK(!refused("0", 999999, "") && refused("0", 1000000, many));
+    CHECK(!refused("{\"a\":0,\"b\":[]}", 333333, "") && refused("{\"a\":0,\"b\":[]}", 333334, many));
+    // It stops at the first one too many, whatever comes after it.
+    CHECK(refused("0", 1500000, "at byte 1999999"));
+}
+
 TEST("a recording larger than any walk is refused") {
     // The walk reads 5000 elements at most, 60 deep, and a few more come up while it runs.
     auto file = [](int count, int chain) {

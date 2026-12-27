@@ -427,7 +427,9 @@ TEST("a walk that takes too long") {
     desk.windows.front().open = false;
     const ULONGLONG begin = desk.now;
     const Run run = walk();
-    CHECK(run.r.title == "Main" && w->focus > 0 && desk.now - begin > 90000 && desk.now - begin < 105000);
+    CHECK(run.r.title == "Main" && w->focus > 0);
+    // Some six seconds of it go into finding and reading the window, and a key takes 0.8.
+    CHECK(desk.now - begin > 95500 && desk.now - begin < 97000);
     CHECK(run.r.cut == "the walk took longer than 90 seconds" && run.rep.exitCode() == 2);
     CHECK(says(run, Verdict::NotChecked, "90 seconds") && run.rep.count(Verdict::Unreachable) == 0 && desk.longest < 5000);
 }

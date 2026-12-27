@@ -240,6 +240,12 @@ TEST("nameless control outside the window") {
     w.stop(Type::Button, "OK");
     w[a].rect = {-600, -500, 100, 50};
     CHECK(is(w.run(), a, Verdict::Unsure));
+    // A second one gets no line of its own.
+    int b = w.stop(Type::Button, "");
+    w[b].rect = {-600, -400, 100, 50};
+    const Report r = w.run();
+    CHECK(r.count(Verdict::Unsure) == 1 && r.count(Verdict::NoName) == 0 && about(r, a)->count == 2 && about(r, a)->also == std::vector<int>{b});
+    CHECK(about(r, a)->why == "this and 1 more without a name got focus although their place is outside the window");
 }
 
 TEST("an interrupted walk never blames a control") {
