@@ -17,7 +17,7 @@ First a small run with 0.4.3, from its tag if `main` has moved on, and the first
 How it runs:
 
 - One run with 0.4.4, the next 56 programs, the first window of each program, `--wait 8000`, no other option. No second try and no replacement: what does not download or shows no window is counted as that.
-- In the last run of this kind 40 programs took 15 minutes, and 21 of them ended with exit code 0 or 1. 56 programs should take about 21 minutes and give about 29 such windows. With the tests that is about 26 minutes, and Windows counts double.
+- In the last run of this kind 40 programs took 15 minutes, and 21 of them ended with exit code 0 or 1. 56 programs should take about 21 minutes and give about 29 such windows. With the tests that is about 26 minutes.
 
 How it is counted:
 

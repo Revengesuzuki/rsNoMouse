@@ -11,7 +11,7 @@ The rounds of work so far, the oldest first, as they were written down at the ti
 | accessibility-verifier (Focus Check) | no, its README says it never sends input | reads the tree only | commits in November 2026 |
 | AccChecker (Windows SDK) | documented, yes | documented, "MissingItemInTabOrder" | Microsoft calls it legacy |
 
-AccChecker is the closest. In SDK 10.0.26100 its console lists ten routines and the Tab check is not one of them. The library that should hold the UI Automation version failed to load on GitHub's machine, in both the x64 and x86 builds. Its graphical version was not tried.
+AccChecker is the closest. Its Tab check was not seen at work here, and its graphical version was not tried.
 
 Missing names are already covered by axe-windows, so that check stays small here.
 
@@ -34,7 +34,7 @@ Missing names are already covered by axe-windows, so that check stays small here
 
 ## The two loose ends of 0.1.0
 
-- The slow programs were both made with Flutter. They were not slow (half a second per key), the walk had no end: every question about the focus came back with a new id, so each stop looked like a new control. One recording had 1297 of them. Rule 17 is the answer.
+- The slow programs were both made with the same toolkit. They were not slow (half a second per key), the walk had no end: every question about the focus came back with a new id, so each stop looked like a new control. One recording had 1297 of them. Rule 17 is the answer.
 - The "trap" that the source code did not confirm was our own fault. The program checks whether Tab is still down when it gets to the key, and we let go of it in the same instant. No finger is that fast. Rule 16 is the answer, and the planted window has such a box now.
 
 Decisions: the 50% in rule 14 comes from 14 recorded windows. The ones with ordinary controls had 0 to 26%, the ones that draw everything had 100%.
@@ -45,7 +45,7 @@ All eleven Windows tests pass on `main`.
 
 - 67 programs with a classic menu, 16 minutes on Windows. 38 showed no menu with access keys to UI Automation, 13 had no window in front and 8 no suitable entry. The keys were tried on the other 8, and 5 of those opened a dialog, 7 dialogs in all.
 - "Unreachable" did not come up. All runs so far: 5 times, 4 right and 1 wrong. The wrong one was a button in Windows' own file dialog, before rule 18.
-- Both Flutter programs were walked to the end: 19 of 19 and 53 of 55 controls got focus. In the second one some controls came up late, so it stays "not checked".
+- Both slow programs of 0.1.0 were walked to the end: 19 of 19 and 53 of 55 controls got focus. In the second one some controls came up late, so it stays "not checked".
 - Rule 16 is proven by the planted box. The program that led to it could not be walked again: its first window was gone before the list was read.
 
 ## Dialog templates, 25 December, evening
@@ -678,3 +678,39 @@ Nothing ran on GitHub or on Windows, and no program was walked. `src/judge.cpp`,
 - `design.md` said that most tests replay recordings. They judge walks made up in the code.
 
 178 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only. The example and a walk of 6000 elements give the same JSON and the same saved walk as before, byte for byte.
+
+## Public now, less memory for long texts, and the README from an empty folder, 31 December
+
+The repository has been public since today. Nothing ran on GitHub or on Windows, and no program was walked. `src/judge.cpp`, `win` and `tests/options.cmake` were not changed.
+
+**The texts.** `PLAN.md`, `measurement.md` and `design.md` still spoke of a hidden release and of Windows minutes that count double. The standard machines of GitHub cost nothing in a public repository, says its page on billing. What went wrong with a tool and a toolkit of others is no longer told under their names. The toolkits in the rules keep theirs, because the rules are about them.
+
+**Memory.** The 512 MB of the section before were measured before names were cut. The last version of that day needed 364 MB for the same file. All files here are right below 64 MB, unless it says otherwise:
+
+| File | Before | Now |
+|---|---|---|
+| a walk with one long name | 251 MB | 131 MB |
+| a walk with 6000 elements, long names and long help texts | 230 MB | 144 MB |
+| a million numbers and one long text | 364 MB | 301 MB |
+| the same, with the text in a tooltip that comes first | 364 MB | 364 MB |
+| a million numbers | 302 MB | 301 MB |
+| a walk with one long text as the reason for "not checked" | 376 MB | 376 MB |
+| a list with one long text | 323 MB | 387 MB |
+| the largest ordinary walk, 3 MB | 43 MB | 43 MB |
+
+- The memory is the most that the program had at one time, on Linux, built with GCC, the middle of three runs.
+- Two things were changed. `json.cpp` looks for the end of a text first and takes the room for it at once, where the text grew letter by letter and was in memory twice while it moved. `recording.cpp` takes the texts out of the JSON and does not copy them.
+- The list got worse. The program holds no more than before at any one time, but the C library on Linux keeps the room of the freed text and does not find a use for it. The copy that leaves this gap is made in `accept.cpp`, which was not part of this round.
+- So the largest number has not come down. Where the report quotes a text of 64 MB it is built out of several copies, and that is in `report.cpp`. Nobody has such a file, so it stays.
+- Left alone as well: a list of a million values takes 120 MB and for a moment 60 more while it grows. Counting them beforehand would save the 60, for files that do not exist.
+- The program before and after the change got 20000 inputs, three walks and a list with up to two damaged places each. Exit code, report, annotations, JSON, saved walk, picture and messages were the same for all of them, byte for byte. 11578 of the walks could be read. The seven large files gave the same too.
+
+**The README from an empty folder.** An ordinary user on Linux with nothing but the files of the draft typed every command that works there. The report of the example is the one in the README, letter by letter. The exit codes, the keys that are refused, the list, the stars and the picture are as described, and one test of ten fails, the one the README names. All links to GitHub and inside the page lead somewhere, and all pictures load. What stopped a newcomer:
+
+- `rsnomouse --replay tests/example.json` was said to work on Linux, but the program is `build/rsnomouse` there. And who has only the zip has no `tests` folder. Both are said now.
+- "Build" began with CMake and did not say where the source comes from.
+- The list written for the example has two entries, the README showed one without saying so.
+
+The Action, the zip and everything with a window of its own cannot be tried on Linux and were only read.
+
+178 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only. GCC of mingw still builds the Windows side without a warning.

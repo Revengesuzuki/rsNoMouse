@@ -92,7 +92,7 @@ C++20 and CMake, no third-party libraries.
 
 - `core`: walk, verdicts, reports, pictures, files. No Windows headers, so it builds and is tested on Linux.
 - `win`: `screen` starts a program, reads UI Automation and sends keys. It knows nothing about walks and verdicts, so that another tool can use the same layer. All it takes from `src` is the function that paints over a part of a picture. `session` leads the walk.
-- `--record file` saves a run and `--replay file` judges it again. Most tests judge made-up walks on Linux, which keeps Windows minutes low.
+- `--record file` saves a run and `--replay file` judges it again. Most tests judge made-up walks on Linux, so they need no Windows machine.
 - A saved walk or a list of accepted findings with more than 64 MB or a million values is refused, and `--record` and `--accept-new` write none above 64 MB. In a saved walk, names, ids, keys and menu entries longer than 4000 bytes are cut when it is read, because the report repeats them. Help texts stay whole, a key may stand at their end.
 - Both files in `win` are also built on Linux with stand-ins for Windows (`tests/fake`, `tests/session_test.cpp`, `tests/screen_test.cpp`). `tests/whole_test.cpp` takes both and the verdicts together, with a pair of windows for each verdict. That tests the order of things and what the code makes of an answer, and nothing about Windows.
 - A Windows job, started by hand, walks the planted windows.
