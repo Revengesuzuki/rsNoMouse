@@ -2,8 +2,9 @@
 
 What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). The finished rounds of work are in [docs/history.md](docs/history.md), the measurement planned for January is in [docs/measurement.md](docs/measurement.md).
 
-## State, 27 December 2026
+## State, 31 December 2026
 
+- This repository has been public since 31 December. GitHub Actions is switched off in its settings, so a push starts nothing, and the runs below need it switched on first.
 - 0.4.3 is the last release. `draft-0.4.4` holds the next version, fixes only. It is not merged and was not built on GitHub. `main` got the pictures of the README on 27 December and was then merged into the draft, so nothing stands in the way of the merge later.
 - The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the eight verdicts, one that gets it and one that does not.
 - 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs. On 27 December none was at hand, and GitHub has none left. Since then only `main.cpp`, `json.cpp`, `json.h`, `recording.cpp` and `accept.cpp` have changed in `src`. They judge nothing, but a saved walk with a name or an id of more than 4000 bytes is read with a shorter one now.
@@ -22,7 +23,7 @@ Five things wait for a yes, and nobody does them another way before:
 
 The measurement with 56 programs needs a yes of its own.
 
-After the first yes: corrections, tests on Linux, one Windows run with `action` switched on, then the list below, merge, 0.4.4 as a hidden pre-release. After the second: the small run from the tag `v0.4.3`. The list of programs is kept outside this repository too, with the words that strike a program and the programs walked before. If all that is lost, a new draw by the same rules is needed, with a new SHA-256 written down before the run.
+After the first yes: corrections, tests on Linux, one Windows run with `action` switched on, then the list below, merge, 0.4.4 as a pre-release. After the second: the small run from the tag `v0.4.3`. The list of programs is kept outside this repository too, with the words that strike a program and the programs walked before. If all that is lost, a new draw by the same rules is needed, with a new SHA-256 written down before the run.
 
 ## Not tried on Windows yet
 
@@ -41,13 +42,13 @@ All of it waits for the run before 0.4.4:
 
 ## Next
 
-Everything that does not depend on the owner, on Windows or on real programs is done as of 27 December. What follows waits for one of them.
+Everything that does not depend on the owner, on Windows or on real programs is done as of 31 December. What follows waits for one of them.
 
 1. Until 10 January no new features, only fixes. After a change in how `src` judges, the saved walks have to be judged again. For that the 257 have to be at hand first, see above.
 2. The six walks that rules 44, 45, 47 and 49 are for, and the second Qt program, if the owner agrees. They can go into the Windows run before 0.4.4. They are no part of the measurement.
 3. The small run and then the measurement. After it the rule for boxes with a unit in their name, chosen in the history under "A key in brackets, or a unit".
-4. Try the Action from another repository once this one is public.
-5. Windows minutes: the tests take about five minutes, and Windows counts double. The next run is the one before the final version, unless a fix needs it.
+4. Try the Action from another repository, once 0.4.4 is out. This one had to be public for that, and it is now.
+5. Runs on Windows: the tests take about five minutes. The standard machines of GitHub [cost nothing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) in a public repository, larger ones do, so only `windows-latest` and `ubuntu-latest` are used. The next run is the one before the final version, unless a fix needs it.
 
 ## Dates
 

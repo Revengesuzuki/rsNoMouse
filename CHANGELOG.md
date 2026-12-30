@@ -26,6 +26,7 @@ Fixes only, no new options.
 - A saved walk or a list with more than a million values is refused with exit code 3 before it fills the memory. A file of 20 MB with ten million numbers took 2 GB before. The largest walk that can be saved has fewer than 200000 values.
 - A saved walk or a list of more than 64 MB is refused with exit code 3, and only that much of it is read. `--record` and `--accept-new` write no file that large.
 - A long id in a saved walk filled the memory, because the report repeats it for every finding. One of a megabyte took 4 GB. Names, ids, keys and menu entries are cut after 4000 bytes now when a saved walk is read. A reason in a list may have 10000 bytes.
+- A saved walk with long names or tooltips takes up to half the memory.
 - `--json -` ends with exit code 3 if the output cannot be written, on a full disk for example.
 - Control characters in the texts of a program no longer get into the annotations, and U+0080 to U+009F not into the report either.
 - `--record -` and `--accept-new -` are refused. The report ended up in the same output and spoiled the file.

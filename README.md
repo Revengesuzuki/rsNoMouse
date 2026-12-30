@@ -22,7 +22,7 @@ Download the zip from the [releases](https://github.com/Revengesuzuki/rsNoMouse/
 rsnomouse --picture window.png -- build\MyApp.exe
 ```
 
-The report looks like this one. The walk behind it is saved in this repository, so the line works on Linux too, once you have [built it](#build):
+The report looks like this one. The walk behind it is saved in this repository, so the line works on Linux too, once you have [built it](#build). The program is `build/rsnomouse` there, and the zip does not have the walk in it:
 
 ```
 $ rsnomouse --replay tests/example.json
@@ -108,7 +108,7 @@ The Action has been tried from inside this repository only.
 
 ## Findings you can live with
 
-Maybe the program has a key of its own for that button, or the fix has to wait. This writes the faults of a run into a file:
+Maybe the program has a key of its own for that button, or the fix has to wait. This writes every fault of a run into a file, here with only one:
 
 ```
 rsnomouse --accept-new accepted.json -- build\MyApp.exe
@@ -183,7 +183,7 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 
 ## Other tools
 
-[Accessibility Insights](https://accessibilityinsights.io/docs/windows/getstarted/fastpass/) shows the Tab stops while you press the keys yourself, and it checks much more than the keyboard. [axe-windows](https://github.com/microsoft/axe-windows) reads the properties of controls without pressing keys. The old [AccChecker](https://learn.microsoft.com/en-us/windows/win32/winauto/verification-routines) from the Windows SDK documents a Tab check, but the command line in SDK 10.0.26100 did not offer it. Microsoft calls it a legacy tool.
+[Accessibility Insights](https://accessibilityinsights.io/docs/windows/getstarted/fastpass/) shows the Tab stops while you press the keys yourself, and it checks much more than the keyboard. [axe-windows](https://github.com/microsoft/axe-windows) reads the properties of controls without pressing keys. The old [AccChecker](https://learn.microsoft.com/en-us/windows/win32/winauto/verification-routines) from the Windows SDK documents a Tab check as well. Microsoft calls it a legacy tool.
 
 Two young tools look for the same faults in the source code, without starting the program: [XamlA11y](https://github.com/HSU-YU-MING/cornhsu-xamla11y) in XAML files and [WinForms Tab Audit](https://github.com/justtesting-some/winforms-tab-audit) in the designer files of Windows Forms.
 
@@ -194,6 +194,8 @@ What changed from version to version is in the [changelog](CHANGELOG.md).
 CMake 3.20 and a C++20 compiler, no other libraries. The tests on Linux need CMake 3.21, and the one named `options` fails there unless an administrator runs it. That is a fault of the test and not corrected yet.
 
 ```
+git clone https://github.com/Revengesuzuki/rsNoMouse
+cd rsNoMouse
 cmake -S . -B build
 cmake --build build --config Release
 ctest --test-dir build -C Release
