@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "json.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <stdexcept>
 
@@ -41,6 +42,10 @@ struct Reader {
     std::string string() {
         need('"');
         std::string out;
+        // A text that grows letter by letter takes up to three times its size on the way.
+        size_t end = i;
+        while (end < s.size() && s[end] != '"') end += s[end] == '\\' ? 2 : 1;
+        out.reserve(std::min(end, s.size()) - i);
         for (;;) {
             if (i >= s.size()) fail("open string");
             char c = s[i++];

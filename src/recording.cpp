@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <iterator>
 #include <stdexcept>
+#include <utility>
 
 namespace nomouse {
 namespace {
@@ -25,29 +26,31 @@ constexpr int maxDepth = 150;
 constexpr size_t maxLabel = 4000;
 
 // What is missing has its usual value. What is there and of another kind is a damaged file, and guessing would blame a control.
-const Json* get(const Json& j, const char* k, Json::Kind kind) {
+Json* get(Json& j, const char* k, Json::Kind kind) {
     if (j.kind != Json::Object) throw std::runtime_error("recording: an object is missing");
-    auto f = j.find(k);
-    if (f && f->kind != kind) throw std::runtime_error(std::string("recording: ") + k + " has the wrong kind of value");
-    return f;
+    auto f = j.fields.find(k);
+    if (f == j.fields.end()) return nullptr;
+    if (f->second.kind != kind) throw std::runtime_error(std::string("recording: ") + k + " has the wrong kind of value");
+    return &f->second;
 }
-std::string text(const Json& j, const char* k) { auto f = get(j, k, Json::String); return f ? f->text : ""; }
+// Takes the text out, so that a long one is not in memory twice. Nobody asks for the same one again.
+std::string text(Json& j, const char* k) { auto f = get(j, k, Json::String); return f ? std::move(f->text) : ""; }
 // Refusing a longer one would not do, the walk saves what a program says.
-std::string label(const Json& j, const char* k) {
+std::string label(Json& j, const char* k) {
     std::string s = text(j, k);
     if (s.size() <= maxLabel) return s;
     size_t n = maxLabel;
     while ((static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) n--;     // not in the middle of a letter
     return s.substr(0, n);
 }
-bool flag(const Json& j, const char* k, bool otherwise) { auto f = get(j, k, Json::Bool); return f ? f->flag : otherwise; }
-int number(const Json& j, const char* k, int otherwise) {
+bool flag(Json& j, const char* k, bool otherwise) { auto f = get(j, k, Json::Bool); return f ? f->flag : otherwise; }
+int number(Json& j, const char* k, int otherwise) {
     auto f = get(j, k, Json::Number);
     if (!f) return otherwise;
     if (f->number < -1000000 || f->number > 1000000) throw std::runtime_error(std::string("recording: ") + k + " is out of range");
     return int(f->number);
 }
-Rect rect(const Json& j, const char* k) {
+Rect rect(Json& j, const char* k) {
     auto f = get(j, k, Json::Array);
     if (!f) return {};
     if (f->items.size() != 4) throw std::runtime_error("recording: a rect needs four numbers");
@@ -61,7 +64,7 @@ Rect rect(const Json& j, const char* k) {
     return {v[0], v[1], v[2], v[3]};
 }
 
-Step step(const Json& j, int count) {
+Step step(Json& j, int count) {
     Step s;
     s.key = keyFromName(text(j, "key"));
     s.uia = number(j, "uia", -1);
@@ -113,7 +116,7 @@ std::string pictureJson(const Picture& p) {
     w.text("busy", bits);
     return w.end();
 }
-Picture picture(const Json& j) {
+Picture picture(Json& j) {
     Rect at = rect(j, "at");
     std::string bits = text(j, "busy");
     if (at.w < 0 || at.h < 0 || at.w > 4000 || at.h > 4000 || bits.size() != (size_t(at.w) * size_t(at.h) + 3) / 4) throw std::runtime_error("recording: the picture has the wrong size");
@@ -150,15 +153,15 @@ Recording readRecording(std::string_view json) {
     r.problem = text(j, "problem");
     r.cut = text(j, "cut");
     r.leave = text(j, "leave");
-    if (auto list = get(j, "notes", Json::Array)) for (const Json& n : list->items) {
+    if (auto list = get(j, "notes", Json::Array)) for (Json& n : list->items) {
         if (n.kind != Json::String) throw std::runtime_error("recording: notes has the wrong kind of value");
-        r.notes.push_back(n.text);
+        r.notes.push_back(std::move(n.text));
     }
     r.sameWindow = flag(j, "sameWindow", false);
     if (auto p = get(j, "picture", Json::Object)) r.picture = picture(*p);
     r.window = rect(j, "window");
     std::vector<int> depth;
-    if (auto list = get(j, "elements", Json::Array)) for (const Json& e : list->items) {
+    if (auto list = get(j, "elements", Json::Array)) for (Json& e : list->items) {
         Element x;
         x.parent = number(e, "parent", -1);
         if (x.parent >= int(r.elements.size()) || (x.parent < 0 && !r.elements.empty())) throw std::runtime_error("recording: an element comes before its parent");
@@ -189,11 +192,11 @@ Recording readRecording(std::string_view json) {
         x.popup = flag(e, "popup", false);
         r.elements.push_back(std::move(x));
     }
-    if (auto list = get(j, "menu", Json::Array)) for (const Json& e : list->items) r.menu.push_back({label(e, "path"), label(e, "name"), label(e, "keys"), label(e, "shortcut"), number(e, "id", 0)});
+    if (auto list = get(j, "menu", Json::Array)) for (Json& e : list->items) r.menu.push_back({label(e, "path"), label(e, "name"), label(e, "keys"), label(e, "shortcut"), number(e, "id", 0)});
     int count = int(r.elements.size());
     for (const Element& e : r.elements) if (e.down >= count || e.up >= count) throw std::runtime_error("recording: an arrow key leads past the element list");
     if (auto s = get(j, "start", Json::Object)) r.start = step(*s, count);
-    if (auto list = get(j, "steps", Json::Array)) for (const Json& s : list->items) r.steps.push_back(step(s, count));
+    if (auto list = get(j, "steps", Json::Array)) for (Json& s : list->items) r.steps.push_back(step(s, count));
     return r;
 }
 
