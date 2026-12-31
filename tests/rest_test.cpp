@@ -1448,3 +1448,16 @@ TEST("JSON behind what is there already") {
     addJson(s, text);
     CHECK(s.size() == text.size() + 10 && s.capacity() < text.size() * 5 / 4 && s.capacity() > text.size() * 21 / 20);
 }
+
+TEST("no text of a walk is a command for the machines of GitHub") {
+    Recording r;
+    r.program = "\t ::stop-commands::x";
+    r.notes = {"::add-mask::e", "\xC2\xA0::debug::x", "Pressed \"a::b\".", "x ##[error]y", "#", "##[a]##[b]"};
+    const std::string s = textReport(r, Report{});
+    CHECK(s.starts_with("  : :stop-commands::x\n"));
+    CHECK(s.find("\n: :add-mask::e\n\xC2\xA0: :debug::x\nPressed \"a::b\".\nx ## [error]y\n#\n## [a]## [b]\n") != std::string::npos);
+    CHECK(printable("##[error]") == "## [error]");
+    CHECK(quoteJson("##[a][") == "\"##\\u005ba][\"" && parseJson(quoteJson("##[a][")).text == "##[a][");
+    r.title = "##[group]";
+    CHECK(textReport(r, Report{}).starts_with("window \"## [group]\"\n"));
+}
