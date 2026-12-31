@@ -84,7 +84,7 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | arrow keys | `judge`: `judgeMissed` | `tests`: "a toolbar is one line", "radio buttons", "two radio groups right in one dialog" |
 | accepted | `accept`: `accept` | `tests`: "accepted findings" |
 | not checked | `judge`: `run`; `session`: `go` | `tests`: "an interrupted walk never blames a control", "Tab does nothing", "walks that end in some other way"; `whole`: "a program with higher rights"; `session`: "a list of controls that cannot be read" |
-| exit codes | `judge`: `exitCode`; `report`: `textReport`; `session`: `recordProgram` | `tests`: "an interrupted walk never blames a control", "a control that swallows Tab is a trap", "a report to the letter"; `session`: "programs that do not start, and windows that do not come" |
+| exit codes | `judge`: `exitCode`, `counts`; `report`: `textReport`; `session`: `recordProgram` | `tests`: "an interrupted walk never blames a control", "a control that swallows Tab is a trap", "a report to the letter"; `session`: "programs that do not start, and windows that do not come" |
 | keys that are never sent | `keys`: `openingKeys` | `tests`: "keys that may open a window" |
 | the program that starts | `screen`: `findProgram`; `session`: `batchLine`, `prepareConsole` | `screen`: "which file a name stands for"; `session`: "only the file that was found is started"; `tests/search.cmake` on Windows |
 | the list of accepted findings | `main`: `replaceList` | `tests/files.cmake` |
