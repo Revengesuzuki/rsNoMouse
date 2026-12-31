@@ -13,43 +13,50 @@ jobs:
       - run: cmake -S . -B build && cmake --build build --config Release
       - id: good
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.0
+        uses: Revengesuzuki/rsNoMouse@v2.0.1
         with:
           program: build\Release\MyApp.exe
       - id: faults
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.0
+        uses: Revengesuzuki/rsNoMouse@v2.0.1
         with:
           program: build\Release\MyApp.exe
           arguments: faults
       - id: plain
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.0
+        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        with:
+          program: build\Release\MyApp.exe
+          arguments: plain
+          strict: true
+      - id: warned
+        continue-on-error: true
+        uses: Revengesuzuki/rsNoMouse@v2.0.1
         with:
           program: build\Release\MyApp.exe
           arguments: plain
       - id: accepted
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.0
+        uses: Revengesuzuki/rsNoMouse@v2.0.1
         with:
           program: build\Release\MyApp.exe
           arguments: faults
           accept: accepted.json
       - id: missing
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.0
+        uses: Revengesuzuki/rsNoMouse@v2.0.1
         with:
           program: build\Release\Missing.exe
           unchecked: warn
       - id: several
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.0
+        uses: Revengesuzuki/rsNoMouse@v2.0.1
         with:
           program: build\Release\MyApp.exe
           windows: windows.json
       # Three of the steps above have to fail and one has to refuse its input, so the results are compared here.
       - env:
-          SEEN: good ${{ steps.good.outcome }} ${{ steps.good.outputs.result }}, faults ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }}, plain ${{ steps.plain.outcome }} ${{ steps.plain.outputs.result }}, accepted ${{ steps.accepted.outcome }} ${{ steps.accepted.outputs.result }}, missing ${{ steps.missing.outcome }} ${{ steps.missing.outputs.result }}, several ${{ steps.several.outcome }} ${{ steps.several.outputs.result }}
+          SEEN: good ${{ steps.good.outcome }} ${{ steps.good.outputs.result }}, faults ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }}, plain ${{ steps.plain.outcome }} ${{ steps.plain.outputs.result }}, warned ${{ steps.warned.outcome }} ${{ steps.warned.outputs.result }}, accepted ${{ steps.accepted.outcome }} ${{ steps.accepted.outputs.result }}, missing ${{ steps.missing.outcome }} ${{ steps.missing.outputs.result }}, several ${{ steps.several.outcome }} ${{ steps.several.outputs.result }}
           REPORT: ${{ steps.faults.outputs.report }}
           PLAIN: ${{ steps.plain.outputs.report }}
           PICTURE: ${{ steps.faults.outputs.picture }}
@@ -58,7 +65,7 @@ jobs:
           NOTHING: ${{ steps.missing.outputs.report }}
         run: |
           "$env:SEEN"
-          if ($env:SEEN -ne 'good success 0, faults failure 1, plain failure 1, accepted success 0, missing failure 3, several failure 1') { '::error::the Action gave other results'; exit 1 }
+          if ($env:SEEN -ne 'good success 0, faults failure 1, plain failure 1, warned success 0, accepted success 0, missing failure 3, several failure 1') { '::error::the Action gave other results'; exit 1 }
           if (-not (Test-Path $env:PICTURE)) { '::error::there is no picture'; exit 1 }
           if ($env:NOTHING) { '::error::a report is named that nobody wrote'; exit 1 }
           $found = @((Get-Content -Raw $env:REPORT | ConvertFrom-Json).findings | Where-Object verdict -eq 'unreachable')
