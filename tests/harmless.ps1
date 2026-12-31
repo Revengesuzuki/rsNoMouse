@@ -116,6 +116,19 @@ if ("$children" -ne 'child planted.exe') { Fault 'another program was started' }
 if ($log -match '^net') { Fault 'it used the network' }
 if (Left) { Fault 'a program was left running' }
 
+"--- several windows in one run"
+Copy-Item "$PSScriptRoot\windows.json" windows.json
+$log = Watched watch '--windows windows.json --json several.json -- planted.exe'
+$downs = @($log | Where-Object { $_ -match '^key \d+ down' })
+"$($downs.Count) keys went down, $($log[-1])"
+if ($log[-1] -ne 'exit 1' -or $downs.Count -lt 30) { Fault 'the run with several windows went wrong' }
+if ($downs -notmatch 'down planted\.exe$') { Fault 'a key went down while another program had the front' }
+# The plan names Ctrl+E and F8.
+if (@($log -match '^key ') -notmatch '^key (9|16|17|160|161|162|163|69|119) ') { Fault 'a key that the plan does not name' }
+if ($log -match '^held|^net') { Fault 'a key stayed down, or it used the network' }
+if (Left) { Fault 'a program was left running' }
+if (@(Get-ChildItem -File).Count -ne 9) { Fault "other files than the named ones: $((Get-ChildItem -File).Name)" }
+
 "--- somebody else takes the front"
 $log = Watched stand '-- planted.exe good'
 "took it $(@($log -match '^front').Count) times, keys that arrived there: $(@($log -match '^got').Count), $($log[-1])"

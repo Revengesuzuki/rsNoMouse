@@ -1,0 +1,5 @@
+{"format": 1, "windows": [
+  {"name": "main", "arguments": ["opener"]},
+  {"name": "settings", "arguments": ["opener"], "open": "ctrl+e", "title": "Settings"},
+  {"name": "nothing", "arguments": ["opener"], "open": "f8"},
+  {"name": "greeted", "arguments": ["welcome"], "dismiss": ["Got it"], "wait": 1000}]}
