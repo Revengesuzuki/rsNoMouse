@@ -30,6 +30,8 @@ std::wstring toWide(const std::string& s) {
     return out;
 }
 void prepareConsole() {
+    // Libraries come from Windows only. Otherwise one with a borrowed name next to rsNoMouse would do, in the folder for downloads for example.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     SetConsoleOutputCP(CP_UTF8);
     SetProcessDPIAware();            // or the rectangles of the program would be scaled
 }
