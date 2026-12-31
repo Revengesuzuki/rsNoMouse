@@ -6,7 +6,7 @@ rsNoMouse does that round for you. It starts the program, presses Tab until it i
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Your program starts. Tab is pressed until it is back where it began. Buttons that never got the focus are listed."></picture>
 
-> **State:** 0.4.4, an early version. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) What changed on the Windows side since 0.4.3 has not been tried on Windows yet, only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists it.
+> **State:** 0.4.4, an early version. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December. Some corrections since 0.4.3 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 

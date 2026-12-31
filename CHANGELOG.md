@@ -26,7 +26,10 @@ Fixes only, no new options.
 - A saved walk or a list with more than a million values is refused with exit code 3 before it fills the memory. A file of 20 MB with ten million numbers took 2 GB before. The largest walk that can be saved has fewer than 200000 values.
 - A saved walk or a list of more than 64 MB is refused with exit code 3, and only that much of it is read. `--record` and `--accept-new` write no file that large.
 - A long id in a saved walk filled the memory, because the report repeats it for every finding. One of a megabyte took 4 GB. Names, ids, keys and menu entries are cut after 4000 bytes now when a saved walk is read. A reason in a list may have 10000 bytes.
-- A saved walk with long names or tooltips takes up to half the memory.
+- A saved walk with long names or tooltips takes up to half the memory, and so does a list of accepted findings with a long text.
+- A text with very many characters from U+0080 to U+009F held up the report. A million of them took 23 seconds, now it is no time at all.
+- `--accept-new` put a file in the place of a link to a list, and the list behind the link stayed as it was. The link stays now, and the list gets the new entries.
+- The message about a damaged file could pass control characters from the file on to the terminal. They are left out now, and the message ends after 300 bytes.
 - `--json -` ends with exit code 3 if the output cannot be written, on a full disk for example.
 - Control characters in the texts of a program no longer get into the annotations, and U+0080 to U+009F not into the report either.
 - `--record -` and `--accept-new -` are refused. The report ended up in the same output and spoiled the file.
@@ -43,7 +46,7 @@ Fixes only, no new options.
 - `--picture` took 45 seconds for a large window with thousands of nested areas. It is below one second now.
 - Half a letter in a JSON file, as in `"\ud800\u0041"`, no longer takes the letter behind it along.
 
-Changed in the code, but not run on Windows yet:
+Changed on the Windows side. The tests with planted windows passed on Windows on 31 December, but they do not show every one of these cases:
 
 - If another window came to the front while the text and the picture of yours were being read, it got the Tab. The front window is now looked at once more, right before the key.
 - `--open` with more than about 25 keys, or `--leave` with more than about 120, ended the program with "stopped answering Windows", although it answered.
