@@ -17,6 +17,7 @@ enum class Verdict {
     NotChecked       // the walk could not tell
 };
 std::string_view verdictName(Verdict v);
+// The four that have all of their evidence. They get room in the report and a red frame, and somebody can accept them.
 inline bool isFault(Verdict v) { return v == Verdict::Unreachable || v == Verdict::Trap || v == Verdict::NoName || v == Verdict::NoSign; }
 
 // From here on a window counts as not fully checked.
@@ -45,7 +46,9 @@ struct Report {
     int unexplained = -1;                // percent of the drawn window that no element accounts for, -1 unknown
     std::vector<std::string> idle;       // accepted findings for this window that did not come up
     bool complete = false;               // both directions finished and could be read
+    bool strict = false;                 // a missing focus sign counts. Nobody knows yet how often that one is wrong
     int count(Verdict v) const;
+    bool counts(Verdict v) const { return isFault(v) && (strict || v != Verdict::NoSign); }
     int faults() const;
     // 1 a fault was found, 2 nothing found but something could not be checked, 0 otherwise
     int exitCode() const;

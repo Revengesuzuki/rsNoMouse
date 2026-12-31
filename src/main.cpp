@@ -54,6 +54,7 @@ or do not show it.
   --record file     save the walk, for --replay
   --accept file     faults listed there do not count, see below
   --accept-new file add the faults of this run to such a file, or start one
+  --strict          a control that does not show the focus is a fault, exit code 1
   --picture file    save a PNG of the window with the findings marked
   --json file       write the findings as JSON, - for standard output
   --github          also print GitHub annotations
@@ -182,7 +183,7 @@ static int run(const std::vector<std::string>& args) {
     std::string replay, record, json, open, leave, known, fresh, picture, windows;
     std::vector<std::string> program, dismiss;
     int wait = 3000;
-    bool github = false;
+    bool github = false, strict = false;
     auto wrong = [](const std::string& why) { std::fprintf(stderr, "rsnomouse: %s\n", why.c_str()); return 3; };
 
     for (size_t i = 0; i < args.size(); i++) {
@@ -191,6 +192,7 @@ static int run(const std::vector<std::string>& args) {
         if (a == "--help" || a == "-h") { std::fputs(usage, stdout); return 0; }
         if (a == "--version") { std::puts("rsnomouse " RSNOMOUSE_VERSION); return 0; }
         if (a == "--github") { github = true; continue; }
+        if (a == "--strict") { strict = true; continue; }
         const bool given = i + 1 < args.size() && !args[i + 1].empty();
         if (a == "--dismiss") {
             if (!given) return wrong("--dismiss needs the name of a button");
@@ -320,7 +322,7 @@ static int run(const std::vector<std::string>& args) {
         if (const std::string walk = writeRecording(walks[i]); fits(walk, path) && own("--record", path)) written(save(path, walk), path);
     }
     std::vector<Report> plain, reps;     // without the list, and with it
-    for (const Recording& r : walks) plain.push_back(judge(r));
+    for (const Recording& r : walks) { plain.push_back(judge(r)); plain.back().strict = strict; }
     if (several) for (size_t i = 0; i < plan.size(); i++) checkPlace(plan, walks, i, plain[i]);
     auto acceptNow = [&] { reps = plain; acceptAll(walks, reps, accepted); };
     acceptNow();
