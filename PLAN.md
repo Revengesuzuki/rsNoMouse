@@ -77,8 +77,10 @@ It works in the draft `draft-3.0.0`: the result `out of order`, `--path` with th
 
 What is left before the release:
 
-1. Two full checks in a row that find nothing. The first one found three small things, see the history, so the count started again. The second has read `order`, `picture`, `report`, `main`, `judge`, `walk` and `plan` again with nothing found. `recording`, `json`, `keys`, `accept`, both files in `win`, `action.yml`, the scripts and the README are still to be read again. Then comes a third one from the start.
-2. The date in the changelog, the merge, the package with its SHA-256, the release, and the example repository with `docs/action-example`.
+1. A trial with walks of real programs. The rule has only seen the dialog files of Windows, nine dialogs that were walked, and planted windows. The saved walks of programs are kept outside this repository, 257 of the 371 could be saved, and they were not at hand on 31 December. With them it needs no Windows: judge each with `--replay` and `--path`, look at every `out of order`, and put the count of right and wrong ones into the README, without a name. Without that there is no 3.0.0.
+2. Two full checks in a row that find nothing. The second one found a fault in `src/keys.cpp`, see the history, so the count stands at zero.
+3. A run on Windows with the corrected code.
+4. The date in the changelog, the merge, the package with its SHA-256, the release, and the example repository with `docs/action-example`.
 
 40000 made-up windows with random rows, columns and groups went through `findJumps` as well, some with one or two stops moved. No row by row or column by column order got a finding, every finding fits what the README says about it, and a window that is moved as a whole gives the same.
 
