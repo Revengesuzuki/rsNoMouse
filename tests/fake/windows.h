@@ -40,6 +40,7 @@ int MultiByteToWideChar(UINT page, DWORD flags, const char* from, int length, wc
 void CoUninitialize();
 inline long CoInitializeEx(void*, DWORD) { return 0; }
 inline BOOL SetConsoleOutputCP(UINT) { return 1; }
+inline UINT GetConsoleOutputCP() { return 850; }
 inline BOOL SetProcessDPIAware() { return 1; }
 constexpr DWORD LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800;
 inline BOOL SetDefaultDllDirectories(DWORD) { return 1; }
