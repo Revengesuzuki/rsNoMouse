@@ -1,0 +1,6 @@
+{"format": 1, "accepted": [
+  {"verdict": "unreachable",
+   "what": "Button \"Forgotten\"",
+   "where": "Window \"Example\"",
+   "reason": "This example needs a fault"}
+]}
