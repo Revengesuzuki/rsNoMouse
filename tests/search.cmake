@@ -38,7 +38,7 @@ file(COPY_FILE "${PLANTED}" "${here}/tools/rsprobe.exe")
 run(plain 0 -- rsprobe good)
 # The findings would take the place of a program that was found in PATH.
 file(COPY_FILE "${PLANTED}" "${here}/tools/rsvictim.exe")
-foreach(option --json --record --picture --accept-new)
+foreach(option --json --record --picture --path --accept-new)
   run(plain 3 ${option} "${here}/tools/rsvictim.exe" -- rsvictim good)
   has("${option} names a file of the program, ")
 endforeach()
