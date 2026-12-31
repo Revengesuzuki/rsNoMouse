@@ -9,7 +9,7 @@ if(MODE STREQUAL good OR MODE STREQUAL greeting)
 elseif(MODE STREQUAL faults)
   set(exit 1)
   set(want "${printed}" "${nameless}" [["verdict":"unreachable","what":"Button \"Forgotten\""]]
-    [["verdict":"unreachable","what":"CheckBox \"Forgotten tick\""]] "${arrows}")
+    [["verdict":"unreachable","what":"CheckBox \"Forgotten tick\""]] [["verdict":"unreachable","what":"RadioButton \"Small\""]] "${arrows}")
 elseif(MODE STREQUAL menu)
   set(options --open alt+f)
   set(exit 2)

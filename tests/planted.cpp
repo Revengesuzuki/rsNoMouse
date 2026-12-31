@@ -321,6 +321,8 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         add(L"BUTTON", L"Forgotten tick", WS_GROUP | BS_AUTOCHECKBOX, 200, 140);
         add(L"BUTTON", L"", WS_GROUP | WS_TABSTOP, 10, 185);
         add(L"BUTTON", L"Arrows only", 0, 350, 10, 130);
+        add(L"BUTTON", L"Small", WS_GROUP | BS_AUTORADIOBUTTON, 350, 45);
+        add(L"BUTTON", L"Large", BS_AUTORADIOBUTTON, 350, 75);
     }
     if (described) {
         IAccPropServices* about = nullptr;

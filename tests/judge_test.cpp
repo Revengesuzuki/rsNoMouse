@@ -501,6 +501,25 @@ TEST("a control that keeps Tab after everything else had the focus") {
     CHECK(is(w.run(), path, Verdict::Trap));
 }
 
+TEST("Shift+Tab does not come round") {
+    FakeWindow w;
+    w.stop(Type::Button, "One");
+    int notes = w.stop(Type::Edit, "Notes");
+    w.stop(Type::Button, "Two");
+    int left = w.dead(Type::Button, "Forgotten");
+    CHECK(is(w.run(), left, Verdict::Unreachable));
+    // Only half of the evidence is there now.
+    w.leaves[notes] = Key::Tab;
+    Report r = w.run();
+    CHECK(is(r, left, Verdict::Unsure) && why(r, left) == "Tab made a full round without stopping here, but Shift+Tab did not get past Edit \"Notes\"");
+    CHECK(r.exitCode() == 0);
+    // In a window with one stop both stay there, and that is a full round.
+    FakeWindow one;
+    one.stop(Type::Edit, "Name");
+    left = one.dead(Type::Button, "Forgotten");
+    CHECK(is(one.run(), left, Verdict::Unreachable));
+}
+
 TEST("only Shift+Tab leads out, and to everything else") {
     FakeWindow w;
     int notes = w.stop(Type::Edit, "Notes");
@@ -1788,6 +1807,26 @@ TEST("a cross on the first tab") {
     w.stop(Type::Button, "Cancel");
     Report r = w.run();
     CHECK(about(r, page) && !about(r, cross));
+}
+
+TEST("two radio groups right in one dialog") {
+    // They have the same parent, and only the arrow keys tell them apart.
+    FakeWindow w = twoStops();
+    int red = w.stop(Type::RadioButton, "Red"), green = w.dead(Type::RadioButton, "Green");
+    int small = w.dead(Type::RadioButton, "Small"), medium = w.dead(Type::RadioButton, "Medium"), large = w.dead(Type::RadioButton, "Large");
+    auto ring = [&](std::initializer_list<int> all) { for (const int* i = all.begin(); i != all.end(); i++) { const int next = i + 1 == all.end() ? *all.begin() : i[1]; w[*i].down = next; w[next].up = *i; } };
+    ring({red, green});
+    ring({small, medium, large});
+    Report r = w.run();
+    CHECK(r.controls == 7 && r.focused == 4);
+    CHECK(r.findings.size() == 1 && is(r, small, Verdict::Unreachable) && r.findings[0].count == 3);
+    // An edit box at one end of the group takes one of the two arrows away.
+    w[red].up = -1;
+    CHECK(is(w.run(), small, Verdict::Unreachable));
+    // If the stop has no arrow keys on record, nothing speaks against one group.
+    w[red].down = w[red].up = -1;
+    r = w.run();
+    CHECK(r.findings.empty() && r.focused == 7);
 }
 
 TEST("radio buttons that the arrow keys reach count as reached") {
