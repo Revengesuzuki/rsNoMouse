@@ -6,7 +6,7 @@ What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). T
 
 - This repository has been public since 31 December. GitHub Actions is on. A push that touches the code starts the tests on Linux, unless its message has `[skip ci]`. The tests on Windows are started by hand.
 - 2.0.2 is the last release. It sees a key behind another bracket, as in "Interval [0, 1) (Alt+I)". `no focus sign` is a warning since 2.0.1, and a fault only with `--strict`. Its rate of wrong alarms could be counted only in windows made for the tests: six of six right, and none among more than 40 controls that show the focus. A rate for real programs needs walks of real programs, and there are none with these numbers. Do not use 0.4.3 or older on Windows, they can start a program of the same name from the folder of rsNoMouse or the current one.
-- The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the eight verdicts, one that gets it and one that does not.
+- The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the ten verdicts, one that gets it and one that does not.
 - 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs. On 27 December none was at hand, and GitHub has none left. Since then only `main.cpp`, `json.cpp`, `json.h`, `recording.cpp`, `accept.cpp`, `report.cpp` and `report.h` have changed in `src`. They judge nothing. On 31 December `judge.cpp` and `keys.cpp` changed as well, and nothing could be judged again, because no walk is at hand. A saved walk with a name or an id of more than 4000 bytes is read with a shorter one since 0.4.4.
 - [docs/rules.md](docs/rules.md) names the code and a test for each rule. Whoever changes a rule changes that line too.
 - The code for the focus sign was changed in 37 places by hand, one at a time. Four gaps in the tests came out and are closed. What is left makes no difference, or only a Ctrl+Tab that counts as Tab.
@@ -30,6 +30,10 @@ Two things are still not allowed, because the owner has not been told what they 
 One thing was added to the list after his answer and stays a known limit: a made-up saved walk of 24 MB with 6000 names of 4000 bytes is judged for 150 seconds. `plain()` in `src/judge.cpp` cleans the same names again and again. Keeping the cleaned names would help, and no verdict would change.
 
 ## Tried on Windows on 31 December
+
+Run 60, on `a211512`, the draft of 3.0.0 with the new tests, passed all 42 tests, the same three scripts as run 56, the Action and the package. The same tests passed on Linux.
+
+Run 59, on `024ae80`, the draft with the second correction in `src/keys.cpp`, passed the same.
 
 Run 58, on `8bbf613`, the code of 2.0.2, passed all 40 tests, the same three scripts as run 56, the Action and the package.
 
@@ -82,7 +86,7 @@ It works in the draft `draft-3.0.0`: the result `out of order`, `--path` with th
 What is left before the release:
 
 1. A trial with walks of real programs. The rule has only seen the dialog files of Windows, nine dialogs that were walked, and planted windows. The saved walks of programs are kept outside this repository, 257 of the 371 could be saved, and they were not at hand on 31 December. With them it needs no Windows: judge each with `--replay` and `--path`, look at every `out of order`, and put the count of right and wrong ones into the README, without a name. Without that there is no 3.0.0.
-2. Two full checks in a row that find nothing. The third one found a second fault in `shortcutIn`, and that function is new since then, so the count stands at zero. All other files of `src` and `win`, `action.yml`, the workflows, the scripts, the README, the changelog and the documents were read around that correction, with nothing else found. The tests themselves were not read.
+2. Two full checks in a row that find nothing. The count stands at zero. The last one was the first that also read the tests, and it found a wrong count in `tests/measure.py` and two gaps in the tests, see the [history](docs/history.md). Nothing was wrong in `src`, `win`, `action.yml`, the workflows, the README, the changelog and the documents. `tests/judge_test.cpp`, `tests/rest_test.cpp`, `tests/screen_test.cpp` and two of the stand-ins in `tests/fake` (`desk.h` and `uiautomation.h`) have not been read yet.
 3. The date in the changelog, the merge, the package with its SHA-256, the release, and the example repository with `docs/action-example`.
 
 40000 made-up windows with random rows, columns and groups went through `findJumps` as well, some with one or two stops moved. No row by row or column by column order got a finding, every finding fits what the README says about it, and a window that is moved as a whole gives the same.
