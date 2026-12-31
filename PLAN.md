@@ -1,6 +1,6 @@
 # Plan
 
-What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). The finished rounds of work are in [docs/history.md](docs/history.md), the measurement planned for January is in [docs/measurement.md](docs/measurement.md).
+What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). The finished rounds of work are in [docs/history.md](docs/history.md), the measurement that was planned and dropped is in [docs/measurement.md](docs/measurement.md).
 
 ## State, 31 December 2026
 
@@ -22,10 +22,10 @@ The owner said on 31 December that nothing on the list of open work is to be lef
 - 4: `stuck()` sees controls that had the focus before. Such a control is "unsure" and not a "trap", because the one saved walk with a new trap is no longer at hand and nobody could look it up.
 - 5: the parts of Windows' file dialog are "unsure" in every case. For a box that only shows text the sentence changed.
 
-Two things are still not allowed, because the owner has not been told what they are:
+Two things were not allowed by 1 January 2027, the last day for them, and are dropped:
 
 1. The small run with the first 12 programs of the [measurement](docs/measurement.md) on GitHub's Windows machine.
-2. The measurement with 56 programs. For both the list of programs is kept outside this repository, with the words that strike a program and the programs walked before. If that is lost, a new draw by the same rules is needed, with a new SHA-256 written down before the run.
+2. The measurement with 56 programs.
 
 One thing was added to the list after his answer and stays a known limit: a made-up saved walk of 24 MB with 6000 names of 4000 bytes is judged for 150 seconds. `plain()` in `src/judge.cpp` cleans the same names again and again. Keeping the cleaned names would help, and no verdict would change.
 
@@ -88,7 +88,7 @@ It works in the draft `draft-3.0.0`: the result `out of order`, `--path` with th
 What is left before the release:
 
 1. A trial with walks of real programs. The rule has only seen the dialog files of Windows, nine dialogs that were walked, and planted windows. The saved walks of programs are kept outside this repository, 257 of the 371 could be saved, and they were not at hand on 31 December. With them it needs no Windows: judge each with `--replay` and `--path`, look at every `out of order`, and put the count of right and wrong ones into the README, without a name. Without that there is no 3.0.0.
-2. Two full checks in a row that find nothing. The count stands at zero. The last one was the first that also read the tests, and it found a wrong count in `tests/measure.py` and two gaps in the tests, see the [history](docs/history.md). Nothing was wrong in `src`, `win`, `action.yml`, the workflows, the README, the changelog and the documents. The next one, late on 31 December, read every file but the pictures and `LICENSE`, and was not clean either. It found one wrong sentence in the README, about the version of CMake that the tests need, and one gap in the trial of the Action in `windows.yml`: with several windows the output `path` could have named the first picture only. Both are corrected, and the code of rsNoMouse is the same as before. The one after that, on 1 January on `763ec09`, is not finished and not clean: the comment at the top of `tests/planted.cpp` named two of the four buttons that show no focus. It names all four now, nothing else changed. Read so far: `src`, `win`, `action.yml`, the workflows, `CMakeLists.txt`, `NOTICE`, the README, the changelog, `docs` without the history, and every file in `tests` but two. Left are `tests/judge_test.cpp`, `tests/rest_test.cpp` and `docs/history.md`. They come first, so that whatever is in them is corrected at once. After that the first of the two starts from the beginning.
+2. Two full checks in a row that find nothing. The count stands at zero. The last one was the first that also read the tests, and it found a wrong count in `tests/measure.py` and two gaps in the tests, see the [history](docs/history.md). Nothing was wrong in `src`, `win`, `action.yml`, the workflows, the README, the changelog and the documents. The next one, late on 31 December, read every file but the pictures and `LICENSE`, and was not clean either. It found one wrong sentence in the README, about the version of CMake that the tests need, and one gap in the trial of the Action in `windows.yml`: with several windows the output `path` could have named the first picture only. Both are corrected, and the code of rsNoMouse is the same as before. The one after that, on 1 January, read the same files and was not clean: the comments at the top of `tests/planted.cpp` and `tests/judge_test.cpp` were out of date. Both are corrected, and nothing else in the code or the tests changed. The first of the two starts from the beginning now, nothing of it has been read yet.
 3. The date in the changelog, the merge, the package with its SHA-256, the release, and the example repository with `docs/action-example`.
 
 40000 made-up windows with random rows, columns and groups went through `findJumps` as well, some with one or two stops moved. No row by row or column by column order got a finding, every finding fits what the README says about it, and a window that is moved as a whole gives the same.
@@ -97,7 +97,7 @@ What is left before the release:
 
 7 January 2027, 0:00 is the goal. A date does not loosen what stands below. What is not ready by then is written down here.
 
-The goal for wrong alarms: at most 1 in 10. If it is missed, the README prints the measured number and the weak toolkits stay in "not checked".
+The goal for wrong alarms: at most 1 in 10. It was not measured, see above. The README prints what is known and says that the programs in it are the ones the rules were made with.
 
 ## What each main number needs
 
