@@ -954,3 +954,14 @@ On web pages the browser shows the address of a link in a corner. That is a chan
 2.0.0 let `no focus sign` fail a build. The question that was left open: how often is it wrong? What is at hand are the windows of the tests. Six controls there were made without a sign, and all six were named. More than 40 of Win32, Windows Forms and WPF show the focus, and none of them was named. But those windows are the ones the rule was made with, and none of them is a real program. The saved walks of real programs are older than the numbers `came` and `went`, so they say nothing either.
 
 So the rate is not known, and a fault that nobody has measured should not stop the build of somebody else. It is a warning now. Whoever has looked at the reports and found them right can say `--strict`. Leaving the option out was the other way, but then a build that relied on 2.0.0 could not get its check back.
+
+## Brackets around a key. 2.0.2, 31 December, night
+
+The full checks of the draft for 3.0.0 found two faults, and neither is in the new code. Both are in `shortcutIn` in `src/keys.cpp`, which looks for a key in a name or a tooltip.
+
+- It stopped at the first bracket whose other half was missing. In "Interval [0, 1) (Alt+I)" it did not see the key.
+- It looked at pairs inside a pair only if they were of the same kind. In "Bold (the marked text [Ctrl+B])" it did not see the key either.
+
+A button with such a name could be called unreachable. For both a test failed first. Round and square brackets are followed on their own now. The first way of doing that lost a key in 5 of 5 million random texts, all with a bracket as the key itself, so the pair before the innermost one is looked at too. With that, no key of 2.0.1 was lost in the 5 million, 8675 texts have one now, and in 332 another one of several is named.
+
+The faults are in 2.0.1 as well, so the correction comes out by itself and does not wait for 3.0.0. No saved walk was at hand, so nobody knows how often a real program has such a name.

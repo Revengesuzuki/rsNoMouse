@@ -5,9 +5,9 @@ What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). T
 ## State, 31 December 2026
 
 - This repository has been public since 31 December. GitHub Actions is on. A push that touches the code starts the tests on Linux, unless its message has `[skip ci]`. The tests on Windows are started by hand.
-- 2.0.1 is the last release. `no focus sign` is a warning in it, and a fault only with `--strict`. Its rate of wrong alarms could be counted only in windows made for the tests: six of six right, and none among more than 40 controls that show the focus. A rate for real programs needs walks of real programs, and there are none with these numbers. Do not use 0.4.3 or older on Windows, they can start a program of the same name from the folder of rsNoMouse or the current one.
+- 2.0.2 is the last release. It sees a key behind another bracket, as in "Interval [0, 1) (Alt+I)". `no focus sign` is a warning since 2.0.1, and a fault only with `--strict`. Its rate of wrong alarms could be counted only in windows made for the tests: six of six right, and none among more than 40 controls that show the focus. A rate for real programs needs walks of real programs, and there are none with these numbers. Do not use 0.4.3 or older on Windows, they can start a program of the same name from the folder of rsNoMouse or the current one.
 - The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the eight verdicts, one that gets it and one that does not.
-- 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs. On 27 December none was at hand, and GitHub has none left. Since then only `main.cpp`, `json.cpp`, `json.h`, `recording.cpp`, `accept.cpp`, `report.cpp` and `report.h` have changed in `src`. They judge nothing. On 31 December `judge.cpp` changed as well, and nothing could be judged again, because no walk is at hand. A saved walk with a name or an id of more than 4000 bytes is read with a shorter one since 0.4.4.
+- 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs. On 27 December none was at hand, and GitHub has none left. Since then only `main.cpp`, `json.cpp`, `json.h`, `recording.cpp`, `accept.cpp`, `report.cpp` and `report.h` have changed in `src`. They judge nothing. On 31 December `judge.cpp` and `keys.cpp` changed as well, and nothing could be judged again, because no walk is at hand. A saved walk with a name or an id of more than 4000 bytes is read with a shorter one since 0.4.4.
 - [docs/rules.md](docs/rules.md) names the code and a test for each rule. Whoever changes a rule changes that line too.
 - The code for the focus sign was changed in 37 places by hand, one at a time. Four gaps in the tests came out and are closed. What is left makes no difference, or only a Ctrl+Tab that counts as Tab.
 - The code for several windows was read as a whole after it was finished. Eleven faults came out, all before the release, see the end of the [history](docs/history.md).
@@ -30,6 +30,10 @@ Two things are still not allowed, because the owner has not been told what they 
 One thing was added to the list after his answer and stays a known limit: a made-up saved walk of 24 MB with 6000 names of 4000 bytes is judged for 150 seconds. `plain()` in `src/judge.cpp` cleans the same names again and again. Keeping the cleaned names would help, and no verdict would change.
 
 ## Tried on Windows on 31 December
+
+Run 58 of `windows`, on `8bbf613`, the code of 2.0.2, passed all 40 tests, `tests/harmless.ps1`, `tests/signs.ps1`, `tests/calling.ps1`, the Action and the package on a second machine. Runs 55 to 57 were for the draft of 3.0.0.
+
+Run 54, on `f998031`, the code of 2.0.1, passed the same.
 
 Run 53 of `windows`, on `6f579c0`, the code of 2.0.0, passed all 40 tests, `tests/harmless.ps1`, `tests/signs.ps1`, `tests/calling.ps1`, the trial of the Action and the package on a second machine.
 
@@ -63,7 +67,7 @@ Until 0.4.5 the tests ran twenty times on `windows-latest`, without other progra
 
 The owner set new rules on 31 December. Main numbers come in order, 1.0.0, 2.0.0, 3.0.0, and each brings one large new feature that somebody who uses rsNoMouse notices. Corrections, checks, documents and changes of a number come out with a small number.
 
-2.0.0 has `no focus sign`. How the pictures were shown to tell the two apart is in the [history](docs/history.md).
+2.0.0 has `no focus sign`, 2.0.1 made it a warning. How the pictures were shown to tell the two apart is in the [history](docs/history.md).
 
 ### 3.0.0, a candidate: the order of Tab
 
@@ -71,7 +75,7 @@ Why this one. Tab reaches everything, but it jumps from the first box to the las
 
 What it would bring: a picture with the path of Tab drawn into it and a number at each stop, the stops as a list, and a line for each stop that the order leaves out and comes back to.
 
-Nothing of this has been tried. First on Linux, with made-up and saved walks:
+It works in the draft `draft-3.0.0`, and the plan there says what is left. These were the steps:
 
 1. Three or more controls in one row or one column with the same parent form a line. Tab may go through a line forwards from any point of it, because a walk starts where the focus is. A window that is filled row by row and one that is filled column by column both pass.
 2. A stop that breaks the order of its line is a case. So is a group whose stops are not next to each other in the order.
