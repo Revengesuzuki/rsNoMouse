@@ -31,7 +31,9 @@ One thing was added to the list after his answer and stays a known limit: a made
 
 ## Tried on Windows on 31 December
 
-Run 55 of `windows`, on `73b8d0c`, the draft of 3.0.0, passed all 42 tests, the same three scripts, the Action and the package. `tests/harmless.ps1` did not use `--path` yet.
+Run 56 of `windows`, on `e4ea2a4`, the draft of 3.0.0 after the first full check, passed all 42 tests, `tests/harmless.ps1` with `--path` in it, `tests/signs.ps1`, `tests/calling.ps1`, the Action and the package. The same code passed on Linux.
+
+Run 55, on `73b8d0c`, the draft of 3.0.0, passed all 42 tests, the same three scripts, the Action and the package. `tests/harmless.ps1` did not use `--path` yet.
 
 Run 54 of `windows`, on `f998031`, the code of 2.0.1, passed all 40 tests, the same three scripts, the Action and the package.
 
@@ -75,9 +77,10 @@ It works in the draft `draft-3.0.0`: the result `out of order`, `--path` with th
 
 What is left before the release:
 
-1. A second full check in a row that finds nothing. The first one found three small things, see the history, so the count starts again.
-2. All tests on Windows and Linux with that code, `tests/harmless.ps1` now with `--path`, `tests/signs.ps1`, `tests/calling.ps1`, the package with the commands of the README, and the Action in the example.
-3. `docs/path.png` for the README, out of `late-path.png` of that run.
+1. Two full checks in a row that find nothing. The first one found three small things, see the history, so the count started again. The second has read `order`, `picture`, `report`, `main`, `judge`, `walk` and `plan` again with nothing found. `recording`, `json`, `keys`, `accept`, both files in `win`, `action.yml`, the scripts and the README are still to be read again. Then comes a third one from the start.
+2. The date in the changelog, the merge, the package with its SHA-256, the release, and the example repository with `docs/action-example`.
+
+40000 made-up windows with random rows, columns and groups went through `findJumps` as well, some with one or two stops moved. No row by row or column by column order got a finding, every finding fits what the README says about it, and a window that is moved as a whole gives the same.
 
 ## Dates
 
