@@ -291,8 +291,9 @@ struct Judge {
     // Is anything drawn where this control is?
     bool painted(const Rect& a) const {
         const Picture& p = r.picture;
-        for (size_t i = 0; i < p.busy.size(); i++)
-            if (p.busy[i] && a.touches({p.x + int(i) % p.cols * Picture::cell, p.y + int(i) / p.cols * Picture::cell, Picture::cell, Picture::cell})) return true;
+        const int left = std::max(a.x - p.x, 0) / Picture::cell, top = std::max(a.y - p.y, 0) / Picture::cell;
+        for (int y = top; y < p.rows && p.y + y * Picture::cell < a.bottom(); y++)
+            for (int x = left; x < p.cols && p.x + x * Picture::cell < a.right(); x++) if (p.busy[size_t(y) * size_t(p.cols) + size_t(x)]) return true;
         return false;
     }
     // Controls that had the focus while nothing in the window showed it, neither when it came nor when it went.
