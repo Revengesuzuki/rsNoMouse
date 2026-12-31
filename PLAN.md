@@ -31,6 +31,8 @@ One thing was added to the list after his answer and stays a known limit: a made
 
 ## Tried on Windows on 31 December
 
+Run 55 of `windows`, on `73b8d0c`, the draft of 3.0.0, passed all 42 tests, the same three scripts, the Action and the package. `tests/harmless.ps1` did not use `--path` yet.
+
 Run 54 of `windows`, on `f998031`, the code of 2.0.1, passed all 40 tests, the same three scripts, the Action and the package.
 
 Run 53 of `windows`, on `6f579c0`, the code of 2.0.0, passed all 40 tests, `tests/harmless.ps1`, `tests/signs.ps1`, `tests/calling.ps1`, the trial of the Action and the package on a second machine.
@@ -73,12 +75,9 @@ It works in the draft `draft-3.0.0`: the result `out of order`, `--path` with th
 
 What is left before the release:
 
-1. Delete `tests/trial_dialogs.py`, `tests/trial_jumps.cpp`, `tests/trial_windows.ps1` and `.github/workflows/trial.yml`. They were only for the trial.
-2. `docs/path.png` for the README, out of `late-path.png` of a run on Windows.
-3. Two full checks in a row that find nothing. The first reads `order.cpp`, `jumps()` in `judge.cpp`, `drawPath` and `line` in `picture.cpp`, `orderList` in `report.cpp`, `main.cpp`, `plan.cpp` and `action.yml`.
-4. Change `drawPath`, `jumps()` and the new lines of `main.cpp` one at a time and see whether the tests notice. That was done for `order.cpp` only.
-5. Damaged, empty, very large and hostile walks with `--path`.
-6. `tests/harmless.ps1` with `--path`, `tests/signs.ps1`, `tests/calling.ps1`, all tests on Windows and Linux, the package with the commands of the README, and the Action in the example.
+1. A second full check in a row that finds nothing. The first one found three small things, see the history, so the count starts again.
+2. All tests on Windows and Linux with that code, `tests/harmless.ps1` now with `--path`, `tests/signs.ps1`, `tests/calling.ps1`, the package with the commands of the README, and the Action in the example.
+3. `docs/path.png` for the README, out of `late-path.png` of that run.
 
 ## Dates
 
