@@ -1144,6 +1144,9 @@ TEST("small numbers survive a saved walk") {
 
 TEST("a long row of brackets takes no time") {
     CHECK(shortcutIn(std::string(400000, '(') + ")").empty());
+    // A bracket without its other half hides nothing behind it, and a long row of them takes no time either.
+    CHECK(shortcutIn("Interval [0, 1) (Alt+I)") == "Alt+I" && shortcutIn("Insert [ (Ctrl+B)") == "Ctrl+B" && shortcutIn("Insert ( [Ctrl+B]") == "Ctrl+B");
+    CHECK(shortcutIn("Insert ( [ here").empty() && shortcutIn(std::string(400000, '[') + "(Ctrl+B)") == "Ctrl+B");
 }
 
 TEST("a file that is not quite JSON") {
