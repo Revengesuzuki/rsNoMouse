@@ -61,6 +61,8 @@ struct Shot {
 Shot shoot(HWND w);                  // without the taskbar where it lies over the window
 int differences(const Shot& a, const Shot& b);   // pixels that differ clearly, -1 when the sizes do
 
+bool inSight(HWND w, const RECT& r); // lies in the window, and no other window covers its middle or a corner
+
 bool elevatedAbove(HWND w);          // runs with higher rights than we do, so it ignores our keys
 bool bringToFront(HWND w);
 HWND dialogOf(HWND w);               // the dialog that has locked this window, or the window itself
@@ -109,6 +111,7 @@ public:
     // -1: UI Automation says nothing. -2: focus is outside the window.
     int focused(std::vector<Node>& list);
     std::optional<int> focusedTextLength();
+    std::optional<RECT> focusedRect();           // where the focused element is now, not where it was when the list was read
     // Presses the button with this name. 1 done, 0 there is none, -1 there are several or it did not work.
     int press(HWND w, const std::wstring& name);
 private:

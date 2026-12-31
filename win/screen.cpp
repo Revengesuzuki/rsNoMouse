@@ -228,6 +228,18 @@ Shot shoot(HWND w) {
     return s;
 }
 
+bool inSight(HWND w, const RECT& r) {
+    RECT c;
+    POINT at{0, 0};
+    if (!GetClientRect(w, &c) || !ClientToScreen(w, &at)) return false;
+    if (r.left < at.x || r.top < at.y || r.right > at.x + c.right || r.bottom > at.y + c.bottom || r.right - r.left < 3 || r.bottom - r.top < 3) return false;
+    const POINT spots[] = {{(r.left + r.right) / 2, (r.top + r.bottom) / 2}, {r.left + 1, r.top + 1}, {r.right - 2, r.top + 1}, {r.left + 1, r.bottom - 2}, {r.right - 2, r.bottom - 2}};
+    for (const POINT& p : spots) {
+        const HWND there = WindowFromPoint(p);
+        if (!there || GetAncestor(there, GA_ROOT) != w) return false;
+    }
+    return true;
+}
 int differences(const Shot& a, const Shot& b) {
     if (a.w != b.w || a.h != b.h || a.pixels.empty()) return -1;
     int n = 0;
@@ -784,6 +796,14 @@ int Tree::press(HWND w, const std::wstring& name) {
     Com<IUIAutomationInvokePattern> button;
     if (FAILED(found[0]->GetCurrentPatternAs(UIA_InvokePatternId, IID_IUIAutomationInvokePattern, reinterpret_cast<void**>(button.put()))) || !button) return -1;
     return SUCCEEDED(button->Invoke()) ? 1 : -1;
+}
+
+std::optional<RECT> Tree::focusedRect() {
+    Com<IUIAutomationElement> e = focus();
+    alive();
+    RECT r{};
+    if (!e || FAILED(e->get_CurrentBoundingRectangle(&r)) || r.right <= r.left || r.bottom <= r.top) return {};
+    return r;
 }
 
 std::optional<int> Tree::focusedTextLength() {
