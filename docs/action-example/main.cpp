@@ -21,9 +21,9 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE, PWSTR arguments, int show) {
     auto button = [&](const wchar_t* text, int x, DWORD stop) {
         return CreateWindowExW(0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | stop, x, 40, 100, 30, w, nullptr, self, nullptr);
     };
-    HWND first = button(L"Open", 20, WS_TABSTOP);
+    HWND first = button(L"Open", 20, WS_TABSTOP | WS_GROUP);
     button(L"Close", 140, WS_TABSTOP);
-    // In a group of its own. Otherwise the arrow keys would lead there from the button next to it, and that is no fault.
+    // In a group of its own, and so are the two before it. Otherwise the arrow keys would lead there, and that is no fault.
     if (std::wcsstr(arguments, L"faults")) button(L"Forgotten", 260, WS_GROUP);
     ShowWindow(w, show);
     SetFocus(first);
