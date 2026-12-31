@@ -2271,11 +2271,21 @@ TEST("a control that does not show the focus") {
         CHECK(w.run().findings.empty());
         w.plain = {b};
         Report r = w.run();
-        CHECK(r.findings.size() == 1 && is(r, b, Verdict::NoSign) && r.exitCode() == 1 && r.faults() == 1 && r.complete);
+        CHECK(r.findings.size() == 1 && is(r, b, Verdict::NoSign) && r.exitCode() == 0 && r.faults() == 0 && r.complete);
         CHECK(why(r, b) == "it got focus with Tab and with Shift+Tab, and nothing in the window changed when it came and when it went");
-        CHECK(textReport(w.r, r).find("0 unreachable, 0 trap, 0 without a name, 1 without a focus sign; 0 unsure") != std::string::npos);
+        CHECK(textReport(w.r, r).find("\nno focus sign " + describe(w[b]) + "\n    at ") != std::string::npos);
+        CHECK(textReport(w.r, r).find("\nno fault found, 1 without a focus sign; 0 unsure") != std::string::npos);
+        CHECK(planSummary({"main"}, {r}, {}) == "1 window\n    main  no fault found, 1 without a focus sign\n");
         CHECK(jsonReport(w.r, r).find("\"verdict\":\"no focus sign\",\"what\":\"" + std::string(typeName(t)) + " ") != std::string::npos);
+        CHECK(jsonReport(w.r, r).find("\"exit\":0,") != std::string::npos);
+        CHECK(githubReport(w.r, r).find("::warning title=rsNoMouse%3A no focus sign::") == 0);
+        // Whoever has looked at the reports can let it fail a build.
+        r.strict = true;
+        CHECK(r.exitCode() == 1 && r.faults() == 1);
+        CHECK(textReport(w.r, r).find("\n0 unreachable, 0 trap, 0 without a name, 1 without a focus sign; 0 unsure") != std::string::npos);
+        CHECK(jsonReport(w.r, r).find("\"exit\":1,") != std::string::npos);
         CHECK(githubReport(w.r, r).find("::error title=rsNoMouse%3A no focus sign::") == 0);
+        CHECK(planSummary({"main"}, {r}, {}) == "1 window\n    main  1 fault\n");
         CHECK(!drawFindings(w.r, r).pixels.empty() && r.findings[0].mark == 1);
     }
     // An empty list of Windows shows nothing, and a tab strip or a box is no button.
@@ -2333,7 +2343,7 @@ TEST("no picture shows any focus") {
     const Rect at = w[a].rect;
     for (size_t i = 0; i < w.r.picture.busy.size(); i++) w.r.picture.busy[i] = w.r.picture.busy[i] && !at.touches({int(i) % 125 * 8, int(i) / 125 * 8, 8, 8});
     r = w.run();
-    CHECK(r.count(Verdict::NoSign) == 1 && why(r, a) == "it got focus, but nothing is drawn in its place" && r.exitCode() == 1);
+    CHECK(r.count(Verdict::NoSign) == 1 && why(r, a) == "it got focus, but nothing is drawn in its place" && r.exitCode() == 0);
     // Only the last cell under the control, then the first one behind it, in every direction.
     const std::vector<bool> none(12500);
     auto cell = [&](int x, int y) { w.r.picture.busy = none; w.r.picture.busy[size_t(y / 8 * 125 + x / 8)] = true; return why(w.run(), a) != "it got focus, but nothing is drawn in its place"; };

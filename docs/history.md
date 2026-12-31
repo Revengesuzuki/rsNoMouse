@@ -948,3 +948,9 @@ On web pages the browser shows the address of a link in a corner. That is a chan
 **What was not tried:** a real program, Qt, GTK, Delphi, WinUI, high contrast, and windows that are drawn by the graphics card.
 
 **2.0.0** was merged and released the same afternoon, with the package that run 53 had built. The Action was then tried from [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example) by its name and version, with a new step for a button that does not show the focus. All six steps gave what was expected at the first try.
+
+## A warning first. 2.0.1, 31 December, evening
+
+2.0.0 let `no focus sign` fail a build. The question that was left open: how often is it wrong? What is at hand are the windows of the tests. Six controls there were made without a sign, and all six were named. More than 40 of Win32, Windows Forms and WPF show the focus, and none of them was named. But those windows are the ones the rule was made with, and none of them is a real program. The saved walks of real programs are older than the numbers `came` and `went`, so they say nothing either.
+
+So the rate is not known, and a fault that nobody has measured should not stop the build of somebody else. It is a warning now. Whoever has looked at the reports and found them right can say `--strict`. Leaving the option out was the other way, but then a build that relied on 2.0.0 could not get its check back.

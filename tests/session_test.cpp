@@ -376,7 +376,7 @@ TEST("a control that does not show the focus") {
     HWND w = start();
     w->plain = {3};
     const Run run = walk();
-    CHECK(run.rep.findings.size() == 1 && run.rep.findings[0].verdict == Verdict::NoSign && run.rep.findings[0].element == 3 && run.rep.exitCode() == 1);
+    CHECK(run.rep.findings.size() == 1 && run.rep.findings[0].verdict == Verdict::NoSign && run.rep.findings[0].element == 3 && run.rep.exitCode() == 0);
     // It is measured four times: Tab comes and goes, and so does Shift+Tab.
     int zero = 0;
     for (const Step& s : run.r.steps) zero += (s.came && !*s.came) + (s.went && !*s.went);

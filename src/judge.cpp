@@ -810,11 +810,11 @@ int Report::count(Verdict v) const {
 }
 int Report::faults() const {
     int n = 0;
-    for (const Finding& f : findings) n += isFault(f.verdict);
+    for (const Finding& f : findings) n += counts(f.verdict);
     return n;
 }
 int Report::exitCode() const {
-    for (const Finding& f : findings) if (isFault(f.verdict)) return 1;
+    if (faults()) return 1;
     return complete && count(Verdict::NotChecked) == 0 ? 0 : 2;
 }
 

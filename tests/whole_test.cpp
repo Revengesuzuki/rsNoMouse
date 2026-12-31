@@ -337,6 +337,6 @@ TEST("a button that does not show the focus") {
             return frame(x, y);
         };
         if (faulty) page.plain = {L"Reset"};
-        CHECK(says(walk(), faulty, faulty ? "no focus sign Button \"Reset\"\n" : ""));
+        CHECK(says(walk(), 0, faulty ? "no focus sign Button \"Reset\"\n" : ""));
     }
 }

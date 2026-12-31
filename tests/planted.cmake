@@ -92,6 +92,7 @@ elseif(MODE STREQUAL trap)
   set(want "${nameless}" "${rest}" [["verdict":"trap","what":"Edit \"Notes:\""]])
 elseif(MODE STREQUAL signs OR MODE STREQUAL styled)
   # Not one control of Windows itself may be among them. The boxes there have no names, so only this verdict is counted.
+  # Those boxes are faults, with these four or without them.
   set(exit 1)
   set(only "no focus sign")
   set(want [["verdict":"no focus sign","what":"Button \"Nothing\""]] [["verdict":"no focus sign","what":"Button \"Nothing too\""]]
