@@ -57,7 +57,7 @@ struct Finder {
     // Tab leaves a group and comes back to it. The smallest piece is the one in the wrong place.
     Jump torn(int g) const {
         const Rect& box = at(g);
-        auto in = [&](int i) { const Rect& e = at(i); return i != g && (isInside(r, i, g) || box.holds({e.x + e.w / 2, e.y + e.h / 2, 1, 1})); };
+        auto in = [&](int i) { const Rect& e = at(i); return i != g && (isInside(r, i, g) || box.holds({e.x + slack, e.y + e.h / 2, std::max(e.w - 2 * slack, 1), 1})); };
         // Begins where a piece begins, because the walk may have started in the middle of one.
         size_t from = 0;
         while (from < round.size() && in(round[from]) == in(round[(from + round.size() - 1) % round.size()])) from++;
