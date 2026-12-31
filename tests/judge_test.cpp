@@ -1820,6 +1820,14 @@ TEST("two radio groups right in one dialog") {
     Report r = w.run();
     CHECK(r.controls == 7 && r.focused == 4);
     CHECK(r.findings.size() == 1 && is(r, small, Verdict::Unreachable) && r.findings[0].count == 3);
+    // With no stop in either of them there are two lines.
+    w.now = -1;
+    w.order.erase(std::find(w.order.begin(), w.order.end(), red));
+    w[red].tabStop = false;
+    r = w.run();
+    CHECK(r.controls == 7 && r.focused == 2 && r.findings.size() == 2 && is(r, red, Verdict::Unreachable) && is(r, small, Verdict::Unreachable));
+    w.order.push_back(red);
+    w[red].tabStop.reset();
     // An edit box at one end of the group takes one of the two arrows away.
     w[red].up = -1;
     CHECK(is(w.run(), small, Verdict::Unreachable));
