@@ -1,10 +1,10 @@
 # An example for the Action
 
-This folder is meant for a public repository of its own. The workflow has not been run yet. The program has, without the Action, in the tests of rsNoMouse on Windows. The Action has only been tried from inside rsNoMouse, and there it is used by its path, not by its name and version.
+These files are in a public repository of their own, [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example), and the workflow runs there. The tests of rsNoMouse on Windows use the program from this folder, without the Action. To do the same in a repository of yours:
 
 1. Make a public repository. In a private one the minutes on Windows can cost money.
 2. Put `CMakeLists.txt`, `main.cpp` and `accepted.json` into it, and `keyboard.yml` into `.github/workflows`.
-3. In `keyboard.yml`, the four lines with `uses: Revengesuzuki/rsNoMouse@v3.0.0` name the version. To try it before the release, put the name of a branch or a commit there.
+3. In `keyboard.yml`, the four lines with `uses: Revengesuzuki/rsNoMouse@v3.0.0` name the version.
 4. Start the workflow `keyboard`. It asks for `windows-latest` and nothing else.
 
 The program is one window with two buttons, and with the argument `faults` a third one that Tab leaves out. Expected are:
