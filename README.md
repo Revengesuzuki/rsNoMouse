@@ -269,7 +269,7 @@ What changed from version to version is in the [changelog](CHANGELOG.md).
 
 ## Build
 
-CMake 3.20 and a C++20 compiler, no other libraries. The tests on Linux need CMake 3.21.
+CMake 3.20 and a C++20 compiler, no other libraries. The tests need CMake 3.21.
 
 ```
 git clone https://github.com/Revengesuzuki/rsNoMouse
