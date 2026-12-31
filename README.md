@@ -67,7 +67,7 @@ One run walks one window. These options lead to it:
 | `trap` | the focus gets in, and Tab, Shift+Tab and Ctrl+Tab do not get it out | 1 |
 | `no name` | it gets the focus, but a screen reader has nothing to say | 1 |
 | `not checked` | the walk could not be finished, the report says why | 2 |
-| `unsure` | only half of the evidence is there | 0 |
+| `unsure` | only half of the evidence is there | 0, or 2 if Tab stays in that control, because the walk ends there |
 | `other key` | Tab does not stop there, but an access key, a shortcut or a menu entry does the same. Also an editor that keeps Tab and lets it go after your `--leave` keys | 0 |
 | `arrow keys` | the arrow keys of a toolbar, a list or a dialog lead there | 0 |
 | `accepted` | a fault you have put on your list | 0 |
@@ -179,11 +179,12 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 - Menus drawn by the program are not read, and neither are entries that it adds when a menu opens. Qt, WPF and WinForms draw theirs. If the window has such a menu bar, a control that Tab leaves out is `unsure` at most, because an entry may do the same. A button that Tab leaves out is `unsure` as well if another button opens a menu.
 - Some programs give the focus to parts that Windows only knows as the window itself, WPF programs most of all. Tab goes on from there, but the report cannot say what the part is.
 - If a program throws controls away and makes them again somewhere else while Tab goes round, for example in a list that scrolls, rsNoMouse knows them by what stands around them. If that has changed too, they count as missing from the list. The window is `not checked` then, and a button that Tab leaves out is only named there. The same goes for a list that shows Windows nothing but the rows on the screen.
-- A control that keeps Tab is not reported if the walk starts right in front of it and there is only one other control, or if Shift+Tab leads from it to all the others. The window can count as clean then. This is a known fault of rsNoMouse and not corrected yet.
-- If the window itself says that it is a web page of Chrome or Firefox, it can count as clean although most of it is unknown. This was seen with a made-up window. It is a known fault as well and not corrected yet.
+- If a control keeps Tab and every other Tab stop had the focus before, because the walk began there or Shift+Tab leads there, that control is `unsure` and not a `trap`. No control is known to wait behind it then. The exit code is 2.
+- Two runs with `--accept-new` can write to one list at the same time, the second waits for the first. If the first takes longer than a second for its part, for example with a very large file, entries of one of them can get lost.
 - Focus that gets lost after a button was pressed is not found.
 - A dialog that is open next to the window is named, but not walked.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.
+- A saved walk that somebody made up can keep `--replay` busy for minutes. One of 24 MB, with 6000 controls whose names all have 4000 bytes, took 150 seconds. No program with such names is known.
 - Not tried: Windows 10, Windows on ARM, high contrast, several screens, right-to-left windows.
 
 ## Other tools
@@ -196,7 +197,7 @@ What changed from version to version is in the [changelog](CHANGELOG.md).
 
 ## Build
 
-CMake 3.20 and a C++20 compiler, no other libraries. The tests on Linux need CMake 3.21, and the one named `options` fails there unless an administrator runs it. That is a fault of the test and not corrected yet.
+CMake 3.20 and a C++20 compiler, no other libraries. The tests on Linux need CMake 3.21.
 
 ```
 git clone https://github.com/Revengesuzuki/rsNoMouse

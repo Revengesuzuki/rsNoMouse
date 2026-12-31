@@ -2,14 +2,18 @@
 
 All versions so far are early versions. The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
-## 0.4.4, not released yet
+## 0.4.4, 31 December 2026
 
-Fixes only, no new options.
+Fixes only, no new options. If you use 0.4.3 or older on Windows, update: the first two entries are about programs and libraries that could start by mistake.
 
 - A program that was named without its folder could be another one with the same name. Windows looks into the folder of rsNoMouse first and then into the current one, so a file left there, for example in a folder for downloads, was started in place of the real program. The folder of rsNoMouse does not count any more. If the current folder and Windows or `PATH` both have one, nothing starts, and the exit code is 3.
 - Libraries of Windows with a borrowed name in the folder of rsNoMouse were loaded. They come from Windows only now.
 - With `--accept-new List.json --json list.json` the findings took the place of the new list, because Windows makes one file of the two names. That is refused with exit code 3 now, with `Ä.json` and `ä.json` too. If two names turn out to be one file only when the first is written, through a link to nothing for example, the second is not written and the exit code is 3.
 - `--accept-new` said that the new entries were in the list, with exit code 0, although the list could not be replaced, for example because another program had it open. It ends with exit code 3 now.
+- Two runs with `--accept-new` and the same list took each other's entries out of it. The second one waits now and reads the list once more before it writes.
+- A control that kept Tab was not reported if the walk began on the only other control, or if Shift+Tab led from it to all the others. The window counted as clean. The control is `unsure` now, and the exit code is 2.
+- A window that is itself a web page of Chrome or Firefox counted as clean although most of it belonged to no known control. It is `not checked` now, like any other window.
+- A part of Windows' own file dialog that gets the focus and has no name, or that keeps Tab, is `unsure`. It was `no name` or `trap`, and the program can change neither.
 - A link to a list that did not exist yet was replaced by the list. The list starts where the link leads now.
 - A new list has the read and write rights of the old one on Linux. With a strict umask nobody else could read it any more.
 - If the report cannot be written to standard output, on a full disk for example, the exit code is 3. It said nothing about that before.
