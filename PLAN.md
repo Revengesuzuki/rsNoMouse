@@ -31,6 +31,8 @@ One thing was added to the list after his answer and stays a known limit: a made
 
 ## Tried on Windows on 31 December
 
+Run 54 of `windows`, on `f998031`, the code of 2.0.1, passed all 40 tests, the same three scripts, the Action and the package.
+
 Run 53 of `windows`, on `6f579c0`, the code of 2.0.0, passed all 40 tests, `tests/harmless.ps1`, `tests/signs.ps1`, `tests/calling.ps1`, the trial of the Action and the package on a second machine.
 
 Run 52, on `b85b7dd`, the code of 1.0.0, passed all 37 tests, `tests/harmless.ps1`, `tests/calling.ps1`, the trial of the Action and the package on a second machine. Run 51 had passed as well, on the code before the eleven corrections, and run 50 was red.
@@ -63,21 +65,20 @@ Until 0.4.5 the tests ran twenty times on `windows-latest`, without other progra
 
 The owner set new rules on 31 December. Main numbers come in order, 1.0.0, 2.0.0, 3.0.0, and each brings one large new feature that somebody who uses rsNoMouse notices. Corrections, checks, documents and changes of a number come out with a small number.
 
-2.0.0 has `no focus sign`. How the pictures were shown to tell the two apart is in the [history](docs/history.md).
+2.0.0 has `no focus sign`. How the pictures were shown to tell the two apart is in the [history](docs/history.md). 2.0.1 made it a warning.
 
-### 3.0.0, a candidate: the order of Tab
+### 3.0.0, the order of Tab
 
-Why this one. Tab reaches everything, but it jumps from the first box to the last button and back to the second box. Somebody without a mouse loses the thread, and WCAG asks for an order that makes sense in 2.4.3. In a Windows dialog the order is the one in which the controls were made, so it goes wrong whenever somebody adds one later. rsNoMouse knows the order from every walk and says nothing about it today.
+It works in the draft `draft-3.0.0`: the result `out of order`, `--path` with the picture and the list, `order` in the JSON, `path` in the Action. The trial that decided it is at the end of the [history](docs/history.md). It is a doubt with exit code 0, because only a person can say whether an order makes sense.
 
-What it would bring: a picture with the path of Tab drawn into it and a number at each stop, the stops as a list, and a line for each stop that the order leaves out and comes back to.
+What is left before the release:
 
-Nothing of this has been tried. First on Linux, with made-up and saved walks:
-
-1. Three or more controls in one row or one column with the same parent form a line. Tab may go through a line forwards from any point of it, because a walk starts where the focus is. A window that is filled row by row and one that is filled column by column both pass.
-2. A stop that breaks the order of its line is a case. So is a group whose stops are not next to each other in the order.
-3. A line that goes backwards as a whole says little. Buttons at the right edge are often made that way, and in Arabic and Hebrew it is right.
-4. It is no fault, at most a doubt with exit code 0, because only a person can say whether an order makes sense.
-5. It becomes a feature if the planted windows and the dialogs of Windows itself give no case, and a dialog with one control added later gives exactly that one. Otherwise another feature is needed, and the reason goes here.
+1. Delete `tests/trial_dialogs.py`, `tests/trial_jumps.cpp`, `tests/trial_windows.ps1` and `.github/workflows/trial.yml`. They were only for the trial.
+2. `docs/path.png` for the README, out of `late-path.png` of a run on Windows.
+3. Two full checks in a row that find nothing. The first reads `order.cpp`, `jumps()` in `judge.cpp`, `drawPath` and `line` in `picture.cpp`, `orderList` in `report.cpp`, `main.cpp`, `plan.cpp` and `action.yml`.
+4. Change `drawPath`, `jumps()` and the new lines of `main.cpp` one at a time and see whether the tests notice. That was done for `order.cpp` only.
+5. Damaged, empty, very large and hostile walks with `--path`.
+6. `tests/harmless.ps1` with `--path`, `tests/signs.ps1`, `tests/calling.ps1`, all tests on Windows and Linux, the package with the commands of the README, and the Action in the example.
 
 ## Dates
 

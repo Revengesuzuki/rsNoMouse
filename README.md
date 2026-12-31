@@ -232,6 +232,8 @@ To see more cases, 31 dialogs were taken from the source code of other programs 
 
 `no focus sign` came with 2.0.0 and has not been tried on a real program yet, so nobody knows how often it is wrong. That is why it is only a warning since 2.0.1. In the test windows it named the six buttons that were made without a sign and none of more than 40 controls of Win32, Windows Forms and WPF that have one.
 
+`out of order` came with 3.0.0. It has not been tried on a real program either, but the dialogs of Windows itself could be measured without starting anything, because their files hold every control with its place and its number in the order. Of 3117 such dialogs with four stops or more 38 have a jump. Looked at one by one, 34 of them are what the report says, one is a matter of taste, and in three the dialog shows several pages in one place, which a real walk would not see. The rule was made with half of these dialogs. Nine dialogs of Windows and its toolkits that were really walked have none. If one control after the other is moved to the end of the order, 4 of 10 are found, so an empty list says little.
+
 Many walks do not get to the end. In the last random draw, 29 programs gave 9 clean windows, 6 with faults, 12 `not checked` and 2 that did not start. Most of the 12 draw everything themselves or start in an editor that keeps Tab.
 
 ## Where it does not work
