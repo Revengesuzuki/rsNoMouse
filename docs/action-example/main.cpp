@@ -23,7 +23,8 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE, PWSTR arguments, int show) {
     };
     HWND first = button(L"Open", 20, WS_TABSTOP);
     button(L"Close", 140, WS_TABSTOP);
-    if (std::wcsstr(arguments, L"faults")) button(L"Forgotten", 260, 0);
+    // In a group of its own. Otherwise the arrow keys would lead there from the button next to it, and that is no fault.
+    if (std::wcsstr(arguments, L"faults")) button(L"Forgotten", 260, WS_GROUP);
     ShowWindow(w, show);
     SetFocus(first);
     MSG m;
