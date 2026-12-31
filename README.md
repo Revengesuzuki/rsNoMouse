@@ -76,7 +76,7 @@ A wrong option, a program that does not exist, or a file that cannot be read or 
 
 Some doubts come in groups, for example the buttons of a toolbar that Tab does not enter. They share a line and a number in the picture, and `--json` names every one of them. If more than five other doubts have the same reason, the report shows three and a count.
 
-Two controls that Tab leaves out, with the same name and less than 16 pixels apart, count as one, because an icon and its text often are. If they are two buttons, the report shows one of them, and only `"count"` in the JSON says that there are two.
+Two controls that Tab leaves out, with the same name and less than 16 pixels apart, count as one, because an icon and its text often are. If they are two buttons, the report shows one of them, and only `"count"` in the JSON says that there are two. A group of radio buttons that Tab leaves out is one finding as well, under the name of its first button.
 
 The other keys are not pressed. rsNoMouse reads what the controls, the dialog and the menu bar declare, without opening a menu.
 
@@ -159,7 +159,7 @@ About 300 open-source programs were started on 25 December 2026. Not every one s
 
 The wrong `trap` was a mistake of rsNoMouse. It let go of Tab faster than a finger can, and the program missed the key. The key is held for 60 milliseconds now.
 
-0.4.1 and 0.4.2 have rules for these cases, 0.4.3 has shorter reports. The last 109 programs were picked because their source code seems to take buttons out of the Tab order. Judged again with the rules of today they give four `unreachable`, all right. The rules were made from these same programs, so that says little about yours. No real program has been walked with 0.4.2 or later yet, only the saved walks were judged again.
+0.4.1 and 0.4.2 have rules for these cases, 0.4.3 has shorter reports. The last 109 programs were picked because their source code seems to take buttons out of the Tab order. Judged again on 26 December with the rules of that day they give four `unreachable`, all right. The rules were made from these same programs, so that says little about yours. No real program has been walked with 0.4.2 or later yet, only the saved walks were judged again. That was not possible for the last changes in 0.4.4, because the walks were no longer at hand.
 
 36 of these programs were walked only after the rules of 0.4.1 were written. They gave one `unreachable`, which is right, and 33 `no name`. 21 of those were looked up, all right.
 

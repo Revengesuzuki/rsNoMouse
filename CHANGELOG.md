@@ -12,6 +12,8 @@ Fixes only, no new options. If you use 0.4.3 or older on Windows, update: the fi
 - `--accept-new` said that the new entries were in the list, with exit code 0, although the list could not be replaced, for example because another program had it open. It ends with exit code 3 now.
 - Two runs with `--accept-new` and the same list took each other's entries out of it. The second one waits now and reads the list once more before it writes.
 - A control that kept Tab was not reported if the walk began on the only other control, or if Shift+Tab led from it to all the others. The window counted as clean. The control is `unsure` now, and the exit code is 2.
+- In a Windows dialog with two groups of radio buttons, a group that Tab leaves out counted as reached if Tab stopped at the other one. Its first button is `unreachable` now, and `"count"` in the JSON says how many are in the group.
+- If Shift+Tab got stuck and Tab did not, the report said that both had made a full round, and a control that Tab left out was `unreachable`. It is `unsure` now.
 - A window that is itself a web page of Chrome or Firefox counted as clean although most of it belonged to no known control. It is `not checked` now, like any other window.
 - A part of Windows' own file dialog that gets the focus and has no name, or that keeps Tab, is `unsure`. It was `no name` or `trap`, and the program can change neither.
 - A link to a list that did not exist yet was replaced by the list. The list starts where the link leads now.
