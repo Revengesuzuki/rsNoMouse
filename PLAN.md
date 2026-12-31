@@ -83,15 +83,19 @@ The owner set new rules on 31 December. Main numbers come in order, 1.0.0, 2.0.0
 
 ### 3.0.0, the order of Tab
 
-It works in the draft `draft-3.0.0`: the result `out of order`, `--path` with the picture and the list, `order` in the JSON, `path` in the Action. The trial that decided it is at the end of the [history](docs/history.md). It is a doubt with exit code 0, because only a person can say whether an order makes sense.
+It has the result `out of order`, `--path` with the picture and the list, `order` in the JSON, `path` in the Action. The trial that decided it is at the end of the [history](docs/history.md). It is a doubt with exit code 0, because only a person can say whether an order makes sense.
 
-What is left before the release:
-
-1. A trial with walks of real programs. The rule has only seen the dialog files of Windows, nine dialogs that were walked, and planted windows. The saved walks of programs are kept outside this repository, 257 of the 371 could be saved, and they were not at hand on 31 December. With them it needs no Windows: judge each with `--replay` and `--path`, look at every `out of order`, and put the count of right and wrong ones into the README, without a name. Without that there is no 3.0.0.
-2. Two full checks in a row that find nothing. The count stands at zero. The last one was the first that also read the tests, and it found a wrong count in `tests/measure.py` and two gaps in the tests, see the [history](docs/history.md). Nothing was wrong in `src`, `win`, `action.yml`, the workflows, the README, the changelog and the documents. The next one, late on 31 December, read every file but the pictures and `LICENSE`, and was not clean either. It found one wrong sentence in the README, about the version of CMake that the tests need, and one gap in the trial of the Action in `windows.yml`: with several windows the output `path` could have named the first picture only. Both are corrected, and the code of rsNoMouse is the same as before. The one after that, on 1 January, read the same files and was not clean: the comments at the top of `tests/planted.cpp` and `tests/judge_test.cpp` were out of date. Both are corrected. The first of the two then began on `7119446` and was not clean either, with nothing wrong in rsNoMouse itself: the comment at the top of `docs/action-example/main.cpp` left out the argument `plain`, the one of `tests/measure.cmake` had an old number, and one line in `tests/order_test.cpp` was said to test another parent and did not. All three are corrected. It had read `win`, `src` without `judge` and `keys`, `action.yml`, the workflows, `CMakeLists.txt`, the README, the changelog, `docs` without the history, and the smaller half of the tests. The count is zero, and the first of the two starts from the beginning on the commit after these corrections. Nothing of it has been read yet.
-3. The date in the changelog, the merge, the package with its SHA-256, the release, and the example repository with `docs/action-example`.
+It was tried on twelve windows of four open-source projects under Wine, see the end of the [history](docs/history.md). One of two findings was wrong and is corrected. On Windows no program of somebody else has been walked with it.
 
 40000 made-up windows with random rows, columns and groups went through `findJumps` as well, some with one or two stops moved. No row by row or column by column order got a finding, every finding fits what the README says about it, and a window that is moved as a whole gives the same.
+
+### For 3.1
+
+The owner's rule since 1 January 2027: only harm to somebody's files or computer, a hole in the safety, or a wrong result of the main feature stops a main number. Everything else goes here.
+
+- `out of order` and `no focus sign` with programs of other people on Windows itself, and the 257 saved walks judged again if they turn up.
+- One full check from the beginning. The last one read about half of the files.
+- A made-up saved walk of 24 MB is judged for 150 seconds, see above.
 
 ## Dates
 
@@ -103,7 +107,7 @@ The goal for wrong alarms: at most 1 in 10. It was not measured, see above. The 
 
 - one large feature for a real need, with the reason written down here before it is built
 - the tests on Linux and on Windows, and `tests/harmless.ps1` and `tests/calling.ps1` with the new code
-- a full check of the new code that finds nothing
+- the new feature tried on real programs
 - the package and the commands of the README tried on a second machine, and the Action in [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example)
 - damaged, empty, very large and hostile input for everything new that reads something
 - README, changelog and known limits up to date

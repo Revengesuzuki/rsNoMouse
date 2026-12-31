@@ -2,7 +2,7 @@
 
 The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
-## 3.0.0, not released yet
+## 3.0.0, 1 January 2027
 
 **The order of Tab.** Tab can reach every control and still jump from the third box to the last button and back to the fourth box. rsNoMouse knew that order from every walk and said nothing about it.
 
