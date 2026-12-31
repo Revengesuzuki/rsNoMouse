@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <cwctype>
+#include <mutex>
 
 namespace screen {
 
@@ -233,9 +234,14 @@ int differences(const Shot& a, const Shot& b) {
     return n;
 }
 
-void press(const std::vector<WORD>& keys) {
+// The keys that are down at this moment, in the order in which they come up. Whoever ends rsNoMouse early must find none of them held.
+static std::mutex hands;
+static std::vector<WORD> held;
+static bool ended = false;
+
+static void turn(const std::vector<WORD>& keys, bool up) {
     std::vector<INPUT> in;
-    auto one = [&](WORD k, bool up) {
+    for (WORD k : keys) {
         INPUT i{};
         i.type = INPUT_KEYBOARD;
         i.ki.wVk = k;
@@ -243,14 +249,30 @@ void press(const std::vector<WORD>& keys) {
         bool extended = k == VK_LEFT || k == VK_RIGHT || k == VK_UP || k == VK_DOWN;
         i.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
         in.push_back(i);
-    };
-    for (WORD k : keys) one(k, false);
-    SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
+    }
+    if (!in.empty()) SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
+}
+
+void press(const std::vector<WORD>& keys) {
+    {
+        const std::lock_guard<std::mutex> hold(hands);
+        if (ended) return;
+        turn(keys, false);
+        held.assign(keys.rbegin(), keys.rend());
+    }
     // Some programs ask whether the key is still down when they get to it. A finger takes this long too.
     Sleep(60);
-    in.clear();
-    for (auto k = keys.rbegin(); k != keys.rend(); ++k) one(*k, true);
-    SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
+    const std::lock_guard<std::mutex> hold(hands);
+    if (ended) return;
+    turn(held, true);
+    held.clear();
+}
+
+void letGo() {
+    const std::lock_guard<std::mutex> hold(hands);
+    ended = true;
+    turn(held, true);
+    held.clear();
 }
 
 // towupper knows only A to Z here, and menus have other letters too.
