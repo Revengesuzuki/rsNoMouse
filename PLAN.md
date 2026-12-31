@@ -5,10 +5,11 @@ What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). T
 ## State, 31 December 2026
 
 - This repository has been public since 31 December. GitHub Actions is on. A push that touches the code starts the tests on Linux, unless its message has `[skip ci]`. The tests on Windows are started by hand.
-- 0.4.5 is the last release, fixes only. 0.4.4 came out before it, because 0.4.3 can start a program of the same name from the folder of rsNoMouse or the current one.
+- 1.0.0 is the last release, with `--windows`. Do not use 0.4.3 or older on Windows, they can start a program of the same name from the folder of rsNoMouse or the current one.
 - The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the eight verdicts, one that gets it and one that does not.
 - 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs. On 27 December none was at hand, and GitHub has none left. Since then only `main.cpp`, `json.cpp`, `json.h`, `recording.cpp`, `accept.cpp`, `report.cpp` and `report.h` have changed in `src`. They judge nothing. On 31 December `judge.cpp` changed as well, and nothing could be judged again, because no walk is at hand. A saved walk with a name or an id of more than 4000 bytes is read with a shorter one since 0.4.4.
 - [docs/rules.md](docs/rules.md) names the code and a test for each rule. Whoever changes a rule changes that line too.
+- The code for several windows was read as a whole after it was finished. Eleven faults came out, all before the release, see the end of the [history](docs/history.md).
 - Every source file has been taken apart one change at a time now, and the code that reads files has had damaged ones of every kind. The history has both. Nothing is open there.
 
 ## Waiting for the owner
@@ -29,7 +30,9 @@ One thing was added to the list after his answer and stays a known limit: a made
 
 ## Tried on Windows on 31 December
 
-The tests ran twenty times on `windows-latest`, without other programs, the last seven times with the Action. The last run, on `503f442`, the code of 0.4.5, passed all 35, the two new scripts and the trial of the Action. 26 of the 35 tests use a planted window and one the window of `docs/action-example`. Nine runs were red, one on purpose, two for a fault that they found, and six for mistakes in a test. One more was stopped, because a new test took too long. That covers:
+Run 52 of `windows`, on `b85b7dd`, the code of 1.0.0, passed all 37 tests, `tests/harmless.ps1`, `tests/calling.ps1`, the trial of the Action and the package on a second machine. Run 51 had passed as well, on the code before the eleven corrections, and run 50 was red.
+
+Until 0.4.5 the tests ran twenty times on `windows-latest`, without other programs, the last seven times with the Action. The last of these, on `503f442`, the code of 0.4.5, passed all 35. 26 of the 35 tests use a planted window and one the window of `docs/action-example`. Nine runs were red, one on purpose, two for a fault that they found, and six for mistakes in a test. One more was stopped, because a new test took too long. That covers:
 
 - a second `--leave` key after another window came up (`minimizer`)
 - the four newest windows: `letters`, `clock`, `closing` and `palette`
@@ -41,10 +44,13 @@ The tests ran twenty times on `windows-latest`, without other programs, the last
 - the build step of the Action next to 667 programs and 3432 libraries with borrowed names (`tests/calling.ps1`)
 - the Action from inside this repository: five calls with the results 1, 0, 0, 3 and 0, the last with arguments that PowerShell could take for commands, its picture, its report and the empty output
 - the build with Visual Studio, and `options.cmake`, `files.cmake`, `action.cmake` and `measure.cmake`
+- four windows of the planted program in one run (`windows`): one from the start, one behind a key, a key that does nothing, and one behind a greeting. Also with the Action, with the package, and with the witness that looks for harm
 - the package on a second machine that has no source and no build of it, with the commands of the README: the picture, the list, a saved walk, `--dismiss`, `--leave`, `--open`, `--wait` and the wrong inputs
 
 ## Not tried on Windows yet
 
+- a program that cannot be left even by ending it, with further windows behind it in the file. Only the test with stand-ins shows that they are not walked
+- a program that allows only one copy of itself, with several windows in one run. That the next start waits for the end of the last one is shown with stand-ins
 - what no planted window shows: a program or a window that takes seconds for each answer, more than 25 keys for `--open`, a focus that only Win32 knows, and everything that needs a very bad moment. The first two would cost about half a minute each
 - rule 17 as it is now, for controls that a program makes anew. A saved walk shows one of the faults behind it, but only the tests with stand-ins show that they are gone. A real list that scrolls and a toolbar that is drawn anew are still to be seen
 - an output that names the program after a real walk. It is refused before anything starts, and that is what the test shows
@@ -52,6 +58,21 @@ The tests ran twenty times on `windows-latest`, without other programs, the last
 ## Next
 
 The owner set new rules on 31 December. Main numbers come in order, 1.0.0, 2.0.0, 3.0.0, and each brings one large new feature that somebody who uses rsNoMouse notices. Corrections, checks, documents and changes of a number come out with a small number.
+
+### 2.0.0, a candidate: controls that get the focus without showing it
+
+Why this one. Somebody without a mouse is lost on such a control, and WCAG asks for a sign in 2.4.7. rsNoMouse already presses the keys and takes pictures.
+
+First it has to be shown that the pictures tell the two apart. Nothing of this has been tried:
+
+1. Planted windows: a button, a check box, a radio button, a box for text, a list, a link and a slider of Windows itself, and buttons that draw themselves, one with a frame for the focus, one with another color, and one with nothing.
+2. For each step from one control to the next, compare the picture before the key and after it in the rectangle of the new control and a few pixels around it. Do the same when the focus leaves it. A control is a case only if nothing changed there on the way in and on the way out, with Tab and with Shift+Tab.
+3. Known traps: the text cursor blinks, so one picture can miss it. `GetGUIThreadInfo` says whether there is one. Windows shows its frames only after the first key. Some programs fade them in, so one more look after a while is needed. A window that moves by itself says nothing. A control that is covered or off screen says nothing.
+4. It becomes a feature if no control of Windows itself is a case, the one with nothing is one, and three runs say the same. Otherwise another feature is needed, and the reason goes here.
+
+### 3.0.0, open
+
+A candidate is the order in which Tab goes through a window.
 
 ## Dates
 
@@ -68,4 +89,4 @@ The goal for wrong alarms: at most 1 in 10. If it is missed, the README prints t
 - damaged, empty, very large and hostile input for everything new that reads something
 - README, changelog and known limits up to date
 
-What the project does not have so far: a walk of a real program with 0.4.2 or later, and a measured rate of wrong alarms.
+What the project does not have so far: a walk of a real program with 0.4.2 or later, `--windows` with a real program among it, and a measured rate of wrong alarms.

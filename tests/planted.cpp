@@ -23,6 +23,7 @@
 // "planted clock" is "planted canvas" with the taskbar of a second screen over its lower edge, and that never stands still.
 // "planted closing" closes its window after the second Tab.
 // "planted palette" has a small window that belongs to it and one that does not. If somebody asks the second one for its keys, the title changes.
+// "planted opener" has a second window that Ctrl+E opens, with a button that Tab leaves out.
 // "planted couple" has two controls. The walk starts on the first, and the second never lets go.
 #ifndef UNICODE
 #define UNICODE
@@ -306,7 +307,8 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     minimizer = wcsstr(args, L"minimizer");
     const bool described = wcsstr(args, L"described");
     const bool ticks = wcsstr(args, L"clock"), closing = wcsstr(args, L"closing"), palette = wcsstr(args, L"palette"), couple = wcsstr(args, L"couple");
-    good |= couple || letters || closing || palette || described || locked || keep || welcome || visitor || asleep || wcsstr(args, L"loading");
+    const bool opener = wcsstr(args, L"opener");
+    good |= opener || couple || letters || closing || palette || described || locked || keep || welcome || visitor || asleep || wcsstr(args, L"loading");
     HWND first = add(L"BUTTON", L"Reachable", WS_TABSTOP | (commands ? WS_GROUP : 0), 10, 10);
     add(L"BUTTON", L"&Printed key", 0, 10, 80);
     add(L"BUTTON", L"Switched off", WS_TABSTOP | WS_DISABLED, 10, 115);
@@ -378,9 +380,26 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         beside(L"Palette", 60, top);
         stranger = beside(L"Stranger", 240, nullptr);
     }
+    if (opener) {
+        HMENU bar = CreateMenu(), file = CreatePopupMenu();
+        AppendMenuW(file, MF_STRING, 91, L"&Settings...\tCtrl+E");
+        AppendMenuW(file, MF_STRING, 92, L"E&xport...");
+        AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(file), L"&File");
+        SetMenu(top, bar);
+    }
     if (wcsstr(args, L"hang")) SetTimer(top, 1, 1000, nullptr);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {
+        if (opener && !other && m.message == WM_KEYDOWN && m.wParam == 'E' && GetKeyState(VK_CONTROL) < 0) {
+            other = show(L"Settings");
+            auto inside = [&](const wchar_t* text, DWORD style, int y) { return CreateWindowW(L"BUTTON", text, WS_CHILD | WS_VISIBLE | WS_GROUP | style, 20, y, 160, 24, other, nullptr, app, nullptr); };
+            const HWND apply = inside(L"Apply", WS_TABSTOP, 6);
+            inside(L"Close", WS_TABSTOP, 34);
+            inside(L"Forgotten setting", 0, 62);
+            SetFocus(apply);
+            continue;
+        }
+        if (opener && other && IsDialogMessageW(other, &m)) continue;
         const bool second = m.message == WM_KEYDOWN && m.wParam == VK_TAB && ++tabs == 2;
         if (asleep || !IsDialogMessageW(top, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
         if (second && locked) {

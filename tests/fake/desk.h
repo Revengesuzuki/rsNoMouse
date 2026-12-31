@@ -81,6 +81,7 @@ struct Desk {
     std::map<DWORD, Process> processes{{1, {false, true, true, 0x2000}}, {10, {}}};
     DWORD error = 0;                    // why a program does not start
     bool job = true, joins = true, killed = false, ended = false, resumed = false;
+    DWORD dying = 0;                    // so many looks the processes of the job take to end, once somebody ends them
     std::wstring line, file;
     std::set<std::wstring> files{L"C:\\here\\program.exe"}, folders;     // whole paths, small letters
     std::wstring path;
@@ -325,6 +326,7 @@ HANDLE CreateJobObjectW(void*, const wchar_t*) { if (!desk.job) return nullptr; 
 BOOL SetInformationJobObject(HANDLE, int, void* info, DWORD) { return static_cast<JOBOBJECT_EXTENDED_LIMIT_INFORMATION*>(info)->BasicLimitInformation.LimitFlags == JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE; }
 BOOL AssignProcessToJobObject(HANDLE, HANDLE) { return desk.joins; }
 BOOL TerminateJobObject(HANDLE, UINT) { desk.killed = true; return 1; }
+BOOL QueryInformationJobObject(HANDLE, int what, void* info, DWORD, DWORD*) { if (what != JobObjectBasicAccountingInformation) return 0; static_cast<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION*>(info)->ActiveProcesses = desk.killed && !desk.dying ? 0 : 2; if (desk.killed && desk.dying) desk.dying--; return 1; }
 BOOL TerminateProcess(HANDLE, UINT) { desk.ended = true; return 1; }
 BOOL IsProcessInJob(HANDLE h, HANDLE, BOOL* in) { *in = desk.processes[static_cast<Handle*>(h)->process].inJob; return 1; }
 std::wstring small(std::wstring s) { for (wchar_t& c : s) c = c == L'/' ? L'\\' : c >= L'A' && c <= L'Z' && &c != &s[0] ? wchar_t(c + 32) : c; return s; }

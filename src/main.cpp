@@ -3,6 +3,7 @@
 #include "json.h"
 #include "keys.h"
 #include "picture.h"
+#include "plan.h"
 #include "report.h"
 #ifdef _WIN32
 #include "../win/session.h"
@@ -43,6 +44,7 @@ R"(rsNoMouse walks a window with Tab and lists the controls that never get focus
   rsnomouse [options] -- program.exe [arguments]    start a program and walk its window
   rsnomouse [options] --replay file                 judge a saved walk again
 
+  --windows file    walk several windows, each with a new start of the program, see below
   --wait ms         time for the window to come up (default 3000)
   --open "keys"     press these first, for example "alt+t o" or "ctrl+f"
   --dismiss name    press this button first, for example "Skip" in a welcome dialog,
@@ -62,6 +64,10 @@ Exit code: 0 no new fault, 1 fault found, 2 something could not be checked,
 The file with accepted findings is JSON. Each entry has "verdict", "what" and "where"
 as in the report, and a "reason". A * in "what" and "where" stands for any text,
 and ** for a star.
+The file for --windows is JSON as well: {"format": 1, "windows": [{"name": "main"},
+{"name": "find", "open": "ctrl+f"}]}. Each window needs a "name". "open", "leave", "wait",
+and the lists "dismiss" and "arguments" do what the options do for this window alone, and
+"title" is what its title has to be. Files get the name: window.png becomes window-find.png.
 Keys are letters, digits, the comma, arrows as in "alt+down" and F1 to F24, with
 ctrl, alt and shift. Alt+F4 is refused.
 Enter, Space and Esc are never sent, and no button is pressed unless you name it.
@@ -172,7 +178,7 @@ static bool sameFile(const std::string& a, const std::string& b) {
 }
 
 static int run(const std::vector<std::string>& args) {
-    std::string replay, record, json, open, leave, known, fresh, picture;
+    std::string replay, record, json, open, leave, known, fresh, picture, windows;
     std::vector<std::string> program, dismiss;
     int wait = 3000;
     bool github = false;
@@ -191,7 +197,7 @@ static int run(const std::vector<std::string>& args) {
             continue;
         }
         std::string* to = a == "--replay" ? &replay : a == "--record" ? &record : a == "--json" ? &json : a == "--open" ? &open :
-            a == "--leave" ? &leave : a == "--accept" ? &known : a == "--accept-new" ? &fresh : a == "--picture" ? &picture : nullptr;
+            a == "--leave" ? &leave : a == "--accept" ? &known : a == "--accept-new" ? &fresh : a == "--picture" ? &picture : a == "--windows" ? &windows : nullptr;
         if (!to && a != "--wait") return wrong("unknown option " + a + " (see --help)");
         // A file with the name of the next option helps nobody. If it has to be, ./--name works.
         if (!given || args[i + 1].starts_with("--")) return wrong(a + " needs a value");
@@ -204,23 +210,7 @@ static int run(const std::vector<std::string>& args) {
     // Only the findings go to standard output. The report would end up behind anything else.
     if (picture == "-" || record == "-" || fresh == "-") return wrong((picture == "-" ? "--picture" : record == "-" ? "--record" : "--accept-new") + std::string(" needs the name of a file"));
     if (!known.empty() && !fresh.empty()) return wrong("--accept-new reads the file as well, leave out --accept");
-    // One would take the place of the other, and with it a saved walk or the reasons in a list.
-    const std::pair<const char*, const std::string*> files[] = {{"--replay", &replay}, {"--accept", &known}, {"--accept-new", &fresh}, {"--record", &record}, {"--picture", &picture}, {"--json", &json}};
-    for (size_t i = 0; i < std::size(files); i++) for (size_t k = i + 1; k < std::size(files); k++) {
-        const std::string &a = *files[i].second, &b = *files[k].second;
-        if (!a.empty() && !b.empty() && sameFile(a, b)) return wrong(std::string(files[i].first) + " and " + files[k].first + " name the same file");
-    }
-
-    // The program and the files it gets are somebody's work. A name in the wrong place must not cost them.
-    std::vector<std::string> theirs = program;
-#ifdef _WIN32
-    if (!program.empty()) if (const std::string found = programPath(program[0]); !found.empty()) theirs.push_back(found);
-#endif
-    for (const auto& [option, path] : files) if (path != &replay && path != &known && !path->empty()) for (const std::string& a : theirs) {
-        std::error_code e;
-        // Windows finds the program without its ending as well.
-        if (std::filesystem::equivalent(place(a), place(*path), e) || std::filesystem::equivalent(place(a + ".exe"), place(*path), e)) return wrong(std::string(option) + " names a file of the program, " + a);
-    }
+    if (!windows.empty() && (!open.empty() || !leave.empty() || !dismiss.empty())) return wrong("with --windows the keys and buttons stand in the file");
 
     auto read = [](const std::string& path, auto&& reader) {
         const auto text = load(path);
@@ -228,6 +218,38 @@ static int run(const std::vector<std::string>& args) {
         try { return reader(*text); }
         catch (const std::exception& e) { throw std::runtime_error(path + ": " + printable(e.what())); }
     };
+    // Without a plan there is one window, and it has no name.
+    std::vector<PlanWindow> plan(1);
+    if (!windows.empty()) plan = read(windows, readPlan);
+    else plan[0] = {"", open, leave, dismiss, {}, "", {}};
+    const bool several = !windows.empty();
+
+    // One would take the place of the other, and with it a saved walk or the reasons in a list.
+    struct File { const char* option; std::string path; bool input; };
+    std::vector<File> files;
+    auto file = [&](const char* option, const std::string& path, bool input) { if (!path.empty()) files.push_back({option, path, input}); };
+    for (const PlanWindow& w : plan) file("--replay", replay.empty() ? "" : fileFor(replay, w.name), true);
+    file("--windows", windows, true);
+    file("--accept", known, true);
+    file("--accept-new", fresh, false);
+    for (const PlanWindow& w : plan) file("--record", record.empty() ? "" : fileFor(record, w.name), false);
+    for (const PlanWindow& w : plan) file("--picture", picture.empty() ? "" : fileFor(picture, w.name), false);
+    file("--json", json, false);
+    for (size_t i = 0; i < files.size(); i++) for (size_t k = i + 1; k < files.size(); k++)
+        if (!(files[i].input && files[k].input && several) && sameFile(files[i].path, files[k].path)) return wrong(std::string(files[i].option) + " and " + files[k].option + " name the same file");
+
+    // The program and the files it gets are somebody's work. A name in the wrong place must not cost them.
+    std::vector<std::string> theirs = program;
+#ifdef _WIN32
+    if (!program.empty()) if (const std::string found = programPath(program[0]); !found.empty()) theirs.push_back(found);
+#endif
+    for (const PlanWindow& w : plan) theirs.insert(theirs.end(), w.arguments.begin(), w.arguments.end());
+    for (const File& f : files) if (!f.input) for (const std::string& a : theirs) {
+        std::error_code e;
+        // Windows finds the program without its ending as well.
+        if (std::filesystem::equivalent(place(a), place(f.path), e) || std::filesystem::equivalent(place(a + ".exe"), place(f.path), e)) return wrong(std::string(f.option) + " names a file of the program, " + a);
+    }
+
     // Before the walk, so that a typing error in the file does not cost one.
     std::vector<Accepted> accepted;
     bool starting = false;
@@ -238,19 +260,41 @@ static int run(const std::vector<std::string>& args) {
         if (!starting) accepted = read(path, readAccepted);
     }
 
-    Recording r;
+    std::vector<Recording> walks;
     if (!replay.empty()) {
         // A key that the walk would not have pressed shows only when it is followed.
-        r = read(replay, [](const std::string& text) { Recording walk = readRecording(text); follow(walk); return walk; });
+        for (const PlanWindow& w : plan) walks.push_back(read(fileFor(replay, w.name), [](const std::string& text) { Recording walk = readRecording(text); follow(walk); return walk; }));
     } else {
-        std::string refused;
-        auto keys = openingKeys(open, refused);
-        if (!keys) return wrong("--open does not send \"" + refused + "\"");
-        auto out = openingKeys(leave, refused);
-        if (!out) return wrong("--leave does not send \"" + refused + "\"");
-        if ((!open.empty() && keys->empty()) || (!leave.empty() && out->empty())) return wrong(std::string(keys->empty() && !open.empty() ? "--open" : "--leave") + " names no key");
+        std::vector<std::pair<std::vector<Chord>, std::vector<Chord>>> keys;
+        // All of them before the first window, so that a typing error in the last one does not cost the walks.
+        for (const PlanWindow& w : plan) {
+            const std::string at = several ? "window \"" + w.name + "\": \"" : "--";
+            std::string refused;
+            auto in = openingKeys(w.open, refused);
+            if (!in) return wrong(at + "open" + (several ? "\"" : "") + " does not send \"" + refused + "\"");
+            auto out = openingKeys(w.leave, refused);
+            if (!out) return wrong(at + "leave" + (several ? "\"" : "") + " does not send \"" + refused + "\"");
+            if ((!w.open.empty() && in->empty()) || (!w.leave.empty() && out->empty())) return wrong(at + (in->empty() && !w.open.empty() ? "open" : "leave") + (several ? "\"" : "") + " names no key");
+            keys.push_back({std::move(*in), std::move(*out)});
+        }
 #ifdef _WIN32
-        r = recordProgram(program, {wait, dismiss, *keys, *out, leave});
+        std::vector<std::vector<std::string>> commands(plan.size(), program);
+        for (size_t i = 0; i < plan.size(); i++) {
+            commands[i].insert(commands[i].end(), plan[i].arguments.begin(), plan[i].arguments.end());
+            checkCommand(commands[i]);
+        }
+        for (size_t i = 0; i < plan.size(); i++) {
+            const PlanWindow& w = plan[i];
+            if (several) std::fprintf(stderr, "rsnomouse: window %d of %d, %s\n", int(i + 1), int(plan.size()), w.name.c_str());
+            try { walks.push_back(recordProgram(commands[i], {w.wait.value_or(wait), w.dismiss, keys[i].first, keys[i].second, w.leave})); }
+            catch (const std::exception& e) {
+                if (!i) throw;
+                // The windows before this one have been walked, and their findings stay.
+                walks.emplace_back().program = walks[0].program;
+                walks.back().problem = printable(e.what());
+            }
+            if (picture.empty()) walks.back().shot = {};     // thirty large windows would fill the memory for nothing
+        }
 #else
         (void)wait;
         return wrong("walking a program needs Windows; --replay works here");
@@ -264,20 +308,34 @@ static int run(const std::vector<std::string>& args) {
         return text.size() <= maxJson;
     };
     // Two names can lead to one file in ways that show only when it is there, through a link to nothing for example.
-    std::vector<const std::pair<const char*, const std::string*>*> there;
-    auto own = [&](const std::string& path) {
-        const auto* mine = std::find_if(std::begin(files), std::end(files), [&](const auto& f) { return f.second == &path; });
-        for (const auto* f : there) if (path != "-" && sameFile(*f->second, path)) { lost = wrong(std::string(f->first) + " and " + mine->first + " name the same file, only " + f->first + " was written"); return false; }
-        there.push_back(mine);
+    std::vector<File> there;
+    auto own = [&](const char* option, const std::string& path) {
+        for (const File& f : there) if (path != "-" && sameFile(f.path, path)) { lost = wrong(std::string(f.option) + " and " + option + " name the same file, only " + f.option + " was written"); return false; }
+        there.push_back({option, path, false});
         return true;
     };
-    if (!record.empty()) if (const std::string walk = writeRecording(r); fits(walk, record) && own(record)) written(save(record, walk), record);
-    Report rep = judge(r);
-    accept(r, rep, accepted);
+    if (!record.empty()) for (size_t i = 0; i < plan.size(); i++) {
+        const std::string path = fileFor(record, plan[i].name);
+        if (const std::string walk = writeRecording(walks[i]); fits(walk, path) && own("--record", path)) written(save(path, walk), path);
+    }
+    std::vector<Report> plain, reps;     // without the list, and with it
+    for (const Recording& r : walks) plain.push_back(judge(r));
+    if (several) for (size_t i = 0; i < plan.size(); i++) checkPlace(plan, walks, i, plain[i]);
+    auto acceptNow = [&] { reps = plain; acceptAll(walks, reps, accepted); };
+    acceptNow();
     if (!fresh.empty()) {
         std::vector<Accepted> longer;
         int n = 0;
-        auto grow = [&] { longer = accepted; n = addAccepted(rep, longer); };
+        auto grow = [&] {
+            longer = accepted;
+            n = 0;
+            for (size_t i = 0; i < walks.size(); i++) {
+                // Two windows of a plan can show the same fault. The entry for the first covers the second.
+                Report rep = plain[i];
+                accept(walks[i], rep, longer);
+                n += addAccepted(rep, longer);
+            }
+        };
         grow();
         bool told = false;           // why there is no new list
         auto text = [&]() -> std::optional<std::string> {
@@ -287,8 +345,7 @@ static int run(const std::vector<std::string>& args) {
                 if (std::filesystem::exists(place(fresh), e)) if (std::vector<Accepted> now = read(fresh, readAccepted); starting || writeAccepted(now) != writeAccepted(accepted)) {
                     starting = false;
                     accepted = std::move(now);
-                    rep = judge(r);
-                    accept(r, rep, accepted);
+                    acceptNow();
                     grow();
                 }
             } catch (const std::exception& e) { lost = wrong(e.what()); told = true; return std::nullopt; }
@@ -297,24 +354,41 @@ static int run(const std::vector<std::string>& args) {
             if (told = !fits(list, fresh); told) return std::nullopt;
             return list;
         };
-        const bool saved = (!n && !starting) || (own(fresh) && written(replaceList(fresh, text), fresh) && !told);
+        const bool saved = (!n && !starting) || (own("--accept-new", fresh) && written(replaceList(fresh, text), fresh) && !told);
         if (saved) accepted = std::move(longer);
         if (saved && n) std::fprintf(stderr, "rsnomouse: %d new in %s, please add the reasons\n", n, fresh.c_str());
         else if (saved && starting) std::fprintf(stderr, "rsnomouse: no fault to accept, %s is an empty list\n", fresh.c_str());
-        rep = judge(r);
-        accept(r, rep, accepted);
+        acceptNow();
     }
-    if (!picture.empty()) {
-        const Image drawn = drawFindings(r, rep);
-        if (drawn.pixels.empty()) std::fputs("rsnomouse: no window, so no picture\n", stderr);
-        else if (own(picture)) written(save(picture, writePng(drawn)), picture);
+    if (!picture.empty()) for (size_t i = 0; i < plan.size(); i++) {
+        const std::string path = fileFor(picture, plan[i].name);
+        const Image drawn = drawFindings(walks[i], reps[i]);
+        if (drawn.pixels.empty()) std::fprintf(stderr, "rsnomouse: no window%s, so no picture\n", several ? (" for " + plan[i].name).c_str() : "");
+        else if (own("--picture", path)) written(save(path, writePng(drawn)), path);
     }
-    bool shown = json == "-" || print(textReport(r, rep));
-    if (github && json == "-") std::fputs(githubReport(r, rep).c_str(), stderr);
-    else if (github && shown) shown = print(githubReport(r, rep));
+    std::string text, notes, data;
+    std::vector<std::string> names;
+    for (size_t i = 0; i < plan.size(); i++) {
+        if (several) text += "=== " + plan[i].name + " ===\n";
+        text += textReport(walks[i], reps[i]);
+        if (several) text += "\n";
+        if (github) notes += githubReport(walks[i], reps[i]);
+        if (!json.empty()) data += several ? std::string(i ? ",\n" : "") + "{\"name\":" + quoteJson(plan[i].name) + "," + jsonReport(walks[i], reps[i]).substr(1) : jsonReport(walks[i], reps[i]);
+        names.push_back(plan[i].name);
+    }
+    if (several) {
+        const std::vector<std::string> missing = notInPlan(plan, walks);
+        text += planSummary(names, reps, missing);
+        std::string list;
+        for (const std::string& s : missing) list += (list.empty() ? "" : ",") + quoteJson(s);
+        data = "{\"exit\":" + std::to_string(exitCode(reps)) + ",\"notInPlan\":[" + list + "],\"windows\":[\n" + data + "]}\n";
+    }
+    bool shown = json == "-" || print(text);
+    if (github && json == "-") std::fputs(notes.c_str(), stderr);
+    else if (github && shown) shown = print(notes);
     written(shown, "the report to standard output");
-    if (!json.empty() && own(json)) written(save(json, jsonReport(r, rep)), json);
-    return lost ? lost : rep.exitCode();
+    if (!json.empty() && own("--json", json)) written(save(json, data), json);
+    return lost ? lost : exitCode(reps);
 }
 
 static int guarded(const std::vector<std::string>& args) {

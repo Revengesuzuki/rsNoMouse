@@ -6,7 +6,7 @@ rsNoMouse does that round for you. It starts the program, presses Tab until it i
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Your program starts. Tab is pressed until it is back where it began. Buttons that never got the focus are listed."></picture>
 
-> **State:** 0.4.5, fixes only. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
+> **State:** 1.0.0, with all windows of a program in one run. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
@@ -48,7 +48,7 @@ Five stops make six controls here because of the two radio buttons. Tab stops at
 
 ### Getting to the right window
 
-One run walks one window. These options lead to it:
+These options lead to the window you mean:
 
 | You want | Option |
 |---|---|
@@ -58,6 +58,41 @@ One run walks one window. These options lead to it:
 | more time to start | `--wait 8000`, in milliseconds |
 
 `rsnomouse --help` lists the rest.
+
+### All windows of a program in one run
+
+Most programs have more than one window, and the forgotten button is as often in the settings as in the main one. Write the windows into a file, for example `windows.json`:
+
+```json
+{"format": 1, "windows": [
+  {"name": "main"},
+  {"name": "find", "open": "ctrl+f", "title": "Find*"},
+  {"name": "settings", "open": "alt+t o", "dismiss": ["Skip"], "wait": 5000}
+]}
+```
+
+```
+rsnomouse --windows windows.json --picture window.png -- build\MyApp.exe
+```
+
+The program starts anew for each window, so one window cannot spoil the next. You get a report for each, pictures named `window-main.png` and `window-find.png`, one JSON file for all, and this at the end:
+
+```
+3 windows
+    main      no fault found
+    find      not checked
+    settings  1 fault
+
+In the menu, but not in this plan. Three dots mostly mean a window:
+    File > Export... (Alt+F E)
+```
+
+- `open`, `dismiss`, `leave` and `wait` do what the options do. `arguments` is a list that comes behind the arguments of the command line, for example to open another file.
+- `title` is what the title has to be, and `*` stands for any text. With another title the window is `not checked`. If the keys changed nothing and you would get the main window a second time, that is `not checked` too. For that the main window has to be in the file, as in the first line above.
+- The list of menu entries needs a menu bar of Windows itself, like the other keys that rsNoMouse reads. No entry is tried out.
+- The exit code is 1 if any window has a fault, and 2 if there is none but a window was not checked. One list of accepted findings serves all windows.
+- `--record walk.json` saves one walk for each window, and `--windows windows.json --replay walk.json` judges them again.
+- 30 windows at most. Each takes as long as a run of its own.
 
 ## What the words mean
 
@@ -95,7 +130,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build && cmake --build build --config Release
-      - uses: Revengesuzuki/rsNoMouse@v0.4.5
+      - uses: Revengesuzuki/rsNoMouse@v1.0.0
         with:
           program: build\Release\MyApp.exe
 ```
@@ -104,7 +139,7 @@ The Action builds rsNoMouse from its source first, so the runner needs CMake and
 
 The step fails when a fault is found or the window could not be checked. `unchecked: warn` lets the second case pass. A wrong input always fails. Each fault becomes an error annotation, an unfinished walk a warning and a doubt a notice. GitHub shows ten of each kind per step, the report on the summary page has all faults.
 
-The inputs `open`, `dismiss`, `leave`, `wait`, `accept` and `arguments` do what the options do; `dismiss` and `arguments` take one entry per line. The outputs are `result` (the exit code), `report` (the path of a JSON file) and `picture` (the path of the PNG). A path is empty if there is no such file.
+The inputs `windows`, `open`, `dismiss`, `leave`, `wait`, `accept` and `arguments` do what the options do; `dismiss` and `arguments` take one entry per line. The outputs are `result` (the exit code), `report` (the path of a JSON file) and `picture` (the path of the PNG, or one path per line with `windows`). A path is empty if there is no such file.
 
 [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example) is a small repository that uses the Action, with a window that passes and one with a forgotten button. No other project is known to use it yet.
 
@@ -185,6 +220,8 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 - Two runs with `--accept-new` can write to one list at the same time, the second waits for the first. If the first takes longer than a second for its part, for example with a very large file, entries of one of them can get lost.
 - Focus that gets lost after a button was pressed is not found.
 - A dialog that is open next to the window is named, but not walked.
+- A window that only a click or Enter opens cannot stand in a file for `--windows`, because rsNoMouse sends neither. Its walk needs a key, a menu entry with a letter, or an argument of the program.
+- If a program hangs so badly that it cannot be left after 35 seconds, the windows behind it in the file are `not checked`.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.
 - A saved walk that somebody made up can keep `--replay` busy for minutes. One of 24 MB, with 6000 controls whose names all have 4000 bytes, took 150 seconds. No program with such names is known.
 - Not tried: Windows 10, Windows on ARM, high contrast, several screens, right-to-left windows.

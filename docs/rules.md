@@ -83,6 +83,7 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | keys that are never sent | `keys`: `openingKeys` | `tests`: "keys that may open a window" |
 | the program that starts | `screen`: `findProgram`; `session`: `batchLine`, `prepareConsole` | `screen`: "which file a name stands for"; `session`: "only the file that was found is started"; `tests/search.cmake` on Windows |
 | the list of accepted findings | `main`: `replaceList` | `tests/files.cmake` |
+| several windows | `plan`: `readPlan`, `checkPlace`, `notInPlan`; `accept`: `acceptAll`; `session`: `recordProgram`; `screen`: `stop` | `tests`: "a plan is read, and a wrong one says where", "keys that did nothing do not count as a second window", "two keys that lead to the same place count once", "menu entries with three dots that no window of the plan opens", "one list for several windows"; `session`: "the program is gone before the next one starts", "a program that cannot be left lets no other window be walked"; `tests/plan.cmake`, and `tests/windows.cmake` on Windows |
 | the window in front | `session`: `go` | `session`: "another program in front gets no key", "the keys that open a window, and the button to press first" |
 
 The exit code 3 of `main.cpp`, for wrong options and for files that cannot be read or written, is held by `tests/options.cmake` and `tests/files.cmake`. That an output is not the program itself is held by `tests/search.cmake` as well, on Windows.

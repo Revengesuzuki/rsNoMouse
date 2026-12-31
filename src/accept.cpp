@@ -80,7 +80,10 @@ std::string writeAccepted(const std::vector<Accepted>& list) {
     return s;
 }
 
-void accept(const Recording& r, Report& rep, const std::vector<Accepted>& list) {
+bool fits(std::string_view pattern, std::string_view text) { return matches(pattern, text); }
+
+// Marks the entries that covered something, and says for each idle one which it is.
+static void accept(const Recording& r, Report& rep, const std::vector<Accepted>& list, std::vector<bool>& used, std::vector<size_t>& idle) {
     std::vector<int> left;
     std::vector<size_t> order;
     for (const Accepted& a : list) { order.push_back(left.size()); left.push_back(a.count); }
@@ -98,6 +101,7 @@ void accept(const Recording& r, Report& rep, const std::vector<Accepted>& list) 
         const Accepted& a = list[i];
         if (!left[i] || a.verdict != f.verdict || !matches(a.what, f.what) || !matches(a.where, f.where)) continue;
         left[i]--;
+        used[i] = true;
         f.was = f.verdict;
         f.verdict = Verdict::Accepted;
         f.reason = a.reason;
@@ -105,7 +109,35 @@ void accept(const Recording& r, Report& rep, const std::vector<Accepted>& list) 
     sortFindings(rep.findings);
     if (!rep.complete || r.elements.empty()) return;
     const std::string window = describe(r.elements[0]);
-    for (size_t i = 0; i < list.size(); i++) if (left[i] == list[i].count && sameWindow(list[i].where, window)) rep.idle.push_back(std::string(verdictName(list[i].verdict)) + " " + list[i].what);
+    for (size_t i = 0; i < list.size(); i++) if (left[i] == list[i].count && sameWindow(list[i].where, window)) {
+        rep.idle.push_back(std::string(verdictName(list[i].verdict)) + " " + list[i].what);
+        idle.push_back(i);
+    }
+}
+
+void accept(const Recording& r, Report& rep, const std::vector<Accepted>& list) {
+    std::vector<bool> used(list.size());
+    std::vector<size_t> idle;
+    accept(r, rep, list, used, idle);
+}
+
+void acceptAll(const std::vector<Recording>& all, std::vector<Report>& reps, const std::vector<Accepted>& list) {
+    std::vector<bool> used(list.size());
+    std::vector<std::vector<size_t>> idle(reps.size());
+    for (size_t i = 0; i < reps.size(); i++) accept(all[i], reps[i], list, used, idle[i]);
+    // A walk that was not finished may be the one that needs the entry. One that read nothing could have been any window.
+    for (size_t i = 0; i < reps.size(); i++) if (!reps[i].complete) {
+        const std::string window = all[i].elements.empty() ? "" : describe(all[i].elements[0]);
+        for (size_t k = 0; k < list.size(); k++) if (window.empty() || sameWindow(list[k].where, window)) used[k] = true;
+    }
+    for (size_t i = 0; i < reps.size(); i++) {
+        std::vector<std::string> kept;
+        for (size_t k = 0; k < idle[i].size(); k++) if (!used[idle[i][k]]) {
+            kept.push_back(std::move(reps[i].idle[k]));
+            used[idle[i][k]] = true;     // said once
+        }
+        reps[i].idle = std::move(kept);
+    }
 }
 
 int addAccepted(const Report& rep, std::vector<Accepted>& list) {

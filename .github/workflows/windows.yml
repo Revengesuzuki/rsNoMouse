@@ -57,7 +57,7 @@ jobs:
           name: rsnomouse-windows-x64
           path: out
           retention-days: 3
-      - run: Copy-Item build/Release/planted.exe, tests/example.json (New-Item -ItemType Directory subject)
+      - run: Copy-Item build/Release/planted.exe, tests/example.json, tests/windows.json (New-Item -ItemType Directory subject)
         shell: pwsh
       - uses: actions/upload-artifact@v6
         with:
@@ -114,15 +114,23 @@ jobs:
             `"$(New-Item ran-4.txt)`" & echo ran > ran-5.txt
           dismiss: |
             "$(New-Item ran-6.txt)" ::error::not a command
+      - id: several
+        if: ${{ !cancelled() && inputs.action }}
+        continue-on-error: true
+        uses: ./
+        with:
+          program: build/Release/planted.exe
+          windows: tests/windows.json
       - if: ${{ !cancelled() && inputs.action }}
         env:
-          SEEN: ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }} ${{ steps.good.outcome }} ${{ steps.good.outputs.result }} ${{ steps.known.outcome }} ${{ steps.known.outputs.result }} ${{ steps.typo.outcome }} ${{ steps.typo.outputs.result }} ${{ steps.quotes.outcome }} ${{ steps.quotes.outputs.result }}
+          SEEN: ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }} ${{ steps.good.outcome }} ${{ steps.good.outputs.result }} ${{ steps.known.outcome }} ${{ steps.known.outputs.result }} ${{ steps.typo.outcome }} ${{ steps.typo.outputs.result }} ${{ steps.quotes.outcome }} ${{ steps.quotes.outputs.result }} ${{ steps.several.outcome }} ${{ steps.several.outputs.result }}
+          PICTURES: ${{ steps.several.outputs.picture }}
           PICTURE: ${{ steps.faults.outputs.picture }}
           REPORT: ${{ steps.faults.outputs.report }}
           NOTHING: ${{ steps.typo.outputs.report }}
         run: |
           "the action gave: $env:SEEN"
-          if ($env:SEEN -ne 'failure 1 success 0 success 0 failure 3 success 0' -or (Get-ChildItem -Recurse -Filter ran-*.txt) -or $env:NOTHING -or -not (Test-Path $env:PICTURE) -or -not (Test-Path $env:REPORT)) { exit 1 }
+          if ($env:SEEN -ne 'failure 1 success 0 success 0 failure 3 success 0 failure 1' -or @($env:PICTURES -split '\n' | Where-Object { Test-Path $_ }).Count -ne 4 -or (Get-ChildItem -Recurse -Filter ran-*.txt) -or $env:NOTHING -or -not (Test-Path $env:PICTURE) -or -not (Test-Path $env:REPORT)) { exit 1 }
         shell: pwsh
       - if: ${{ !cancelled() && inputs.subjects != '' && steps.tests.outcome != 'skipped' }}
         run: ./tests/field.ps1 build/Release/rsnomouse.exe build/Release/menukeys.exe build/Release/dialogs.exe
@@ -158,6 +166,7 @@ jobs:
           New-Item -ItemType Directory build, tests | Out-Null
           Copy-Item ../subject/planted.exe build/MyApp.exe
           Copy-Item ../subject/example.json tests
+          Copy-Item ../subject/windows.json .
           $app = (Get-FileHash build/MyApp.exe).Hash
           $script:bad = 0
           function Try-It([int]$wanted, [string]$text, [string[]]$with) {
@@ -176,11 +185,12 @@ jobs:
           Try-It 0 'ctrl+m leads out' @('--leave', 'ctrl+m', '--', 'build\MyApp.exe', 'keeper')
           Try-It 2 'opened a menu' @('--open', 'alt+f', '--', 'build\MyApp.exe', 'menu')
           Try-It 0 'no fault found' @('--wait', '8000', '--', 'build\MyApp.exe', 'good')
+          Try-It 1 '4 windows' @('--windows', 'windows.json', '--wait', '1500', '--', 'build\MyApp.exe')
           Try-It 3 'cannot find the program' @('--', 'build\Missing.exe')
           Try-It 3 'names a file of the program' @('--json', 'build\MyApp.exe', '--', 'build\MyApp.exe')
           if ((Get-FileHash build/MyApp.exe).Hash -ne $app) { '::error::the program was changed'; $bad++ }
           $files = (Get-ChildItem -File -Recurse | Sort-Object Name).Name -join ' '
-          if ($files -ne 'accepted.json example.json LICENSE MyApp.exe NOTICE rsnomouse.exe walk.json window.png') { "::error::files now: $files"; $bad++ }
+          if ($files -ne 'accepted.json example.json LICENSE MyApp.exe NOTICE rsnomouse.exe walk.json window.png windows.json') { "::error::files now: $files"; $bad++ }
           if (Get-Process MyApp -ErrorAction Ignore) { '::error::a program was left running'; $bad++ }
           exit [int]($bad -gt 0)
         shell: pwsh

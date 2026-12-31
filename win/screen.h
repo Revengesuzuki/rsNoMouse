@@ -43,7 +43,7 @@ public:
     bool missing() const { return missing_; }    // it did not start because there is no such file
     bool owns(HWND w);
     HWND mainWindow();
-    void stop();                     // may be called from another thread
+    void stop();                     // and waits until they are gone, five seconds at most. May be called from another thread
 private:
     HANDLE job_ = nullptr, process_ = nullptr;
     bool missing_ = false;

@@ -2,6 +2,17 @@
 
 The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
+## 1.0.0, 31 December 2026
+
+**All windows of a program in one run.** Until now one run walked one window, and whoever wanted to check the settings and the search as well had to write a command for each and put the results together.
+
+- `--windows file` walks the windows that a JSON file names, each with a new start of the program and with its own keys, buttons, waiting time and arguments. There is a report for each window and a summary, one exit code, one JSON file, one list of accepted findings, and a picture and a saved walk per window.
+- If the keys for a window changed nothing, it is `not checked` and does not count as a second clean window. With `"title"` the file can also say which window it has to be.
+- The summary names the menu entries with three dots that no window in the file opens. So you see what nobody has checked yet.
+- The next start waits until the program from the window before has ended, five seconds at most. Many programs look for a first copy of themselves.
+- The Action has the input `windows`. Its output `picture` has one path per line then.
+- Nothing changes without `--windows`: the options, the exit codes and the files are those of 0.4.5.
+
 ## 0.4.5, 31 December 2026
 
 Fixes only, no new options. This code was out for a few hours as 3.0.0 and 3.0.1. Those two releases are withdrawn, so a workflow that names one of them needs `v0.4.5` instead.

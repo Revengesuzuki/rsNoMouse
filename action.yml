@@ -7,6 +7,9 @@ inputs:
   arguments:
     description: Arguments for the program, one per line
     default: ''
+  windows:
+    description: File with several windows to walk in one step, each with a new start of the program
+    default: ''
   open:
     description: Keys that open the window you want, for example ctrl+f
     default: ''
@@ -33,7 +36,7 @@ outputs:
     description: Path of the findings as JSON, empty if there is none
     value: ${{ steps.walk.outputs.report }}
   picture:
-    description: Path of a PNG of the window with the findings marked
+    description: Path of a PNG of the window with the findings marked. With several windows one path per line
     value: ${{ steps.walk.outputs.picture }}
 runs:
   using: composite
@@ -65,6 +68,7 @@ runs:
         DISMISS: ${{ inputs.dismiss }}
         LEAVE: ${{ inputs.leave }}
         KEYS: ${{ inputs.open }}
+        WINDOWS: ${{ inputs.windows }}
         WAIT: ${{ inputs.wait }}
         ACCEPT: ${{ inputs.accept }}
         UNCHECKED: ${{ inputs.unchecked }}
@@ -75,18 +79,20 @@ runs:
         $program = if (Test-Path -LiteralPath $env:PROGRAM) { (Resolve-Path -LiteralPath $env:PROGRAM).Path } else { $env:PROGRAM }
         $all = @('--github', '--json', $report, '--picture', $picture, '--wait', $env:WAIT)
         if ($env:ACCEPT) { $all += '--accept', $env:ACCEPT }
+        if ($env:WINDOWS) { $all += '--windows', $env:WINDOWS }
         if ($env:KEYS) { $all += '--open', $env:KEYS }
         if ($env:LEAVE) { $all += '--leave', $env:LEAVE }
-        foreach ($name in $env:DISMISS -split '\r?\n' | Where-Object { $_ }) { $all += '--dismiss', $name }
+        foreach ($button in $env:DISMISS -split '\r?\n' | Where-Object { $_ }) { $all += '--dismiss', $button }
         $all += '--', $program
         $all += @($env:ARGUMENTS -split '\r?\n' | Where-Object { $_ })
         $text = @(& $env:TOOL @all)
         $code = $LASTEXITCODE
         $text
         @('~~~~text') + @($text | Where-Object { $_ -notlike '::*' }) + '~~~~' | Add-Content $env:GITHUB_STEP_SUMMARY
-        if (-not (Test-Path $picture)) { $picture = '' }
+        $pictures = @(Get-ChildItem "$name*.png" | ForEach-Object FullName)
         if (-not (Test-Path $report)) { $report = '' }
         if ($code -eq 3) { Write-Output '::error title=rsNoMouse::An input is wrong, or a file could not be read or written, see the log' }
-        "result=$code", "report=$report", "picture=$picture" | Add-Content $env:GITHUB_OUTPUT
+        # Add-Content would end the lines with CR LF, and GitHub keeps the CR as a part of every path but the last.
+        [IO.File]::AppendAllText($env:GITHUB_OUTPUT, ((@("result=$code", "report=$report", 'picture<<end-of-pictures') + $pictures + 'end-of-pictures') -join "`n") + "`n")
         if ($code -eq 2 -and $env:UNCHECKED -eq 'warn') { exit 0 }
         exit $code

@@ -69,6 +69,7 @@ Desk desk;
 std::mutex lock;
 std::condition_variable changed;
 bool hangs = false, stopped = false, ended = false, began = false;
+bool clings = false;                    // ending the program does not help either
 std::atomic<bool> silence{false};
 
 HWND window(std::string title, std::vector<CONTROLTYPEID> types) {
@@ -101,7 +102,7 @@ HWND start() {
     {
         std::unique_lock<std::mutex> hold(lock);
         if (began) changed.wait(hold, [] { return ended; }); // the thread of the walk before
-        hangs = stopped = ended = began = silence = false;
+        hangs = stopped = ended = began = clings = silence = false;
     }
     desk = {};
     return desk.front = window("Main", {edit, button, button, button});
@@ -270,7 +271,7 @@ int Tree::focused(std::vector<Node>& known) {
     std::unique_lock<std::mutex> hold(lock);
     if (hangs) {
         silence = true;
-        changed.wait(hold, [] { return stopped; });
+        changed.wait(hold, [] { return stopped && !clings; });
         throw std::runtime_error("the program is gone");
     }
     HWND w = desk.read;
@@ -836,4 +837,36 @@ TEST("the focus goes through two other controls first") {
     };
     const Run run = walk();
     CHECK(run.r.steps[0].uia == 1 && run.rep.exitCode() == 0);
+}
+
+TEST("the program is gone before the next one starts") {
+    start();
+    CHECK(walk().r.problem.empty() && stopped);
+    start();
+    desk.onText = [] { throw std::runtime_error("no memory"); };
+    try { recordProgram({"program.exe"}, {}); } catch (const std::exception&) {}
+    CHECK(stopped);
+}
+
+TEST("a command is refused before anything starts") {
+    const auto said = [](std::vector<std::string> command) { start(); try { checkCommand(command); } catch (const std::exception& e) { return std::string(e.what()); } return std::string(); };
+    CHECK(said({"a.exe", "b&c"}) == "" && said({"go.bat", "a"}) == "");
+    CHECK(said({"go.bat", "a", "b&c"}).starts_with("a batch file does not get \"b&c\"") && said({"none.exe"}) == "cannot find the program none.exe");
+    CHECK(!began && desk.line.empty());
+}
+
+// The last one, because nothing is walked in this process any more after it.
+TEST("a program that cannot be left lets no other window be walked") {
+    start();
+    desk.onTab = [] { if (desk.tabs == 2) { std::lock_guard<std::mutex> hold(lock); hangs = clings = true; } };
+    CHECK(recordProgram({"bin/program.exe"}, {}).problem == "the program stopped answering Windows for 20 seconds" && stopped);
+    // The first walk still waits, so the made-up desk is left alone.
+    const size_t keysBefore = desk.sent.size();
+    desk.line.clear();
+    const Recording next = recordProgram({"bin/program.exe"}, {});
+    CHECK(next.problem == "not walked, because the program of an earlier window hangs and could not be left" && next.program == "program.exe");
+    CHECK(desk.line.empty() && desk.sent.size() == keysBefore && judge(next).exitCode() == 2);
+    // It comes back in the end. The window after it is still not walked.
+    { std::unique_lock<std::mutex> hold(lock); clings = false; changed.notify_all(); changed.wait(hold, [] { return ended; }); }
+    CHECK(recordProgram({"program.exe"}, {}).problem == next.problem && desk.line.empty() && desk.sent.size() == keysBefore);
 }
