@@ -133,6 +133,7 @@ Use test data. Moving the focus can have effects: it can select a radio button, 
 - It presses no button, except the ones you name with `--dismiss`.
 - It looks at the front window before every key and sends nothing if that is another one. It then goes back to your window and starts again, once.
 - The program and everything it started are closed at the end, without saving.
+- A program that you name without its folder is taken from the current folder, from the folders of Windows or from `PATH`. If there is one here and another one elsewhere, nothing starts and the message names the other. `.\MyApp.exe` is always the one here.
 - It writes only the files you name. If one of them is the program itself or a file that you pass to it, it stops with exit code 3 and writes nothing.
 - The picture shows whatever the window shows. Look at it before you pass it on.
 

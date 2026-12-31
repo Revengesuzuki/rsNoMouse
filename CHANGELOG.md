@@ -6,6 +6,11 @@ All versions so far are early versions. The numbers on wrong alarms are in the [
 
 Fixes only, no new options.
 
+- A program that was named without its folder could be another one with the same name. Windows looks into the folder of rsNoMouse first and then into the current one, so a file left there, for example in a folder for downloads, was started in place of the real program. The folder of rsNoMouse does not count any more. If the current folder and Windows or `PATH` both have one, nothing starts, and the exit code is 3.
+- Libraries of Windows with a borrowed name in the folder of rsNoMouse were loaded. They come from Windows only now.
+- With `--accept-new List.json --json list.json` the findings took the place of the new list, because Windows makes one file of the two names. That is refused with exit code 3 now.
+- The console kept the code page of rsNoMouse after it had ended, and other programs could print wrong letters there. It gets its own back.
+- `./go.bat` did not start. A batch file is started with the `cmd.exe` of Windows now, and an argument that `cmd.exe` could take for a second command is refused.
 - If the first of several `--leave` keys brought up another window, the next one went to that window. Now nothing is sent there.
 - `--accept-new` replaced a list that was there but could not be read, and the reasons in it were lost. It ends with exit code 3 now.
 - A program that does not exist ends with exit code 3. It was 2 before, so `unchecked: warn` in the Action hid a typing error.
