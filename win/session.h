@@ -20,6 +20,8 @@ Recording recordProgram(const std::vector<std::string>& command, const Options& 
 
 std::string toUtf8(const wchar_t* s);
 std::wstring toWide(const std::string& s);
+bool sameName(const std::wstring& a, const std::wstring& b);     // small and capital letters are the same, as in the names of files
+std::string programPath(const std::string& name);                 // the file that would start, empty when that is not clear
 unsigned prepareConsole();         // gives the code page from before
 void leaveConsole(unsigned before);   // the console belongs to the user, and other programs print to it as well
 

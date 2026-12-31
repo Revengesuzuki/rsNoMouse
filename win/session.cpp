@@ -29,6 +29,11 @@ std::wstring toWide(const std::string& s) {
     if (n > 1) MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), n);
     return out;
 }
+bool sameName(const std::wstring& a, const std::wstring& b) { return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL; }
+std::string programPath(const std::string& name) {
+    std::wstring other;
+    return toUtf8(screen::findProgram(toWide(name), other).c_str());
+}
 unsigned prepareConsole() {
     // Libraries come from Windows only. Otherwise one with a borrowed name next to rsNoMouse would do, in the folder for downloads for example.
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
