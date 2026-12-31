@@ -73,10 +73,10 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 
 | What | Code | Tests |
 |---|---|---|
-| unreachable | `judge`: `cannotFocus`, `one`; `walk`: `follow` | `tests`: "a control that says it can take focus is only unsure", "a window where Tab reaches everything" |
+| unreachable | `judge`: `cannotFocus`, `one`; `walk`: `follow` | `tests`: "a control that says it can take focus is only unsure", "a window where Tab reaches everything", "Shift+Tab does not come round" |
 | trap | `walk`: `follow`; `judge`: `stuck` | `tests`: "Ctrl+Tab gets out of an editor", "an editor that types a tab is not called a trap" |
 | no name | `judge`: `names` | `tests`: "names", "a nameless link around a text" |
-| arrow keys | `judge`: `judgeMissed` | `tests`: "a toolbar is one line", "radio buttons" |
+| arrow keys | `judge`: `judgeMissed` | `tests`: "a toolbar is one line", "radio buttons", "two radio groups right in one dialog" |
 | accepted | `accept`: `accept` | `tests`: "accepted findings" |
 | not checked | `judge`: `run`; `session`: `go` | `tests`: "an interrupted walk never blames a control", "Tab does nothing", "walks that end in some other way"; `whole`: "a program with higher rights"; `session`: "a list of controls that cannot be read" |
 | exit codes | `judge`: `exitCode`; `report`: `textReport`; `session`: `recordProgram` | `tests`: "an interrupted walk never blames a control", "a control that swallows Tab is a trap", "a report to the letter"; `session`: "programs that do not start, and windows that do not come" |

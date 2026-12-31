@@ -6,12 +6,12 @@ rsNoMouse opens a window of a Windows program, walks it with Tab and Shift+Tab, 
 
 | Verdict | Meaning | Exit code |
 |---|---|---|
-| unreachable | Tab and Shift+Tab finished a full round and never got there, and the control says it is no Tab stop or cannot take focus | 1 |
+| unreachable | Tab and Shift+Tab finished a full round and never got there, and the control says it is no Tab stop or cannot take focus. If Shift+Tab gets stuck on its way round, the control is "unsure" | 1 |
 | trap | Tab, Shift+Tab and Ctrl+Tab all leave focus in place while other controls wait, Tab typed nothing, and the place is a known kind of control | 1 |
 | no name | got focus, but has an empty name and no help text or text inside | 1 |
 | unsure | only one piece of evidence, or a likely other way | 0, listed. 2 if Tab stays in that control, because the walk ends there |
 | other key | not reached by Tab, but an access key or shortcut is declared, a menu entry sends the same command, or Enter or Esc does it in a dialog; the key was not tried. Also an editor that keeps Tab and lets it go after the keys of `--leave`, and those were pressed | 0, listed |
-| arrow keys | member of a toolbar, tab strip, list or dialog group; arrows were not tried. If Tab stops at one button of a radio group, the others count as reached and are not listed | 0, listed |
+| arrow keys | member of a toolbar, tab strip, list or dialog group; arrows were not tried. If Tab stops at one button of a radio group, the others count as reached and are not listed. Where the arrow keys of a dialog are known (rule 19), they tell its groups apart, otherwise everything with the same parent is one group. A group without a stop gets one line | 0, listed |
 | accepted | a fault that the user put on a list with a reason | 0, listed |
 | not checked | menu open, focus lost, empty tree, window closed or too large, program running as administrator, limit of time or keys | 2 |
 
