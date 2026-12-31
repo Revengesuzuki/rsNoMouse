@@ -824,3 +824,32 @@ Looking for large files after that showed that the delete character took six tim
 What was not tried: two runs that write one list at the same moment. The later one can lose the entries of the other.
 
 182 tests in `tests`, 29 in `session`, 27 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. On Windows 33 of 34 passed on `a999323`, and the red one was the window of `docs/action-example`: the arrow keys led to its forgotten button, so rsNoMouse was right and the example was not. It took two more runs until the groups were right, and then 34 of 34 passed on `18517be`. On Linux nine of ten did, `options` failed as before.
+
+## What the owner allowed, and `judge.cpp` in the full checks, 31 December, afternoon
+
+The owner wants nothing on the list of open work left out. So `src/judge.cpp` and `tests/options.cmake` were changed, for the first time since 26 December. Each fault was shown with a failing test first.
+
+- `options` runs for a user without rights now. It did so on Linux here and on the machine of GitHub.
+- Clang builds everything without a warning.
+- `dialog()`, `stuck()` and the parts of Windows' file dialog follow the rules, as described in `PLAN.md` until today. A control that keeps Tab after every other Tab stop had the focus is "unsure" and not a "trap". One saved walk got a new trap from this change on 26 December. Whether it was a real one could not be looked up, because no walk is at hand any more: the machine that had them is gone, and GitHub has deleted its copies. So the more careful word was taken.
+- For the same reason the new `judge.cpp` has not been compared with any saved walk. What replaces it is 60000 random windows, judged by the old and the new code. 6302 of them differ, and every kind of difference comes from today's changes.
+- The two scripts of the Action ran with PowerShell on Linux, with stand-ins for CMake and for the program: 58 checks of arguments, exit codes, outputs and the summary, none failed. GitHub's way to start such a script turns every exit code that is not 0 into 1, so only the output `result` tells a 2 from a 3.
+
+**Two runs, one list.** Two runs with `--accept-new list.json` at the same moment: in 385 of 400 pairs one took the entries of the other out of the list. Both could also have picked the same name for the new file. The new file is made only if nothing has its name now, and the list is read again after that, so the second run waits. In 2000 pairs nothing was lost, and nothing in 60 rounds with four runs each of the Windows program under Wine.
+
+**The tenth check**, now with `judge.cpp`, found two faults there:
+
+- If Shift+Tab got stuck and Tab did not, the report said that both had made a full round. A control that Tab left out was "unreachable" on half of the evidence that the rule asks for. It is "unsure" now.
+- Two radio groups right in one Windows dialog have the same parent. If Tab entered one of them, the other counted as reached. The arrow keys of the dialog tell them apart now, where they are known.
+
+The run on Windows found a third one, in the code from an hour before: Windows makes the file behind a link to nothing, although it was told to make a new one only.
+
+**The eleventh** found a sentence in the README that was no longer true: "judged again with the rules of today". **The twelfth**, with 30000 made-up dialogs whose radio groups were known beforehand, found that two groups without any stop shared one line, so the second one was not named.
+
+**The thirteenth**, on the final code, found nothing: 150000 plausible windows in which it was known what Tab reaches, 60000 dialogs with radio groups, 40000 random windows with seven rules that every report has to keep, 120000 damaged files, 480 runs with a failing call for a file, 500 pairs of runs with one list, both files in `win` read once more, cppcheck, and all tests with the address checks. In the plausible windows no reachable control was called unreachable, no trap was wrong, and nothing out of reach went without a line. The old code said nothing about 1785 stuck controls in 198316 such windows.
+
+**The fourteenth**, on the same code, found nothing either. 6000 random windows ran through both files in `win` and the verdicts together: controls that never let go, that come up late, that change their name or their id. No key went to another window, every handle was given back, the program was always closed, the saved walk said the same as the live one, and no reachable control was called unreachable. The README, the rules and `--help` were read against today's changes, and 246 names of code, tests, links and headings in the documents were looked up.
+
+What was not tried: the new rules on a real program.
+
+`3197061` passed all ten tests on Linux, `options` among them, and all 35 on Windows, with the trial of the Action and the package on a second machine. Of the two runs on Windows before it one was red, for the link above and for a mistake in the new test.
