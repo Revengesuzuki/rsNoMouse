@@ -53,6 +53,22 @@ The tests ran twenty times on `windows-latest`, without other programs, the last
 
 The owner set new rules on 31 December. Main numbers come in order, 1.0.0, 2.0.0, 3.0.0, and each brings one large new feature that somebody who uses rsNoMouse notices. Corrections, checks, documents and changes of a number come out with a small number.
 
+### 1.0.0: all windows of a program in one run
+
+Why this one. Faults sit in dialogs at least as often as in the main window: of 31 dialogs taken from the source code of other programs, `unreachable` came up 70 times, 55 of them right, while 43 main windows that were not picked for it gave none. But one run walked one window. Whoever wanted the settings as well wrote a command for each, put exit codes and files together by hand, and saw nowhere which windows nobody had looked at.
+
+What it does: `--windows file`, described in the README. Decisions on the way:
+
+- The program starts anew for each window. That takes longer, but closing a window would need Esc or Enter, and rsNoMouse sends neither.
+- The plan is written by hand. The menu is only read to name what is missing in it. To try out the entries would be dangerous, because one of them may delete or send something.
+- Keys that changed nothing give `not checked`. Otherwise the main window would be checked twice, and the report would look as if the settings were fine.
+- After a program that cannot be left even by ending it, no further window is walked. The walk that still waits could come back and press keys in the wrong window.
+
+### Ideas for 2.0.0 and 3.0.0, not decided
+
+- 2.0.0: controls that get the focus without showing it. Somebody without a mouse is lost there, WCAG asks for it in 2.4.7, and the walk already takes pictures. It has to be shown first that the pictures tell the two apart.
+- 3.0.0: open. The order in which Tab goes through a window is a candidate.
+
 ## Dates
 
 7 January 2027, 0:00 is the goal. A date does not loosen what stands below. What is not ready by then is written down here.
