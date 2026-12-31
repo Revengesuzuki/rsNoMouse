@@ -27,6 +27,11 @@ template <class T> struct Com {
     explicit operator bool() const { return p != nullptr; }
 };
 
+// The file behind the name of a program. A name without a folder is looked for where Windows keeps its programs and in PATH.
+// If one in the current folder has it as well, nobody knows which is meant, and "other" is the one from elsewhere.
+std::wstring findProgram(const std::wstring& name, std::wstring& other);     // empty when there is none, or when it is not clear
+std::wstring systemFolder();
+
 // A program we started, with its children. A job object makes sure they all end with us.
 class Program {
 public:
@@ -34,12 +39,14 @@ public:
     ~Program();
     Program(const Program&) = delete;
     Program& operator=(const Program&) = delete;
-    bool start(const std::wstring& commandLine, std::string& error);
+    bool start(const std::wstring& file, const std::wstring& commandLine, std::string& error);     // the whole path of the file, Windows is not to look for it
+    bool missing() const { return missing_; }    // it did not start because there is no such file
     bool owns(HWND w);
     HWND mainWindow();
     void stop();                     // may be called from another thread
 private:
     HANDLE job_ = nullptr, process_ = nullptr;
+    bool missing_ = false;
 };
 
 // Calls into a program that hangs never come back. Whoever waits for us can ask how long we have been quiet.
@@ -105,6 +112,7 @@ public:
     int press(HWND w, const std::wstring& name);
 private:
     Com<IUIAutomationElement> focus();
+    int madeAnew(IUIAutomationElement* e, const std::vector<int>& old, int place, const std::vector<Node>& list);
     std::vector<int> id(IUIAutomationElement* e);
     Node describe(IUIAutomationElement* e, int parent);
     void walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node>& out, bool onlyNew = false);
@@ -115,8 +123,10 @@ private:
     Com<IUIAutomationTreeWalker> walker_;
     std::map<std::vector<int>, int> index_;
     HWND top_ = nullptr;             // the window that was read last
+    int read_ = 0;                   // so many elements it had then, the rest of the list came later
     ULONGLONG deadline_ = 0;
     bool cut_ = false, many_ = false;
+    bool restless_ = false;          // the program gives out a new id with every question
 };
 
 }

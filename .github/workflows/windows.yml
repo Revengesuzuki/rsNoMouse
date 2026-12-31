@@ -49,6 +49,13 @@ jobs:
           name: rsnomouse-windows-x64
           path: out
           retention-days: 3
+      - run: Copy-Item build/Release/planted.exe, tests/example.json (New-Item -ItemType Directory subject)
+        shell: pwsh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: subject
+          path: subject
+          retention-days: 1
       - id: faults
         if: ${{ !cancelled() && inputs.action }}
         continue-on-error: true
@@ -88,9 +95,11 @@ jobs:
         env:
           SEEN: ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }} ${{ steps.good.outcome }} ${{ steps.good.outputs.result }} ${{ steps.known.outcome }} ${{ steps.known.outputs.result }} ${{ steps.typo.outcome }} ${{ steps.typo.outputs.result }}
           PICTURE: ${{ steps.faults.outputs.picture }}
+          REPORT: ${{ steps.faults.outputs.report }}
+          NOTHING: ${{ steps.typo.outputs.report }}
         run: |
           "the action gave: $env:SEEN"
-          if ($env:SEEN -ne 'failure 1 success 0 success 0 failure 3' -or -not (Test-Path $env:PICTURE)) { exit 1 }
+          if ($env:SEEN -ne 'failure 1 success 0 success 0 failure 3' -or $env:NOTHING -or -not (Test-Path $env:PICTURE) -or -not (Test-Path $env:REPORT)) { exit 1 }
         shell: pwsh
       - if: ${{ !cancelled() && inputs.subjects != '' && steps.tests.outcome != 'skipped' }}
         run: ./tests/field.ps1 build/Release/rsnomouse.exe build/Release/menukeys.exe build/Release/dialogs.exe
@@ -102,3 +111,53 @@ jobs:
           path: ${{ runner.temp }}/walks
           retention-days: 1
           if-no-files-found: ignore
+  # The package on a machine that has neither the source nor a build, with the commands of the README.
+  package:
+    needs: screen
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: rsnomouse-windows-x64
+          path: rsnomouse
+      - uses: actions/download-artifact@v6
+        with:
+          name: subject
+          path: subject
+      - run: |
+          Set-Location rsnomouse
+          $files = (Get-ChildItem | Sort-Object Name).Name -join ' '
+          if ($files -ne 'LICENSE NOTICE rsnomouse.exe') { "::error::in the package: $files"; exit 1 }
+          # A user may not have the runtime of Visual Studio, and this machine does.
+          $inside = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$PWD/rsnomouse.exe"))
+          if ($inside -match '(?i)(vcruntime|msvcp)[0-9_]+\.dll|api-ms-win-crt') { "::error::it needs $($Matches[0])"; exit 1 }
+          New-Item -ItemType Directory build, tests | Out-Null
+          Copy-Item ../subject/planted.exe build/MyApp.exe
+          Copy-Item ../subject/example.json tests
+          $app = (Get-FileHash build/MyApp.exe).Hash
+          $script:bad = 0
+          function Try-It([int]$wanted, [string]$text, [string[]]$with) {
+            $out = (& .\rsnomouse @with 2>&1 | Out-String)
+            "> rsnomouse $with`n$out(exit code $LASTEXITCODE)"
+            if ($LASTEXITCODE -ne $wanted -or -not $out.Contains($text)) { "::error::rsnomouse $with gave $LASTEXITCODE, expected $wanted and '$text'"; $script:bad++ }
+          }
+          Try-It 0 'rsnomouse ' @('--version')
+          Try-It 0 '--accept-new' @('--help')
+          Try-It 1 'unreachable  Button "Reset"' @('--replay', 'tests/example.json')
+          Try-It 1 'Button "Forgotten"' @('--picture', 'window.png', '--', 'build\MyApp.exe', 'faults')
+          Try-It 0 'please add the reasons' @('--accept-new', 'accepted.json', '--', 'build\MyApp.exe', 'faults')
+          Try-It 0 'accepted' @('--accept', 'accepted.json', '--record', 'walk.json', '--', 'build\MyApp.exe', 'faults')
+          Try-It 1 'Button "Forgotten"' @('--replay', 'walk.json')
+          Try-It 0 'Pressed "Got it"' @('--dismiss', 'Got it', '--', 'build\MyApp.exe', 'welcome')
+          Try-It 0 'ctrl+m leads out' @('--leave', 'ctrl+m', '--', 'build\MyApp.exe', 'keeper')
+          Try-It 2 'opened a menu' @('--open', 'alt+f', '--', 'build\MyApp.exe', 'menu')
+          Try-It 0 'no fault found' @('--wait', '8000', '--', 'build\MyApp.exe', 'good')
+          Try-It 3 'cannot find the program' @('--', 'build\Missing.exe')
+          Try-It 3 'names a file of the program' @('--json', 'build\MyApp.exe', '--', 'build\MyApp.exe')
+          if ((Get-FileHash build/MyApp.exe).Hash -ne $app) { '::error::the program was changed'; $bad++ }
+          $files = (Get-ChildItem -File -Recurse | Sort-Object Name).Name -join ' '
+          if ($files -ne 'accepted.json example.json LICENSE MyApp.exe NOTICE rsnomouse.exe walk.json window.png') { "::error::files now: $files"; $bad++ }
+          if (Get-Process MyApp -ErrorAction Ignore) { '::error::a program was left running'; $bad++ }
+          exit [int]($bad -gt 0)
+        shell: pwsh

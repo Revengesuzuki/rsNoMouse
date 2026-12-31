@@ -14,7 +14,10 @@
 using screen::Node;
 
 static wchar_t letter(const std::wstring& accessKey) {
-    for (auto c = accessKey.rbegin(); c != accessKey.rend(); ++c) if (*c < 128 && std::iswalnum(*c)) return wchar_t(std::towlower(*c));
+    for (auto c = accessKey.rbegin(); c != accessKey.rend(); ++c) {
+        if (*c >= 128) return 0; // --open does not send it, and what stands in front of it is "Alt"
+        if (std::iswalnum(*c)) return wchar_t(std::towlower(*c));
+    }
     return 0;
 }
 static std::string ascii(const std::wstring& s) {
@@ -34,7 +37,8 @@ int wmain(int argc, wchar_t** argv) {
     screen::Program program;
     screen::Tree tree;
     std::string error;
-    if (!program.start(line, error) || !tree.open(error)) { std::printf("# %s\n", error.c_str()); return 1; }
+    std::wstring elsewhere;
+    if (!program.start(screen::findProgram(argv[2], elsewhere), line, error) || !tree.open(error)) { std::printf("# %s\n", error.c_str()); return 1; }
     Sleep(DWORD(_wtoi(argv[1])));
     HWND main = program.mainWindow();
     if (!main || !screen::bringToFront(main)) { std::puts("# no window in front"); return 1; }

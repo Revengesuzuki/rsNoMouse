@@ -12,6 +12,7 @@
 #include <chrono>
 #include <future>
 #include <memory>
+#include <stdexcept>
 #include <thread>
 
 namespace nomouse {
@@ -28,10 +29,20 @@ std::wstring toWide(const std::string& s) {
     if (n > 1) MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), n);
     return out;
 }
-void prepareConsole() {
-    SetConsoleOutputCP(CP_UTF8);
-    SetProcessDPIAware();            // or the rectangles of the program would be scaled
+bool sameName(const std::wstring& a, const std::wstring& b) { return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL; }
+std::string programPath(const std::string& name) {
+    std::wstring other;
+    return toUtf8(screen::findProgram(toWide(name), other).c_str());
 }
+unsigned prepareConsole() {
+    // Libraries come from Windows only. Otherwise one with a borrowed name next to rsNoMouse would do, in the folder for downloads for example.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+    SetProcessDPIAware();            // or the rectangles of the program would be scaled
+    const UINT before = GetConsoleOutputCP();
+    SetConsoleOutputCP(CP_UTF8);
+    return before;
+}
+void leaveConsole(unsigned before) { if (before) SetConsoleOutputCP(before); }
 
 namespace {
 
@@ -47,6 +58,25 @@ std::wstring quoted(const std::wstring& a) {
         out += c;
     }
     return out.append(slashes * 2, L'\\') + L"\"";
+}
+
+std::string lowerEnding(const std::wstring& file) {
+    std::string out = file.size() < 4 ? "" : toUtf8(file.substr(file.size() - 4).c_str());
+    for (char& c : out) if (c >= 'A' && c <= 'Z') c = char(c + 32);
+    return out;
+}
+
+// A batch file is for cmd.exe. Windows would start that by itself, but "./go.bat" did not work that way.
+// cmd.exe reads the whole line again. Nothing goes in that it could take for another command.
+std::wstring batchLine(const std::wstring& cmd, const std::wstring& file, const std::vector<std::string>& command) {
+    std::wstring line = quoted(cmd) + L" /d /s /c \"\"" + file + L"\"";
+    for (size_t i = 0; i < command.size(); i++) {
+        const std::wstring a = i ? toWide(command[i]) : file;
+        if (a.find_first_of(i ? L"\"%&|<>^\r\n" : L"%") != std::wstring::npos)
+            throw std::runtime_error("a batch file does not get \"" + toUtf8(a.c_str()) + "\", because Windows could run a part of it as a command");
+        if (i) line += L" " + quoted(a);
+    }
+    return line + L"\"";
 }
 
 WORD code(const std::string& k) {
@@ -105,7 +135,8 @@ public:
             if (!program_.owns(window_)) return "another program came to the front after the opening keys";
             r_.sameWindow = window_ == first;
         }
-        if (screen::elevatedAbove(window_)) return "the program runs with higher rights, Windows does not pass our keys to it";
+        // A window that has just closed belongs to nobody. That is looked at below.
+        if (screen::elevatedAbove(window_) && IsWindow(window_)) return "the program runs with higher rights, Windows does not pass our keys to it";
         std::string trouble = readTree();
         if (!IsWindow(window_)) {
             // A greeting or a loading window makes room for the real one. Look for that, once.
@@ -119,11 +150,8 @@ public:
         r_.leave = o_.leaveText;
         bool again = false, recalled = false, woken = false;
         const ULONGLONG end = GetTickCount64() + 90000;
-        // A window that changes by itself tells us nothing when it changes after a key.
         screen::Shot before = screen::shoot(window_);
-        Sleep(700);
-        const int moving = screen::differences(before, screen::shoot(window_));
-        const bool quiet = moving >= 0 && moving < enough;
+        quiet_ = holdsStill(before);
         fillPicture(before);
         r_.start = look(Key::None);
         if (r_.sameWindow && r_.start.menu) return "";       // the keys opened a menu and picked nothing
@@ -133,9 +161,14 @@ public:
             const HWND front = GetForegroundWindow();
             if (!recalled && ((k != Key::None && front != window_) || (!r_.steps.empty() && r_.steps.back().away))) {
                 recalled = true;
-                if (recall(front)) { if (std::string e = restart(); !e.empty()) return e; continue; }
+                const HWND earlier = window_;
+                if (recall(front)) {
+                    if (std::string e = restart(window_ != earlier); !e.empty()) return e;
+                    continue;
+                }
             }
             if (k == Key::None) {
+                if (!IsWindow(window_)) r_.notes.push_back("The window closed during the walk.");
                 // Some programs take keys only after they have been left and entered once.
                 const bool dead = asleep();
                 if (woken && !dead) r_.notes.push_back("Tab did nothing until the window had been left and entered again. Somebody who starts it without a mouse has to do the same.");
@@ -146,18 +179,25 @@ public:
                 continue;
             }
             if (GetTickCount64() > end) { r_.cut = "the walk took longer than 90 seconds"; return ""; }
+            // Reading the text and the picture can take a while, so the front window is looked at before and after it.
+            std::optional<int> length;
+            if (GetForegroundWindow() == window_) {
+                length = tree_.focusedTextLength();
+                if (quiet_) before = screen::shoot(window_);
+            }
             // The only place where a walk key is sent, right after making sure who gets it.
             if (GetForegroundWindow() != window_) { Step s; s.key = k; s.away = true; r_.steps.push_back(s); continue; }
-            auto length = tree_.focusedTextLength();
-            if (quiet) before = screen::shoot(window_);
             const ULONGLONG sent = GetTickCount64();
-            int from = r_.steps.empty() ? r_.start.uia : r_.steps.back().uia;
-            if (k == Key::Leave) for (const Chord& c : o_.leave) { send(c); Sleep(100); }
+            const Step last = r_.steps.empty() ? r_.start : r_.steps.back();
+            // The first of several keys may already bring up another window.
+            if (k == Key::Leave) for (const Chord& c : o_.leave) { if (GetForegroundWindow() != window_) break; send(c); Sleep(100); }
             else screen::press(codes(k));
             Step s = settle(k);
             s.ms = int(GetTickCount64() - sent);
-            if (!s.away && s.uia == from && length) if (auto after = tree_.focusedTextLength()) s.typed = *after - *length;
-            if (!s.away && s.uia == from && quiet) if (int d = screen::differences(before, screen::shoot(window_)); d >= 0) s.drawn = d >= enough;
+            // Where UI Automation says nothing, Win32 knows whether the focus went on.
+            const bool stayed = !s.away && s.uia == last.uia && focusOf(r_, s) == focusOf(r_, last);
+            if (stayed && length) if (auto after = tree_.focusedTextLength()) s.typed = *after - *length;
+            if (stayed && quiet_) if (int d = screen::differences(before, screen::shoot(window_)); d >= 0) s.drawn = d >= enough;
             r_.steps.push_back(s);
             // Some pages are filled in only when they are used. Read again and start over, once.
             if (!again && r_.elements.back().late) {
@@ -171,16 +211,28 @@ private:
     static constexpr const char* gone = "the window closed before its controls were read";
     static constexpr int enough = 40;            // pixels, more than a blinking text cursor
 
+    // A window that changes by itself tells us nothing when it changes after a key.
+    bool holdsStill(const screen::Shot& first) const {
+        Sleep(700);
+        const int moving = screen::differences(first, screen::shoot(window_));
+        return moving >= 0 && moving < enough;
+    }
+
     static void send(const Chord& c) {
+        screen::alive(); // each key takes a while, and many of them are no hanging program
         std::vector<WORD> v;
         for (const std::string& k : c.keys) v.push_back(code(k));
         screen::press(v);
     }
 
-    std::string restart() {
+    std::string restart(bool other = false) {
         r_.steps.clear();
-        if (std::string e = readTree(); !e.empty()) return e;
-        fillPicture(screen::shoot(window_));
+        std::string e = readTree();
+        if (!IsWindow(window_)) return gone;
+        if (!e.empty()) return e;
+        const screen::Shot now = screen::shoot(window_);
+        if (other) quiet_ = holdsStill(now); // after the reading, a new window needs a moment to settle
+        fillPicture(now);
         r_.start = look(Key::None);
         return "";
     }
@@ -225,7 +277,7 @@ private:
             if (ours) r_.leave.clear();
             return true;
         }
-        const std::string who = screen::titleOf(other);
+        const std::string who = other == window_ ? "" : screen::titleOf(other); // it may be gone already
         for (int i = 0; i < 30 && GetForegroundWindow() != window_; i++) { screen::alive(); Sleep(100); }
         if (!IsWindow(window_) || !IsWindowVisible(window_)) {
             HWND now = GetForegroundWindow();
@@ -293,7 +345,7 @@ private:
         r_.title = toUtf8(text);
         GetClassNameW(window_, text, 512);
         r_.className = toUtf8(text);
-        RECT w;
+        RECT w{};
         GetWindowRect(window_, &w);
         r_.window = box(w);
         const auto menu = screen::menuOf(window_);
@@ -339,6 +391,7 @@ private:
     }
 
     Step look(Key k) {
+        screen::alive(); // one key takes several looks, and a slow program still answers
         Step s;
         s.key = k;
         size_t known = nodes_.size();
@@ -348,7 +401,8 @@ private:
         s.strange = f == -2;
         GUITHREADINFO g{};
         g.cbSize = sizeof g;
-        if (GetGUIThreadInfo(GetWindowThreadProcessId(window_, nullptr), &g)) {
+        // For a window that has just closed there is no thread, and Windows would answer for the one in front.
+        if (const DWORD thread = GetWindowThreadProcessId(window_, nullptr); thread && GetGUIThreadInfo(thread, &g)) {
             s.menu = (g.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE)) != 0;
             for (size_t i = 0; g.hwndFocus && i < nodes_.size(); i++) if (nodes_[i].window == g.hwndFocus) { s.win32 = int(i); break; }
         }
@@ -375,6 +429,7 @@ private:
     screen::Tree tree_;
     std::vector<screen::Node> nodes_;
     HWND window_ = nullptr;
+    bool quiet_ = false; // the window does not change by itself
 };
 
 }
@@ -384,12 +439,21 @@ Recording recordProgram(const std::vector<std::string>& command, const Options& 
     struct Work { Recording r; screen::Program program; };
     auto work = std::make_shared<Work>();
     Recording& r = work->r;
-    std::wstring line;
-    for (const std::string& a : command) line += (line.empty() ? L"" : L" ") + quoted(toWide(a));
+    std::wstring other, file = screen::findProgram(toWide(command[0]), other), line;
+    if (!other.empty()) throw std::runtime_error("there is a program named " + command[0] + " in this folder and another one, " + toUtf8(other.c_str()) + ". Say which one with its folder, .\\" + command[0] + " is the one here");
+    if (file.empty()) throw std::runtime_error("cannot find the program " + command[0]);
+    if (const std::string ending = lowerEnding(file); ending == ".bat" || ending == ".cmd") {
+        const std::wstring cmd = screen::systemFolder() + L"\\cmd.exe";
+        line = batchLine(cmd, file, command);
+        file = cmd;
+    } else for (const std::string& a : command) line += (line.empty() ? L"" : L" ") + quoted(toWide(a));
     size_t slash = command[0].find_last_of("/\\");
     r.program = slash == std::string::npos ? command[0] : command[0].substr(slash + 1);
     const std::string name = r.program;
-    if (!work->program.start(line, r.problem)) return r;
+    if (!work->program.start(file, line, r.problem)) {
+        if (work->program.missing()) throw std::runtime_error("cannot find the program " + command[0]);
+        return r;
+    }
     screen::alive();
     std::promise<void> done;
     auto finished = done.get_future();

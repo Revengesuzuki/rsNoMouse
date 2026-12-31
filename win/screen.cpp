@@ -15,9 +15,62 @@
 
 namespace screen {
 
+// Some programs report places far beyond any screen, and the difference of two of them can be too large for a LONG.
+static long long wide(const RECT& r) { return (long long)r.right - r.left; }
+static long long high(const RECT& r) { return (long long)r.bottom - r.top; }
+
 static std::atomic<ULONGLONG> lastSign{0};
 void alive() { lastSign = GetTickCount64(); }
-ULONGLONG quietFor() { return GetTickCount64() - lastSign; }
+ULONGLONG quietFor() {
+    const ULONGLONG last = lastSign; // before the clock, or a sign in between would make the difference wrap round
+    return GetTickCount64() - last;
+}
+
+static bool isFile(const std::wstring& path) {
+    const DWORD a = GetFileAttributesW(path.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+static std::wstring whole(const std::wstring& path) {
+    std::wstring out(GetFullPathNameW(path.c_str(), 0, nullptr, nullptr), L'\0');
+    out.resize(out.empty() ? 0 : GetFullPathNameW(path.c_str(), DWORD(out.size()), out.data(), nullptr));
+    return out;
+}
+// Windows takes a name without an ending for the one with .exe.
+static std::wstring programAt(const std::wstring& path) {
+    const bool ending = path.find(L'.', path.find_last_of(L"\\/:") + 1) != std::wstring::npos;
+    for (const bool plain : {ending, !ending}) if (const std::wstring p = plain ? path : path + L".exe"; isFile(p)) return whole(p);
+    return L"";
+}
+std::wstring systemFolder() {
+    wchar_t text[MAX_PATH] = L"";
+    return std::wstring(text, std::min<UINT>(GetSystemDirectoryW(text, MAX_PATH), MAX_PATH));
+}
+std::wstring findProgram(const std::wstring& name, std::wstring& other) {
+    other.clear();
+    if (name.find_first_of(L"\\/:") != std::wstring::npos) return programAt(name);
+    const std::wstring here = programAt(L".\\" + name);
+    wchar_t windows[MAX_PATH] = L"";
+    std::vector<std::wstring> places{systemFolder(), std::wstring(windows, std::min<UINT>(GetWindowsDirectoryW(windows, MAX_PATH), MAX_PATH))};
+    std::wstring path(GetEnvironmentVariableW(L"PATH", nullptr, 0), L'\0');
+    path.resize(path.empty() ? 0 : GetEnvironmentVariableW(L"PATH", path.data(), DWORD(path.size())));
+    for (size_t at = 0; at < path.size();) {
+        const size_t end = std::min(path.find(L';', at), path.size());
+        std::wstring place = path.substr(at, end - at);
+        std::erase(place, L'"');
+        // Anything else, a dot for example, would be the current folder again.
+        if ((place.size() > 2 && place[1] == L':' && (place[2] == L'\\' || place[2] == L'/')) || place.starts_with(L"\\\\")) places.push_back(place);
+        at = end + 1;
+    }
+    for (const std::wstring& place : places) {
+        const std::wstring found = place.empty() ? L"" : programAt(place + L"\\" + name);
+        if (found.empty()) continue;
+        if (here.empty()) return found;
+        if (CompareStringOrdinal(here.c_str(), -1, found.c_str(), -1, TRUE) == CSTR_EQUAL) break;
+        other = found;
+        return L"";
+    }
+    return here;
+}
 
 void Program::stop() { if (job_) TerminateJobObject(job_, 0); }
 Program::~Program() {
@@ -25,7 +78,7 @@ Program::~Program() {
     if (process_) CloseHandle(process_);
 }
 
-bool Program::start(const std::wstring& commandLine, std::string& error) {
+bool Program::start(const std::wstring& file, const std::wstring& commandLine, std::string& error) {
     job_ = CreateJobObjectW(nullptr, nullptr);
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
     limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -34,8 +87,9 @@ bool Program::start(const std::wstring& commandLine, std::string& error) {
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
     std::wstring line = commandLine;
-    if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) {
+    if (!CreateProcessW(file.c_str(), line.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) {
         DWORD e = GetLastError();
+        missing_ = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND;
         error = e == ERROR_ELEVATION_REQUIRED ? "the program asks for administrator rights" : "the program did not start (Windows error " + std::to_string(e) + ")";
         return false;
     }
@@ -59,23 +113,24 @@ bool Program::owns(HWND w) {
 }
 
 HWND Program::mainWindow() {
-    struct Search { Program* self; HWND best; long long area; } s{this, nullptr, 0};
+    struct Search { Program* self; HWND best; double area; } s{this, nullptr, 0};
     EnumWindows([](HWND w, LPARAM p) -> BOOL {
         auto& find = *reinterpret_cast<Search*>(p);
         RECT r;
         if (!IsWindowVisible(w) || IsIconic(w) || !GetWindowRect(w, &r) || !find.self->owns(w)) return TRUE;
-        long long area = (long long)(r.right - r.left) * (r.bottom - r.top);
+        const double area = double(wide(r)) * double(high(r));
         if (area > find.area) { find.area = area; find.best = w; }
         return TRUE;
     }, reinterpret_cast<LPARAM>(&s));
     return s.best;
 }
 
+// Whoever does not let us look counts as higher.
 static DWORD rights(HANDLE process) {
     HANDLE token;
-    if (!OpenProcessToken(process, TOKEN_QUERY, &token)) return 0;
+    if (!OpenProcessToken(process, TOKEN_QUERY, &token)) return MAXDWORD;
     BYTE buffer[128];
-    DWORD size = 0, level = 0;
+    DWORD size = 0, level = MAXDWORD;
     if (GetTokenInformation(token, TokenIntegrityLevel, buffer, sizeof buffer, &size)) {
         PSID sid = reinterpret_cast<TOKEN_MANDATORY_LABEL*>(buffer)->Label.Sid;
         level = *GetSidSubAuthority(sid, DWORD(*GetSidSubAuthorityCount(sid) - 1));
@@ -155,11 +210,14 @@ Shot shoot(HWND w) {
     }
     DeleteDC(memory);
     ReleaseDC(nullptr, screen);
-    // The bottom of a tall window lies under the taskbar. That is not the program's, and its clock changes.
-    HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr);
-    RECT b;
-    if (bar && IsWindowVisible(bar) && GetWindowRect(bar, &b) && (GetWindowLongPtrW(bar, GWL_EXSTYLE) & WS_EX_TOPMOST) && !(GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST))
-        nomouse::cover(s.pixels, s.w, s.h, {int(b.left) - s.x, int(b.top) - s.y, int(b.right - b.left), int(b.bottom - b.top)});
+    // The bottom of a tall window lies under the taskbar. That is not the program's, and its clock changes. Every further screen can have a bar of its own.
+    if (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST) return s;
+    for (const wchar_t* name : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"})
+        for (HWND bar = FindWindowExW(nullptr, nullptr, name, nullptr); bar; bar = FindWindowExW(nullptr, bar, name, nullptr)) {
+            RECT b;
+            if (IsWindowVisible(bar) && GetWindowRect(bar, &b) && (GetWindowLongPtrW(bar, GWL_EXSTYLE) & WS_EX_TOPMOST))
+                nomouse::cover(s.pixels, s.w, s.h, {int(b.left) - s.x, int(b.top) - s.y, int(b.right - b.left), int(b.bottom - b.top)});
+        }
     return s;
 }
 
@@ -195,6 +253,9 @@ void press(const std::vector<WORD>& keys) {
     SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
 }
 
+// towupper knows only A to Z here, and menus have other letters too.
+static wchar_t capital(wchar_t c) { return wchar_t(reinterpret_cast<DWORD_PTR>(CharUpperW(reinterpret_cast<wchar_t*>(DWORD_PTR(c))))); }
+
 static void readMenu(HMENU menu, const std::wstring& path, const std::wstring& keys, int depth, std::vector<Entry>& out) {
     struct Line { std::wstring name, shortcut; wchar_t letter; UINT state; };
     std::vector<Line> lines;
@@ -206,7 +267,7 @@ static void readMenu(HMENU menu, const std::wstring& path, const std::wstring& k
         Line l{L"", L"", 0, GetMenuState(menu, UINT(i), MF_BYPOSITION)};
         for (const wchar_t* c = text; *c; c++) {
             if (*c == L'\t') { l.shortcut = c + 1; break; }
-            if (*c == L'&' && c[1]) { c++; if (*c != L'&' && !l.letter) l.letter = wchar_t(std::towupper(*c)); }
+            if (*c == L'&' && c[1]) { c++; if (*c != L'&' && !l.letter) l.letter = capital(*c); }
             l.name += *c;
         }
         if (l.letter) uses[l.letter]++;
@@ -372,7 +433,7 @@ void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node
 static bool covered(HWND w, HWND top) {
     RECT r;
     if (!GetWindowRect(w, &r)) return false;
-    HWND seen = WindowFromPoint({r.left + (r.right - r.left) / 2, r.top + (r.bottom - r.top) / 2});
+    HWND seen = WindowFromPoint({LONG(r.left + wide(r) / 2), LONG(r.top + high(r) / 2)});
     if (!seen || GetAncestor(seen, GA_ROOT) != top) return false;
     return seen != w && !IsChild(w, seen) && !IsChild(seen, w);
 }
@@ -384,6 +445,8 @@ void Tree::addChildWindows(HWND top, std::vector<Node>& out) {
     for (size_t i = 0; i < out.size(); i++) if (out[i].window) known.emplace(out[i].window, int(i));
     for (HWND w : children) {
         if (known.count(w) || !IsWindowVisible(w)) continue;
+        if (GetTickCount64() > deadline_) { cut_ = true; return; }
+        alive();
         int parent = 0;
         for (HWND p = GetAncestor(w, GA_PARENT); p && p != top; p = GetAncestor(p, GA_PARENT))
             if (auto it = known.find(p); it != known.end()) { parent = it->second; break; }
@@ -418,7 +481,8 @@ void Tree::addDialogKeys(HWND top, std::vector<Node>& out) {
     std::set<HWND> parents;
     for (size_t i = 1; i < out.size(); i++) if (out[i].window) {
         known.emplace(out[i].window, int(i));
-        if (!out[i].tabStop.value_or(true)) parents.insert(GetAncestor(out[i].window, GA_PARENT));
+        // A dialog in front of the window is on the list as well. Its neighbours on the desktop are other programs.
+        if (!out[i].tabStop.value_or(true) && GetAncestor(out[i].window, GA_ROOT) != out[i].window) parents.insert(GetAncestor(out[i].window, GA_PARENT));
     }
     auto ask = [](HWND w, UINT m) {
         alive();
@@ -480,6 +544,8 @@ bool Tree::read(HWND w, std::vector<Node>& out) {
     out.clear();
     index_.clear();
     cut_ = many_ = false;
+    read_ = 0;
+    restless_ = false;
     top_ = w;
     deadline_ = GetTickCount64() + 15000;
     Com<IUIAutomationElement> root;
@@ -487,6 +553,7 @@ bool Tree::read(HWND w, std::vector<Node>& out) {
     walk(root.p, -1, 0, out);
     if (!cut_ && !out.empty()) addChildWindows(w, out);
     if (!cut_ && !out.empty()) addDialogKeys(w, out);
+    read_ = int(out.size());
     return !cut_;
 }
 
@@ -497,7 +564,66 @@ static std::wstring withoutKey(const Node& n) {
     return n.name;
 }
 
+static bool alike(const Node& a, const Node& b) { return a.type == b.type && a.className == b.className && a.automationId == b.automationId && withoutKey(a) == withoutKey(b); }
+
+// Did the program throw one of these away and make it again, as when a toolbar is drawn anew? -1 if not, or if it could be several.
+// The old one has to be gone, and everything around the new one has to look the same, neighbours included, up to something that stayed.
+// For one in the same place it is enough that what they stand in looks the same.
+int Tree::madeAnew(IUIAutomationElement* e, const std::vector<int>& old, int place, const std::vector<Node>& list) {
+    // The new one and what is around it. A place is -1 for something that the list does not know by its id.
+    struct Level { std::vector<Node> now; std::vector<int> places; size_t at = 0; };
+    std::vector<Level> levels;
+    std::vector<int> mine = id(e);
+    Com<IUIAutomationElement> parent;
+    walker_->GetParentElement(e, parent.put());
+    int stayed = -1;
+    for (int up = 0; parent && stayed < 0 && up < 60; up++) {
+        Level l;
+        bool found = false;
+        Com<IUIAutomationElement> child;
+        walker_->GetFirstChildElementBuildCache(parent.p, wants_.p, child.put());
+        for (int i = 0; child && i < 1000; i++) {
+            alive();
+            const std::vector<int> key = id(child.p);
+            if (key == mine) { l.at = l.now.size(); found = true; }
+            const auto it = index_.find(key);
+            l.places.push_back(it == index_.end() ? -1 : it->second);
+            l.now.push_back(describe(child.p, 0));
+            Com<IUIAutomationElement> next;
+            walker_->GetNextSiblingElementBuildCache(child.p, wants_.p, next.put());
+            child = std::move(next);
+        }
+        if (!found) return place;
+        levels.push_back(std::move(l));
+        mine = id(parent.p);
+        if (const auto it = index_.find(mine); it != index_.end()) stayed = it->second;
+        Com<IUIAutomationElement> next;
+        walker_->GetParentElement(parent.p, next.put());
+        parent = std::move(next);
+    }
+    auto same = [&](int i, bool neighbours) {
+        if (stayed < 0 || i >= read_) return false;                  // nobody knows what was around those that came after the reading
+        for (const Level& l : levels) {
+            const int above = list[size_t(i)].parent;
+            std::vector<int> before;
+            for (int k = above + 1; k < read_; k++) if (list[size_t(k)].parent == above) before.push_back(k);
+            if (above < 0 || (neighbours && std::find(l.places.begin(), l.places.end(), i) != l.places.end())) return false;
+            // A list may have scrolled by some rows, so only the part that both have is compared.
+            const size_t was = size_t(std::find(before.begin(), before.end(), i) - before.begin()), left = std::min(l.at, was);
+            for (size_t n = l.at - left, k = was - left; n < l.now.size() && k < before.size(); n++, k++)
+                if ((neighbours || n == l.at) && !alike(l.now[n], list[size_t(before[k])])) return false;
+            i = above;
+        }
+        return i == stayed;
+    };
+    std::vector<int> fit;
+    for (int i : old) if (same(i, true)) fit.push_back(i);
+    if (fit.size() == 1) return fit[0];
+    return place >= read_ || (place >= 0 && same(place, false)) ? place : -1;
+}
+
 Com<IUIAutomationElement> Tree::focus() {
+    alive();
     Com<IUIAutomationElement> e;
     if (FAILED(ui_->GetFocusedElementBuildCache(wants_.p, e.put())) || !e) return {};
     UIA_HWND own = nullptr;
@@ -510,6 +636,7 @@ Com<IUIAutomationElement> Tree::focus() {
     VARIANT yes;
     yes.vt = VT_BOOL;
     yes.boolVal = VARIANT_TRUE;
+    alive();
     Com<IUIAutomationCondition> holds;
     ui_->CreatePropertyCondition(UIA_HasKeyboardFocusPropertyId, yes, holds.put());
     Com<IUIAutomationElementArray> list;
@@ -532,21 +659,36 @@ int Tree::focused(std::vector<Node>& list) {
         for (size_t i = 0; i < list.size(); i++) if (list[i].window == static_cast<HWND>(own)) return int(i);
     // Some toolkits give an element a new id every time somebody asks. Then its looks have to do.
     if (Node n = describe(focus.p, 0); true) {
-        int same = -1, moved = -1, count = 0;
+        int place = -1;
+        std::vector<int> looks;
         const std::wstring name = withoutKey(n);
         for (size_t i = 1; i < list.size(); i++) {
             const Node& o = list[i];
             if (o.type != n.type || withoutKey(o) != name || o.className != n.className || o.automationId != n.automationId) continue;
-            if (EqualRect(&o.rect, &n.rect)) same = int(i);
-            // The same thing after the page has scrolled.
-            if (!n.name.empty() && o.rect.right - o.rect.left == n.rect.right - n.rect.left && o.rect.bottom - o.rect.top == n.rect.bottom - n.rect.top) { moved = int(i); count++; }
+            if (EqualRect(&o.rect, &n.rect)) place = int(i);
+            if (wide(o.rect) == wide(n.rect) && high(o.rect) == high(n.rect)) looks.push_back(int(i));
         }
-        if (same >= 0) return same;
-        if (count == 1) return moved;
+        if (place >= 0 && (key.empty() || restless_)) return place;
+        // Where ids stay, a new id can be another control, for example in the next palette that opened. So the same question is asked again.
+        bool stays = false;
+        if (!looks.empty() && !key.empty()) {
+            auto again = this->focus();
+            stays = !again || id(again.p) == key;
+            restless_ |= !stays;
+        }
+        if (stays) {
+            if (const int old = madeAnew(focus.p, looks, place, list); old >= 0) {
+                index_.emplace(std::move(key), old);
+                return old;
+            }
+        } else if (place >= 0) return place;
+        // The same thing after the page has scrolled.
+        else if (looks.size() == 1 && !n.name.empty()) return looks[0];
     }
     Com<IUIAutomationElement> e;
     walker_->GetParentElement(focus.p, e.put());
     for (int up = 0; e && up < 60; up++) {
+        alive();
         auto it = index_.find(id(e.p));
         if (it != index_.end()) {
             CONTROLTYPEID t = list[size_t(it->second)].type;
@@ -587,12 +729,14 @@ int Tree::press(HWND w, const std::wstring& name) {
         e->get_CurrentIsEnabled(&enabled);
         e->get_CurrentIsOffscreen(&hidden);
         if ((type != UIA_ButtonControlTypeId && type != UIA_HyperlinkControlTypeId && type != UIA_SplitButtonControlTypeId) || !enabled || hidden) continue;
+        alive();
         BSTR b = nullptr;
         HRESULT hr = e->get_CurrentClassName(&b);
         bool frame = take(hr, b) == L"WinCaptionButton", dialog = false;  // the buttons of the window itself
         Com<IUIAutomationElement> up;
         walker_->GetParentElement(e.p, up.put());
         for (int k = 0; up && k < 60; k++) {
+            alive();
             BOOL top = FALSE;
             ui_->CompareElements(up.p, root.p, &top);
             if (top) break;
@@ -617,18 +761,21 @@ int Tree::press(HWND w, const std::wstring& name) {
 std::optional<int> Tree::focusedTextLength() {
     Com<IUIAutomationElement> e = focus();
     if (!e) return std::nullopt;
+    alive();
     Com<IUIAutomationTextPattern> text;
     if (SUCCEEDED(e->GetCurrentPatternAs(UIA_TextPatternId, IID_IUIAutomationTextPattern, reinterpret_cast<void**>(text.put()))) && text) {
         Com<IUIAutomationTextRange> all;
         BSTR b = nullptr;
         if (SUCCEEDED(text->get_DocumentRange(all.put())) && all) { HRESULT hr = all->GetText(1000000, &b); if (SUCCEEDED(hr)) return int(take(hr, b).size()); }
     }
+    alive();
     Com<IUIAutomationValuePattern> value;
     if (SUCCEEDED(e->GetCurrentPatternAs(UIA_ValuePatternId, IID_IUIAutomationValuePattern, reinterpret_cast<void**>(value.put()))) && value) {
         BSTR b = nullptr;
         HRESULT hr = value->get_CurrentValue(&b);
         if (SUCCEEDED(hr)) return int(take(hr, b).size());
     }
+    alive();
     UIA_HWND h = nullptr;
     e->get_CurrentNativeWindowHandle(&h);
     DWORD_PTR n = 0;

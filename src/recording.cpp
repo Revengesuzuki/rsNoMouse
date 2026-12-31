@@ -2,8 +2,10 @@
 #include "json.h"
 #include "model.h"
 
+#include <algorithm>
 #include <iterator>
 #include <stdexcept>
+#include <utility>
 
 namespace nomouse {
 namespace {
@@ -16,28 +18,53 @@ constexpr std::string_view types[] = {
 static_assert(std::size(types) == size_t(Type::Unknown) + 1);
 constexpr std::string_view keys[] = {"", "Tab", "Shift+Tab", "Ctrl+Tab", "Leave"};
 
-std::string text(const Json& j, const char* k) { auto f = j.find(k); return f && f->kind == Json::String ? f->text : ""; }
-bool flag(const Json& j, const char* k, bool otherwise) { auto f = j.find(k); return f && f->kind == Json::Bool ? f->flag : otherwise; }
-int number(const Json& j, const char* k, int otherwise) {
-    auto f = j.find(k);
-    if (!f || f->kind != Json::Number) return otherwise;
+// The walk stops reading at 5000 elements and 60 levels, twice that below a child window. The rest is room for late ones.
+// Judging takes minutes with ten times as many.
+constexpr size_t maxElements = 6000;
+constexpr int maxDepth = 150;
+// The report repeats names and ids for every finding. One id of a megabyte in a small file filled 4 GB.
+constexpr size_t maxLabel = 4000;
+
+// What is missing has its usual value. What is there and of another kind is a damaged file, and guessing would blame a control.
+Json* get(Json& j, const char* k, Json::Kind kind) {
+    if (j.kind != Json::Object) throw std::runtime_error("recording: an object is missing");
+    auto f = j.fields.find(k);
+    if (f == j.fields.end()) return nullptr;
+    if (f->second.kind != kind) throw std::runtime_error(std::string("recording: ") + k + " has the wrong kind of value");
+    return &f->second;
+}
+// Takes the text out, so that a long one is not in memory twice. Nobody asks for the same one again.
+std::string text(Json& j, const char* k) { auto f = get(j, k, Json::String); return f ? std::move(f->text) : ""; }
+// Refusing a longer one would not do, the walk saves what a program says.
+std::string label(Json& j, const char* k) {
+    std::string s = text(j, k);
+    if (s.size() <= maxLabel) return s;
+    size_t n = maxLabel;
+    while ((static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) n--;     // not in the middle of a letter
+    return s.substr(0, n);
+}
+bool flag(Json& j, const char* k, bool otherwise) { auto f = get(j, k, Json::Bool); return f ? f->flag : otherwise; }
+int number(Json& j, const char* k, int otherwise) {
+    auto f = get(j, k, Json::Number);
+    if (!f) return otherwise;
     if (f->number < -1000000 || f->number > 1000000) throw std::runtime_error(std::string("recording: ") + k + " is out of range");
     return int(f->number);
 }
-Rect rect(const Json& j, const char* k) {
-    auto f = j.find(k);
+Rect rect(Json& j, const char* k) {
+    auto f = get(j, k, Json::Array);
     if (!f) return {};
     if (f->items.size() != 4) throw std::runtime_error("recording: a rect needs four numbers");
     int v[4];
     for (int i = 0; i < 4; i++) {
-        long long n = f->items[i].number;
+        if (f->items[size_t(i)].kind != Json::Number) throw std::runtime_error("recording: a rect needs four numbers");
+        long long n = f->items[size_t(i)].number;
         if (n < -1000000 || n > 1000000) throw std::runtime_error("recording: rect is out of range");
         v[i] = int(n);
     }
     return {v[0], v[1], v[2], v[3]};
 }
 
-Step step(const Json& j, int count) {
+Step step(Json& j, int count) {
     Step s;
     s.key = keyFromName(text(j, "key"));
     s.uia = number(j, "uia", -1);
@@ -70,9 +97,9 @@ std::string stepJson(const Step& s) {
     w.flag("menu", s.menu, false);
     w.flag("away", s.away, false);
     w.flag("strange", s.strange, false);
-    if (s.typed) w.raw("typed", std::to_string(*s.typed));
+    if (s.typed) w.raw("typed", std::to_string(std::clamp(*s.typed, -1000000, 1000000)));     // reading takes no more
     if (s.drawn) w.raw("drawn", *s.drawn ? "true" : "false");
-    w.number("ms", s.ms, 0);
+    w.number("ms", std::min(s.ms, 1000000), 0);
     return w.end();
 }
 
@@ -89,7 +116,7 @@ std::string pictureJson(const Picture& p) {
     w.text("busy", bits);
     return w.end();
 }
-Picture picture(const Json& j) {
+Picture picture(Json& j) {
     Rect at = rect(j, "at");
     std::string bits = text(j, "busy");
     if (at.w < 0 || at.h < 0 || at.w > 4000 || at.h > 4000 || bits.size() != (size_t(at.w) * size_t(at.h) + 3) / 4) throw std::runtime_error("recording: the picture has the wrong size");
@@ -121,26 +148,34 @@ Recording readRecording(std::string_view json) {
     if (number(j, "format", 0) != 1) throw std::runtime_error("recording: unknown format");
     Recording r;
     r.program = text(j, "program");
-    r.title = text(j, "title");
+    r.title = label(j, "title");
     r.className = text(j, "class");
     r.problem = text(j, "problem");
     r.cut = text(j, "cut");
     r.leave = text(j, "leave");
-    if (auto list = j.find("notes")) for (const Json& n : list->items) r.notes.push_back(n.text);
+    if (auto list = get(j, "notes", Json::Array)) for (Json& n : list->items) {
+        if (n.kind != Json::String) throw std::runtime_error("recording: notes has the wrong kind of value");
+        r.notes.push_back(std::move(n.text));
+    }
     r.sameWindow = flag(j, "sameWindow", false);
-    if (auto p = j.find("picture")) r.picture = picture(*p);
+    if (auto p = get(j, "picture", Json::Object)) r.picture = picture(*p);
     r.window = rect(j, "window");
-    if (auto list = j.find("elements")) for (const Json& e : list->items) {
+    std::vector<int> depth;
+    if (auto list = get(j, "elements", Json::Array)) for (Json& e : list->items) {
         Element x;
         x.parent = number(e, "parent", -1);
         if (x.parent >= int(r.elements.size()) || (x.parent < 0 && !r.elements.empty())) throw std::runtime_error("recording: an element comes before its parent");
-        x.type = typeFromName(text(e, "type"));
-        x.name = text(e, "name");
-        x.className = text(e, "class");
-        x.automationId = text(e, "id");
-        x.framework = text(e, "framework");
-        x.accessKey = text(e, "accessKey");
-        x.shortcut = text(e, "shortcut");
+        depth.push_back(x.parent < 0 ? 0 : depth[size_t(x.parent)] + 1);
+        if (depth.size() > maxElements || depth.back() > maxDepth) throw std::runtime_error("recording: more elements than a walk reads");
+        const std::string type = text(e, "type");
+        x.type = typeFromName(type);
+        if (x.type == Type::Unknown && !type.empty() && type != typeName(Type::Unknown)) throw std::runtime_error("recording: there is no control of the type " + type);
+        x.name = label(e, "name");
+        x.className = label(e, "class");
+        x.automationId = label(e, "id");
+        x.framework = label(e, "framework");
+        x.accessKey = label(e, "accessKey");
+        x.shortcut = label(e, "shortcut");
         x.help = text(e, "help");
         x.rect = rect(e, "rect");
         x.enabled = flag(e, "enabled", true);
@@ -157,11 +192,11 @@ Recording readRecording(std::string_view json) {
         x.popup = flag(e, "popup", false);
         r.elements.push_back(std::move(x));
     }
-    if (auto list = j.find("menu")) for (const Json& e : list->items) r.menu.push_back({text(e, "path"), text(e, "name"), text(e, "keys"), text(e, "shortcut"), number(e, "id", 0)});
+    if (auto list = get(j, "menu", Json::Array)) for (Json& e : list->items) r.menu.push_back({label(e, "path"), label(e, "name"), label(e, "keys"), label(e, "shortcut"), number(e, "id", 0)});
     int count = int(r.elements.size());
     for (const Element& e : r.elements) if (e.down >= count || e.up >= count) throw std::runtime_error("recording: an arrow key leads past the element list");
-    if (auto s = j.find("start")) r.start = step(*s, count);
-    if (auto list = j.find("steps")) for (const Json& s : list->items) r.steps.push_back(step(s, count));
+    if (auto s = get(j, "start", Json::Object)) r.start = step(*s, count);
+    if (auto list = get(j, "steps", Json::Array)) for (Json& s : list->items) r.steps.push_back(step(s, count));
     return r;
 }
 

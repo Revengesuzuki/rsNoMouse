@@ -2,6 +2,90 @@
 
 All versions so far are early versions. The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
+## 0.4.4, 31 December 2026
+
+Fixes only, no new options. If you use 0.4.3 or older on Windows, update: the first two entries are about programs and libraries that could start by mistake.
+
+- A program that was named without its folder could be another one with the same name. Windows looks into the folder of rsNoMouse first and then into the current one, so a file left there, for example in a folder for downloads, was started in place of the real program. The folder of rsNoMouse does not count any more. If the current folder and Windows or `PATH` both have one, nothing starts, and the exit code is 3.
+- Libraries of Windows with a borrowed name in the folder of rsNoMouse were loaded. They come from Windows only now.
+- With `--accept-new List.json --json list.json` the findings took the place of the new list, because Windows makes one file of the two names. That is refused with exit code 3 now, with `Ä.json` and `ä.json` too. If two names turn out to be one file only when the first is written, through a link to nothing for example, the second is not written and the exit code is 3.
+- `--accept-new` said that the new entries were in the list, with exit code 0, although the list could not be replaced, for example because another program had it open. It ends with exit code 3 now.
+- Two runs with `--accept-new` and the same list took each other's entries out of it. The second one waits now and reads the list once more before it writes.
+- A control that kept Tab was not reported if the walk began on the only other control, or if Shift+Tab led from it to all the others. The window counted as clean. The control is `unsure` now, and the exit code is 2.
+- In a Windows dialog with two groups of radio buttons, a group that Tab leaves out counted as reached if Tab stopped at the other one. Its first button is `unreachable` now, and `"count"` in the JSON says how many are in the group.
+- If Shift+Tab got stuck and Tab did not, the report said that both had made a full round, and a control that Tab left out was `unreachable`. It is `unsure` now.
+- A window that is itself a web page of Chrome or Firefox counted as clean although most of it belonged to no known control. It is `not checked` now, like any other window.
+- A part of Windows' own file dialog that gets the focus and has no name, or that keeps Tab, is `unsure`. It was `no name` or `trap`, and the program can change neither.
+- A link to a list that did not exist yet was replaced by the list. The list starts where the link leads now.
+- A new list has the read and write rights of the old one on Linux. With a strict umask nobody else could read it any more.
+- If the report cannot be written to standard output, on a full disk for example, the exit code is 3. It said nothing about that before.
+- `--json C:\tools\MyApp.exe -- MyApp` would have written the findings over a program that was found in `PATH`. That is refused now.
+- U+0080 to U+009F no longer get into the JSON as they are. `--json -` may print to a terminal, and some take them for commands. They stand there as `\u0080` to `\u009f`, which is the same text.
+- A control that reported a place far beyond any screen made a sum too large for its type.
+- The console kept the code page of rsNoMouse after it had ended, and other programs could print wrong letters there. It gets its own back.
+- `./go.bat` did not start. A batch file is started with the `cmd.exe` of Windows now, and an argument that `cmd.exe` could take for a second command is refused.
+- If the first of several `--leave` keys brought up another window, the next one went to that window. Now nothing is sent there.
+- `--accept-new` replaced a list that was there but could not be read, and the reasons in it were lost. It ends with exit code 3 now.
+- A program that does not exist ends with exit code 3. It was 2 before, so `unchecked: warn` in the Action hid a typing error.
+- `--json` lists the buttons of a toolbar and of a number pad under `also`, and the controls behind the `not checked` line of an incomplete list. Before, at most five were named.
+- An entry with `*` in a list of accepted findings could use up a finding that a closer entry was there for, and the build failed. The entry that says the most comes first now.
+- `--accept-new` writes an empty list if there is no fault. Before, there was no file, and the next run with `--accept` ended with exit code 3.
+- `--open " "` and `--leave " "` are refused. They stood for no key, and with `--leave` the report said that the blanks had been tried.
+- A file that cannot be written no longer costs the findings. The report and the other files still come, and the exit code is 3.
+- `--accept-new` keeps the old list if the new one cannot be written, on a full disk for example. Before, the file was left empty.
+- An error in a file names the file. On Linux that goes for a folder in the place of a file too.
+- Two options that name the same file are refused with exit code 3. With `--accept list.json --json list.json` the findings took the place of the reasons in the list, and with `--replay` that of the saved walk.
+- A file that is not UTF-8 is refused with exit code 3. An entry with an umlaut from a list saved in another encoding fitted nothing, and the same letters made the file of `--json` unreadable for others.
+- A saved walk with a key that no walk would have pressed there was refused without the name of the file, and only after `--record` had written it again.
+- `--accept-new list.json` overwrote and then deleted a file named `list.json.new` if you had one.
+- A saved walk with a value of the wrong kind or an unknown type of control is refused. Before, the value counted as missing, and a damaged `tabStop` could become an `unreachable`.
+- A walk in which Tab replaced a text of more than a million characters was saved in a way that `--replay` refused.
+- A saved walk with more than 6000 elements or 150 levels is refused with exit code 3. No walk is that large, and judging such a file could take minutes.
+- A saved walk or a list with more than a million values is refused with exit code 3 before it fills the memory. A file of 20 MB with ten million numbers took 2 GB before. The largest walk that can be saved has fewer than 200000 values.
+- A saved walk or a list of more than 64 MB is refused with exit code 3, and only that much of it is read. `--record` and `--accept-new` write no file that large.
+- A long id in a saved walk filled the memory, because the report repeats it for every finding. One of a megabyte took 4 GB. Names, ids, keys and menu entries are cut after 4000 bytes now when a saved walk is read. A reason in a list may have 10000 bytes.
+- A saved walk with long names or tooltips takes up to half the memory, and so does a list of accepted findings with a long text.
+- A text with very many characters from U+0080 to U+009F held up the report. A million of them took 23 seconds, now it is no time at all.
+- `--accept-new` put a file in the place of a link to a list, and the list behind the link stayed as it was. The link stays now, and the list gets the new entries.
+- `--json MyApp.exe -- MyApp.exe` would have written the findings over the program. An output that names the program, or a file that is passed to it, is refused with exit code 3 now.
+- If `list.json.new` was a link to nothing, `--accept-new list.json` built the list behind it, and `list.json` became that link. Another name is taken now.
+- A name with `##[` in it, or a note that began with `::`, was a command for the machines of GitHub, because they read the report too. A space stands in between now, and in JSON `##\u005b` stands for the same letters.
+- The message about a damaged file could pass control characters from the file on to the terminal. They are left out now, and the message ends after 300 bytes.
+- `--json -` ends with exit code 3 if the output cannot be written, on a full disk for example.
+- Control characters in the texts of a program no longer get into the annotations, and U+0080 to U+009F not into the report either.
+- `--record -` and `--accept-new -` are refused. The report ended up in the same output and spoiled the file.
+- Two versions of the Action in one job no longer share a build. The second one ran the program of the first.
+- The Action leaves the output `report` empty if there is no report.
+- With `CMAKE_GENERATOR` set for the job, to Ninja for example, the Action built the program and then looked for it in the wrong folder. The place is fixed now, and `CMAKE_BUILD_TYPE` of the job no longer counts.
+- Annotations no longer say `in window ""` or name the window twice.
+- "1 controls" and "0 more buttons" are gone from the report.
+- `--open "alt+f04"` got past the check for Alt+F4 and closed the window. F keys with a zero in front are refused now.
+- A star in a name worked as a wildcard in a list of accepted findings. With the times button `*` of a calculator on the list, the next forgotten button passed as well. `--accept-new` writes such a star as `**` now, and `**` stands for a star. Entries from before keep their meaning.
+- An option for a file, for keys or for the time with an empty value, or with the next option in its place, ends with exit code 3. `--json "$OUT"` with an empty variable wrote nothing and said nothing.
+- A key on a line of its own in a tooltip, such as "Bold" and below it "Ctrl+B", is seen. A control that was `unreachable` or `unsure` before can be `other key` now.
+- A key in brackets inside other brackets, as in "Bold (the marked text (Ctrl+B))", is seen.
+- `--picture` took 45 seconds for a large window with thousands of nested areas. It is below one second now.
+- Half a letter in a JSON file, as in `"\ud800\u0041"`, no longer takes the letter behind it along.
+
+Changed on the Windows side. The tests with planted windows passed on Windows on 31 December, but they do not show every one of these cases:
+
+- If another window came to the front while the text and the picture of yours were being read, it got the Tab. The front window is now looked at once more, right before the key.
+- `--open` with more than about 25 keys, or `--leave` with more than about 120, ended the program with "stopped answering Windows", although it answered.
+- Where only Win32 knows the focus, every Tab counted as one that left it in place. A `trap` could become `unsure` that way.
+- If the walk goes on in another window, it checks again whether that window changes by itself.
+- A program whose rights Windows does not tell counts as one with higher rights, and the report says so.
+- If the first window closed right before its rights were read, the report blamed higher rights. The next window is walked now.
+- A program that takes several seconds for each answer about the focus was ended as hanging. Every answer counts as a sign of life now. The same went for a slow window with many child windows and for the search for the button of `--dismiss`. The child windows also fall under the limit of 15 seconds now.
+- Two menu entries with the same letter only take turns, and the report names no key for them. With letters other than A to Z, a small and a capital one counted as two, for example in "&Öffnen" and "L&öschen", and the report named a key that does not choose the entry.
+- With several screens only the first taskbar was painted over. A clock on another one could look like a change in your window.
+- If a dialog lay in front of the window, all other programs with a window on the desktop were asked which keys they take. Only your window is asked now.
+- If the window closed while the focus was being looked up and another program had a menu open, the report blamed a menu.
+- The report could give your own window as the one that came to the front, if that one was gone again right away.
+- If the window closes during the walk, the report says so. Before, it only said that another window came to the front, or that the window could not be read.
+- A program could be ended as hanging because two times were read in the wrong order. It needed a very bad moment.
+- If a button came up during the walk and one with the same name and size had been seen elsewhere, the two were taken for one. The walk could end too early that way, and the report spoke of a loop that was not there. In a web page it happened with two palettes that both have a button "Orange".
+- In a list that makes its rows anew when it scrolls, a button could be taken for the one of the row that stood there before, if every row has the same button. The walk got stuck there.
+
 ## 0.4.3, 26 December 2026
 
 Shorter reports. No new options, and no fault was added or taken away in the saved walks.

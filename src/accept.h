@@ -7,7 +7,7 @@ namespace nomouse {
 // A fault that somebody looked at and decided to live with, for example because the program has a key of its own for it.
 struct Accepted {
     Verdict verdict = Verdict::Unreachable;
-    std::string what, where;         // as in the report; * stands for any text
+    std::string what, where;         // as in the report; * stands for any text, ** for a star
     std::string reason;
     int count = 1;                   // how many findings with these words are fine
 };

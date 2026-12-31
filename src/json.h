@@ -22,7 +22,14 @@ struct Json {
     }
 };
 
+// Longer texts are refused, and no file that long is written. The walk takes names and help texts as long as they come,
+// so only the whole file has a limit. A walk of 6000 elements with ordinary names has 3 MB, and the longest menu that
+// can be read has 37.
+constexpr size_t maxJson = 64 << 20;
+
 Json parseJson(std::string_view text);            // throws std::runtime_error
 std::string quoteJson(std::string_view text);
+void addJson(std::string& out, std::string_view text);   // the same, behind what is there already
+void makeRoom(std::string& out, size_t more);            // before a long text is added
 
 }

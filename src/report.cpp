@@ -2,7 +2,9 @@
 #include "report.h"
 #include "json.h"
 
+#include <algorithm>
 #include <map>
+#include <string_view>
 
 namespace nomouse {
 namespace {
@@ -10,10 +12,28 @@ namespace {
 std::string place(const Rect& r) {
     return std::to_string(r.x) + "," + std::to_string(r.y) + " size " + std::to_string(r.w) + "x" + std::to_string(r.h);
 }
-// Control characters from a program's own texts must not reach the terminal.
-std::string clean(std::string s) {
-    for (char& c : s) if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) c = ' ';
-    return s;
+// Control characters from a program's own texts must not reach the terminal. GitHub reads % as the start of a code.
+// Added right where it belongs, because one text can be as long as a whole file.
+void add(std::string& s, std::string_view text, bool github = false) {
+    makeRoom(s, text.size());
+    for (size_t i = 0; i < text.size(); i++) {
+        const char c = text[i];
+        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) s += ' ';
+        // U+0080 to U+009F. Some terminals take U+009B for the start of a command.
+        else if (c == '\xC2' && i + 1 < text.size() && static_cast<unsigned char>(text[i + 1]) < 0xA0) { s += ' '; i++; }
+        else if (github && c == '%') s += "%25";
+        // The machines of GitHub take ##[ anywhere in a line for a command.
+        else if (c == '[' && s.ends_with("##")) s += " [";
+        else s += c;
+    }
+}
+// Nor does a line that is all text of somebody else begin with ::, for the same reason.
+void addLine(std::string& s, std::string_view text) {
+    const size_t from = s.size();
+    add(s, text);
+    const size_t at = s.find("::", from);
+    if (at != std::string::npos && std::none_of(s.begin() + long(from), s.begin() + long(at), [](char c) { return c > ' ' && c < 0x7F; })) s.insert(at + 1, 1, ' ');
+    s += "\n";
 }
 int addedCount(const Recording& r) {
     int n = 0;
@@ -32,16 +52,28 @@ std::string pass(const Pass& p) {
 
 }
 
+std::string printable(std::string_view text) {
+    constexpr size_t most = 300;
+    size_t n = std::min(text.size(), most);
+    while (n < text.size() && n > 0 && (static_cast<unsigned char>(text[n]) & 0xC0) == 0x80) n--;     // not in the middle of a letter
+    std::string s;
+    add(s, text.substr(0, n));
+    if (n < text.size()) s += "...";
+    return s;
+}
+
 std::string textReport(const Recording& r, const Report& rep) {
-    std::string s = r.title.empty() ? clean(r.program) + "\n" : "window \"" + clean(r.title) + "\"\n";
+    std::string s;
+    if (r.title.empty()) addLine(s, r.program);
+    else { s += "window \""; add(s, r.title); s += "\"\n"; }
     if (r.problem.empty()) s += "Tab: " + pass(rep.walk.forward) + ". Shift+Tab: " + pass(rep.walk.back) + ".\n";
     if (int added = addedCount(r)) s += std::to_string(added) + (added == 1 ? " element was" : " elements were") + " missing from UI Automation's list and came from the child windows.\n";
-    for (const std::string& n : r.notes) s += clean(n) + "\n";
+    for (const std::string& n : r.notes) addLine(s, n);
     if (r.sameWindow) s += "The opening keys brought up no new window, so this is the one from the start.\n";
     bool quiet = false;
-    std::map<std::string, int> same;
+    std::map<std::string_view, int> same;
     for (const Finding& f : rep.findings) if (f.verdict == Verdict::Unsure) same[f.why]++;
-    std::map<std::string, int> shown;
+    std::map<std::string_view, int> shown;
     auto mark = [](const Finding& f) { return f.mark ? ", number " + std::to_string(f.mark) + " in the picture" : ""; };
     for (const Finding& f : rep.findings) {
         std::string v(verdictName(f.verdict));
@@ -54,35 +86,57 @@ std::string textReport(const Recording& r, const Report& rep) {
                 if (n == 4) s += "unsure       " + std::to_string(same[f.why] - 3) + " more with the same reason, --json has them all\n";
                 if (n > 3) continue;
             }
-            s += (quiet ? "" : "\n") + v + gap + clean(f.what);
+            s += (quiet ? "" : "\n") + v + gap;
+            add(s, f.what);
             if (f.element >= 0) s += " at " + std::to_string(r.elements[f.element].rect.x) + "," + std::to_string(r.elements[f.element].rect.y);
-            s += mark(f) + ": " + clean(f.was ? std::string(verdictName(*f.was)) + ", " + (f.reason.empty() ? "accepted without a reason" : f.reason) : f.why) + "\n";
+            s += mark(f) + ": ";
+            if (!f.was) add(s, f.why);
+            else {
+                s += std::string(verdictName(*f.was)) + ", ";
+                if (f.reason.empty()) s += "accepted without a reason";
+                else add(s, f.reason);
+            }
+            s += "\n";
             quiet = true;
             continue;
         }
-        s += "\n" + v + gap + clean(f.what) + "\n";
+        s += "\n" + v + gap;
+        add(s, f.what);
+        s += "\n";
         if (f.element >= 0) s += "    at " + place(r.elements[f.element].rect) + mark(f) + "\n";
-        if (!f.where.empty()) s += "    in " + clean(f.where) + "\n";
-        s += "    " + clean(f.why) + "\n";
+        if (!f.where.empty()) { s += "    in "; add(s, f.where); s += "\n"; }
+        s += "    ";
+        add(s, f.why);
+        s += "\n";
     }
-    for (const std::string& i : rep.idle) s += (quiet ? "" : "\n") + ("not needed   " + clean(i)) + ": on the list of accepted findings, but it did not come up\n", quiet = true;
+    for (const std::string& i : rep.idle) {
+        s += quiet ? "not needed   " : "\nnot needed   ";
+        add(s, i);
+        s += ": on the list of accepted findings, but it did not come up\n";
+        quiet = true;
+    }
     s += "\n";
     int faults = rep.count(Verdict::Unreachable) + rep.count(Verdict::Trap) + rep.count(Verdict::NoName);
     if (faults) s += std::to_string(rep.count(Verdict::Unreachable)) + " unreachable, " + std::to_string(rep.count(Verdict::Trap)) + " trap, " + std::to_string(rep.count(Verdict::NoName)) + " without a name";
     else s += rep.exitCode() == 2 ? "could not check everything" : rep.count(Verdict::Accepted) ? "no new fault" : "no fault found";
     if (int n = rep.count(Verdict::Accepted)) s += ", " + std::to_string(n) + " accepted";
     s += "; " + std::to_string(rep.count(Verdict::Unsure)) + " unsure. ";
-    return s + std::to_string(rep.focused) + " of " + std::to_string(rep.controls) + " controls got focus.\n";
+    s += std::to_string(rep.focused) + " of " + std::to_string(rep.controls) + " controls got focus.\n";
+    return s;
 }
 
 std::string jsonReport(const Recording& r, const Report& rep) {
-    std::string s = "{\"program\":" + quoteJson(r.program) + ",\"window\":" + quoteJson(r.title) + ",\"exit\":" + std::to_string(rep.exitCode()) +
+    std::string s = "{\"program\":";
+    addJson(s, r.program);
+    s += ",\"window\":" + quoteJson(r.title) + ",\"exit\":" + std::to_string(rep.exitCode()) +
         ",\"controls\":" + std::to_string(rep.controls) + ",\"focused\":" + std::to_string(rep.focused) + ",\"added\":" + std::to_string(addedCount(r)) + ",\"unexplained\":" + std::to_string(rep.unexplained) + ",\"findings\":[";
     bool first = true;
     for (const Finding& f : rep.findings) {
         s += first ? "\n " : ",\n ";
         first = false;
-        s += "{\"verdict\":" + quoteJson(verdictName(f.verdict)) + ",\"what\":" + quoteJson(f.what) + ",\"where\":" + quoteJson(f.where) + ",\"why\":" + quoteJson(f.why) + ",\"count\":" + std::to_string(f.count);
+        s += "{\"verdict\":" + quoteJson(verdictName(f.verdict)) + ",\"what\":" + quoteJson(f.what) + ",\"where\":" + quoteJson(f.where) + ",\"why\":";
+        addJson(s, f.why);
+        s += ",\"count\":" + std::to_string(f.count);
         if (f.element >= 0) {
             const Rect& b = r.elements[f.element].rect;
             s += ",\"rect\":[" + std::to_string(b.x) + "," + std::to_string(b.y) + "," + std::to_string(b.w) + "," + std::to_string(b.h) + "]";
@@ -94,32 +148,32 @@ std::string jsonReport(const Recording& r, const Report& rep) {
         s += "}";
     }
     s += "],\"notes\":[";
-    for (const std::string& n : r.notes) s += (&n == &r.notes.front() ? "" : ",") + quoteJson(n);
+    for (const std::string& n : r.notes) { if (&n != &r.notes.front()) s += ','; addJson(s, n); }
     s += "],\"notNeeded\":[";
-    for (const std::string& i : rep.idle) s += (&i == &rep.idle.front() ? "" : ",") + quoteJson(i);
-    return s + "]}\n";
+    for (const std::string& i : rep.idle) { if (&i != &rep.idle.front()) s += ','; addJson(s, i); }
+    s += "]}\n";
+    return s;
 }
 
 std::string githubReport(const Recording& r, const Report& rep) {
-    auto escape = [](const std::string& t, bool property) {
-        std::string o;
-        for (char c : t) {
-            if (c == '%') o += "%25";
-            else if (c == '\r') o += "%0D";
-            else if (c == '\n') o += "%0A";
-            else if (property && c == ':') o += "%3A";
-            else if (property && c == ',') o += "%2C";
-            else o += c;
-        }
-        return o;
-    };
     std::string s;
+    const std::string window = r.title.empty() ? "" : " in window \"" + r.title + "\"";
     for (const Finding& f : rep.findings) {
         if (f.verdict == Verdict::OtherKey || f.verdict == Verdict::ArrowKeys || f.verdict == Verdict::Accepted) continue;
         const char* level = isFault(f.verdict) ? "error" : f.verdict == Verdict::NotChecked ? "warning" : "notice";
-        s += std::string("::") + level + " title=" + escape("rsNoMouse: " + std::string(verdictName(f.verdict)), true) + "::" + escape(f.what + " in window \"" + r.title + "\": " + f.why, false) + "\n";
+        s += std::string("::") + level + " title=rsNoMouse%3A " + std::string(verdictName(f.verdict)) + "::";
+        add(s, f.what, true);
+        if (f.element > 0) add(s, window, true);
+        s += ": ";
+        add(s, f.why, true);
+        s += "\n";
     }
-    for (const std::string& i : rep.idle) s += "::notice title=rsNoMouse%3A accepted finding not needed::" + escape(i + " in window \"" + r.title + "\" is on the list, but it did not come up", false) + "\n";
+    for (const std::string& i : rep.idle) {
+        s += "::notice title=rsNoMouse%3A accepted finding not needed::";
+        add(s, i, true);
+        add(s, window, true);
+        s += " is on the list, but it did not come up\n";
+    }
     return s;
 }
 

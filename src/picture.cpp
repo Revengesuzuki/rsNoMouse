@@ -21,7 +21,8 @@ struct Canvas {
         for (int y = std::max(r.y, im.y); y < std::min(r.bottom(), im.y + im.h); y++)
             for (int x = std::max(r.x, im.x); x < std::min(r.right(), im.x + im.w); x++) {
                 bool across = y < r.y + width || y >= r.bottom() - width, down = x < r.x + width || x >= r.right() - width;
-                if ((!across && !down) || (gap && (across ? x - r.x : y - r.y) / gap % 2)) continue;
+                if (!across && !down) { x = r.right() - width - 1; continue; }         // over the inside, containers are large
+                if (gap && (across ? x - r.x : y - r.y) / gap % 2) continue;
                 im.pixels[size_t(y - im.y) * size_t(im.w) + size_t(x - im.x)] = c;
             }
     }
@@ -160,6 +161,7 @@ Image drawFindings(const Recording& r, Report& rep) {
         std::vector<int> all = f.also;
         all.insert(all.begin(), f.element);
         for (int i : all) {
+            if (i != f.element && isInside(r, i, f.element)) continue;     // the frame of the toolbar is around it already
             const Rect& e = r.elements[size_t(i)].rect;
             if (e.w <= 0 || e.h <= 0 || !whole.touches(e)) continue;
             // Cut to the picture, so that all four sides can be seen.

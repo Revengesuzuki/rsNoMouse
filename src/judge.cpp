@@ -156,11 +156,15 @@ struct Judge {
             if (m.entry) named++; else rest.push_back(i);
         }
         if (rest.empty() && !named) return add(Verdict::OtherKey, g, "Tab does not enter this group; everything in it has another key, for example " + example, int(list.size()));
-        if (rest.empty()) return add(Verdict::Unsure, g, start + "; the menu has entries with the same names", int(list.size()));
-        if (rest.size() == list.size() && r.menu.empty()) return add(Verdict::Unsure, g, start + "; a menu may offer the same commands", int(list.size()));
-        std::vector<std::string> names;
-        for (int i : rest) names.push_back(describe(all[size_t(i)]));
-        add(Verdict::Unsure, g, start + ". No other key and no menu entry was found for " + few(names), int(list.size()));
+        std::string doubt = "; the menu has entries with the same names";
+        if (rest.size() == list.size() && r.menu.empty()) doubt = "; a menu may offer the same commands";
+        else if (!rest.empty()) {
+            std::vector<std::string> names;
+            for (int i : rest) names.push_back(describe(all[size_t(i)]));
+            doubt = ". No other key and no menu entry was found for " + few(names);
+        }
+        add(Verdict::Unsure, g, start + doubt, int(list.size()));
+        out.findings.back().also = rest.empty() ? list : rest;
     }
 
     static bool holder(Type t) { return t == Type::List || t == Type::Tree || t == Type::DataGrid || t == Type::Tab; }
@@ -277,6 +281,7 @@ struct Judge {
                 add(Verdict::Unsure, int(i), "it got focus and has no name, but it is the inner part of " + describe(all[p]));
             else if (e.late) add(Verdict::Unsure, int(i), "it got focus and has no name, but it was missing from the list, so what it belongs to is not known");
             else if (!blank(e.help)) hint(int(i));
+            else if (e.framework == "DirectUI") add(Verdict::Unsure, int(i), "it got focus and has no name, but this part is Windows' own, not the program's");
             else add(Verdict::NoName, int(i), "it got focus, and its name is empty");
         }
         together(away, "it got focus although its place is outside the window, and it has no name", "without a name got focus although their place is outside the window");
@@ -288,12 +293,12 @@ struct Judge {
         const Walk& w = out.walk;
         if (w.forward.end != End::Stuck) return false;
         int at = w.forward.stuckOn;
-        bool others = false;
+        bool others = false, earlier = false;                        // earlier: only the walk's first control, or Shift+Tab, got there
         for (int s : w.forward.stops) others |= s != at;
         for (size_t i = 1; i < all.size() && !others; i++)
-            others = !w.reached[i] && wanted(int(i)) && !isInside(r, int(i), at) && !isInside(r, at, int(i)) && above(int(i), {Type::ToolBar, Type::ListItem, Type::TreeItem, Type::DataItem}) < 0 &&
-                     (all[i].tabStop ? *all[i].tabStop : all[i].focusable);
-        if (!others) return false;                                   // the only stop in the window
+            if (wanted(int(i)) && !isInside(r, int(i), at) && !isInside(r, at, int(i)) && above(int(i), {Type::ToolBar, Type::ListItem, Type::TreeItem, Type::DataItem}) < 0 &&
+                (all[i].tabStop ? *all[i].tabStop : all[i].focusable)) (w.reached[i] ? earlier : others) = true;
+        if (!others && !earlier) return false;                       // the only stop in the window
         // From cell to cell and never out of the table.
         const int table = above(at, {Type::Table, Type::DataGrid, Type::List, Type::Tree});
         if (table > 0 && w.back.end == End::Stuck && w.back.stuckOn != at && isInside(r, w.back.stuckOn, table)) {
@@ -317,7 +322,9 @@ struct Judge {
                 return true;
             default: break;
         }
-        if (w.silent > 0 && w.typed == 0) add(Verdict::Trap, at, tried + ", and Tab did not type anything either");
+        if (all[at].framework == "DirectUI") add(Verdict::Unsure, at, tried + ". This part is Windows' own, not the program's");
+        else if (w.silent > 0 && w.typed == 0 && !others) add(Verdict::Unsure, at, tried + ", and Tab did not type anything either. Every other Tab stop had the focus earlier, so no control is known to wait behind it");
+        else if (w.silent > 0 && w.typed == 0) add(Verdict::Trap, at, tried + ", and Tab did not type anything either");
         else if (w.typed > 0) add(Verdict::Unsure, at, tried + ". It is an editor that uses Tab; check that people are told how to leave");
         else add(Verdict::Unsure, at, tried + ". Whether Tab typed something could not be read");
         return true;
@@ -336,7 +343,7 @@ struct Judge {
         const Walk& w = out.walk;
         int keys = w.drawn + w.still;
         if (keys == 0) return "";
-        if (w.drawn > w.still) return ". Its picture changed after " + std::to_string(w.drawn) + " of " + std::to_string(keys) + " Tabs, so it seems to handle Tab itself";
+        if (w.drawn > w.still) return ". Its picture changed after " + std::to_string(w.drawn) + " of " + std::to_string(keys) + (keys == 1 ? " Tab" : " Tabs") + ", so it seems to handle Tab itself";
         if (w.drawn == 0) return ". Nothing on the screen changed after Tab either";
         return "";
     }
@@ -411,13 +418,14 @@ struct Judge {
         return found;
     }
 
-    // The dialog of a web page that held every stop, -1 without one. Child windows of a Win32 program are something else.
+    // The dialog of a web page that held every stop, -1 without one. The walked window itself is none. Child windows of a Win32 program are something else.
     int dialog() const {
         const Walk& w = out.walk;
         if (w.forward.stops.empty()) return -1;
         return above(w.forward.stops[0], [&](const Element& e) {
             if (e.type != Type::Window || !web(e)) return false;
             const int d = int(&e - all.data());
+            if (d == 0) return false;
             for (const Pass* p : {&w.forward, &w.back}) for (int s : p->stops) if (!isInside(r, s, d)) return false;
             return true;
         });
@@ -506,7 +514,7 @@ struct Judge {
         // What the program draws by itself may hold controls that nobody told us about.
         if (open < 0 && out.unexplained >= maxUnexplained) stop(std::to_string(out.unexplained) + "% of what the window shows belongs to no control Windows knows of. If there are controls in it, they were not checked" + (blocked ? "" : pictureText()));
         if (!out.complete) {
-            if (blocked && !missed.empty()) add(Verdict::NotChecked, -1, "the walk could not get past that control; " + std::to_string(missed.size()) + " controls were not checked" + (w.forward.stuckOn >= 0 ? leaveHint() : ""), int(missed.size()));
+            if (blocked && !missed.empty()) add(Verdict::NotChecked, -1, "the walk could not get past that control; " + std::to_string(missed.size()) + (missed.size() == 1 ? " control was" : " controls were") + " not checked" + (w.forward.stuckOn >= 0 ? leaveHint() : ""), int(missed.size()));
             return;
         }
         // A loop that leaves out earlier stops may be a trap or just a one-way first stop.
@@ -523,15 +531,20 @@ struct Judge {
         // The walk says nothing about the controls it left out, so one line has to do for all of them.
         int left = 0;
         std::vector<std::string> names;
+        std::vector<int> each;
         for (size_t k = from; k < out.findings.size();) {
             const Finding& doubt = out.findings[k];
             if (doubt.verdict != Verdict::Unsure) { k++; continue; }
             left += doubt.count;
             names.push_back(doubt.what);
+            // A toolbar stands for the buttons in it.
+            if (doubt.also.empty() || !isInside(r, doubt.also[0], doubt.element)) each.push_back(doubt.element);
+            each.insert(each.end(), doubt.also.begin(), doubt.also.end());
             out.findings.erase(out.findings.begin() + long(k));
         }
         if (!w.late && !w.strange) return;
         stop("some controls got focus that were missing from the list, so more may be missing" + (left ? ". Tab left out " + std::to_string(left) + (left == 1 ? " control: " : " controls: ") + few(names) : std::string()));
+        out.findings.back().also = std::move(each);
         out.complete = false;
     }
 
@@ -539,10 +552,10 @@ struct Judge {
     void numberPads(std::vector<int>& list) {
         std::map<int, unsigned> digits;
         for (size_t i = 1; i < all.size(); i++) if (all[i].type == Type::Button && all[i].name.size() == 1 && all[i].name[0] >= '0' && all[i].name[0] <= '9') digits[all[i].parent] |= 1u << (all[i].name[0] - '0');
-        for (auto& [p, seen] : digits) if (seen == 0x3FF) {
+        for (auto& [parent, seen] : digits) if (seen == 0x3FF) {
             std::vector<int> pad;
-            std::erase_if(list, [&, p = p](int i) { const bool in = all[size_t(i)].parent == p && all[size_t(i)].type == Type::Button; if (in) pad.push_back(i); return in; });
-            if (!pad.empty()) add(Verdict::Unsure, pad.front(), "Tab leaves out this and " + std::to_string(pad.size() - 1) + " more buttons next to the digits 0 to 9; keys like these can usually be typed", int(pad.size()));
+            std::erase_if(list, [&, p = parent](int i) { const bool in = all[size_t(i)].parent == p && all[size_t(i)].type == Type::Button; if (in) pad.push_back(i); return in; });
+            together(pad, "Tab leaves out this button next to the digits 0 to 9; keys like these can usually be typed", "next to the digits 0 to 9 are left out by Tab; keys like these can usually be typed");
         }
     }
 
@@ -613,19 +626,36 @@ struct Judge {
             if (gotFocus(g)) add(Verdict::ArrowKeys, g, "Tab enters this group; the arrow keys were not tried for " + n + " inside", int(list.size()));
             else closedGroup(g, list);
         }
+        std::map<int, int> folded;
         for (auto& [p, list] : radios) {
-            bool any = false;
-            for (size_t j = 0; j < all.size(); j++) any |= all[j].parent == p && all[j].type == Type::RadioButton && w.reached[j];
-            // In a radio group Tab stops at one button and the arrows do the rest.
-            if (any) { out.focused += int(list.size()); continue; }
-            single.push_back(list.front());
+            bool any = false, arrows = true;
+            for (size_t j = 0; j < all.size(); j++) if (all[j].parent == p && all[j].type == Type::RadioButton && w.reached[j]) { any = true; arrows &= all[j].down > 0 || all[j].up > 0; }
+            // In a radio group Tab stops at one button and the arrows do the rest. A dialog can hold several groups,
+            // and if it is known where the arrows lead, they tell which buttons belong to the one with the stop.
+            if (any && arrows) out.focused += int(std::erase_if(list, [&](int i) { return arrowsFrom[size_t(i)] > 0; }));
+            else if (any) { out.focused += int(list.size()); continue; }
+            // One line for each group that is left, the arrows would do the rest there too.
+            const bool known = std::any_of(list.begin(), list.end(), [&](int i) { return all[size_t(i)].down > 0 || all[size_t(i)].up > 0; });
+            while (!list.empty()) {
+                std::vector<int> open{list.front()}, group;
+                if (!any && !known) group = list;
+                while (!open.empty()) {
+                    const int i = open.back();
+                    open.pop_back();
+                    if (i <= 0 || std::find(group.begin(), group.end(), i) != group.end()) continue;
+                    group.push_back(i);
+                    open.insert(open.end(), {all[size_t(i)].down, all[size_t(i)].up});
+                }
+                const int first = list.front();
+                single.push_back(first);
+                folded[first] = int(std::erase_if(list, [&](int i) { return std::find(group.begin(), group.end(), i) != group.end(); })) - 1;
+            }
         }
         std::sort(single.begin(), single.end());
         numberPads(single);
         docks(single);
 
         std::vector<int> kept;
-        std::map<int, int> folded;
         for (int i : single) {
             // Icons and nameless pieces belong to the clickable thing around them.
             int owner = above(i, [&](const Element& e) { return e.clickable || e.type == Type::Button; });
@@ -682,7 +712,7 @@ struct Judge {
         int inside = 0;
         // A combo box holds its own box and arrow.
         for (size_t j = 1; j < all.size() && e.type != Type::ComboBox; j++) inside += int(j) != i && isInside(r, int(j), i) && all[j].clickable && !blank(all[j].name) && all[j].type != Type::Image;
-        if (inside) return say(Verdict::Unsure, "it is a clickable area around " + std::to_string(inside) + " other controls, and Tab did not stop at the area itself");
+        if (inside) return say(Verdict::Unsure, "it is a clickable area around " + std::to_string(inside) + (inside == 1 ? " other control" : " other controls") + ", and Tab did not stop at the area itself");
         if (menu.entry) return say(Verdict::Unsure, "Tab did not stop here, but the menu entry " + menuText(*menu.entry) + " has the same name");
         for (size_t j = 1; j < all.size(); j++)
             if (all[j].type == Type::MenuItem && all[j].enabled && bare(all[j].name) == bare(e.name)) return say(Verdict::Unsure, "Tab did not stop here, but a menu entry has the same name");
@@ -692,6 +722,7 @@ struct Judge {
         // Boxes to tick and to fill in are seldom repeated in a menu, commands often are.
         if (const int by = e.type == Type::Button || e.type == Type::SplitButton || e.type == Type::Hyperlink ? menuButton() : -1; by > 0)
             return say(Verdict::Unsure, "Tab did not stop here, but it does at " + describe(all[size_t(by)]) + (all[size_t(by)].framework == "Qt" ? ", which may open a menu" : ", which opens a menu") + " with the same command. Its entries could not be read");
+        if (w.back.end != End::Round && w.back.stuckOn != w.forward.stuckOn) return say(Verdict::Unsure, "Tab made a full round without stopping here, but Shift+Tab did not get past " + describe(all[size_t(w.back.stuckOn)]));
         if (w.unseen) return say(Verdict::Unsure, "Tab did not stop here, but it also went to something that Windows only knows as the window itself, and that may be this");
         say(Verdict::Unreachable, walkText() + " without stopping here, and " + self);
     }
