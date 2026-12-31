@@ -15,6 +15,10 @@
 
 namespace screen {
 
+// Some programs report places far beyond any screen, and the difference of two of them can be too large for a LONG.
+static long long wide(const RECT& r) { return (long long)r.right - r.left; }
+static long long high(const RECT& r) { return (long long)r.bottom - r.top; }
+
 static std::atomic<ULONGLONG> lastSign{0};
 void alive() { lastSign = GetTickCount64(); }
 ULONGLONG quietFor() {
@@ -109,12 +113,12 @@ bool Program::owns(HWND w) {
 }
 
 HWND Program::mainWindow() {
-    struct Search { Program* self; HWND best; long long area; } s{this, nullptr, 0};
+    struct Search { Program* self; HWND best; double area; } s{this, nullptr, 0};
     EnumWindows([](HWND w, LPARAM p) -> BOOL {
         auto& find = *reinterpret_cast<Search*>(p);
         RECT r;
         if (!IsWindowVisible(w) || IsIconic(w) || !GetWindowRect(w, &r) || !find.self->owns(w)) return TRUE;
-        long long area = (long long)(r.right - r.left) * (r.bottom - r.top);
+        const double area = double(wide(r)) * double(high(r));
         if (area > find.area) { find.area = area; find.best = w; }
         return TRUE;
     }, reinterpret_cast<LPARAM>(&s));
@@ -429,7 +433,7 @@ void Tree::walk(IUIAutomationElement* e, int parent, int depth, std::vector<Node
 static bool covered(HWND w, HWND top) {
     RECT r;
     if (!GetWindowRect(w, &r)) return false;
-    HWND seen = WindowFromPoint({r.left + (r.right - r.left) / 2, r.top + (r.bottom - r.top) / 2});
+    HWND seen = WindowFromPoint({LONG(r.left + wide(r) / 2), LONG(r.top + high(r) / 2)});
     if (!seen || GetAncestor(seen, GA_ROOT) != top) return false;
     return seen != w && !IsChild(w, seen) && !IsChild(seen, w);
 }
@@ -662,7 +666,7 @@ int Tree::focused(std::vector<Node>& list) {
             const Node& o = list[i];
             if (o.type != n.type || withoutKey(o) != name || o.className != n.className || o.automationId != n.automationId) continue;
             if (EqualRect(&o.rect, &n.rect)) place = int(i);
-            if (o.rect.right - o.rect.left == n.rect.right - n.rect.left && o.rect.bottom - o.rect.top == n.rect.bottom - n.rect.top) looks.push_back(int(i));
+            if (wide(o.rect) == wide(n.rect) && high(o.rect) == high(n.rect)) looks.push_back(int(i));
         }
         if (place >= 0 && (key.empty() || restless_)) return place;
         // Where ids stay, a new id can be another control, for example in the next palette that opened. So the same question is asked again.
