@@ -8,9 +8,8 @@
 #include "../win/session.h"
 #endif
 
+#include <algorithm>
 #include <cstdio>
-#include <cstring>
-#include <cwctype>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -68,22 +67,43 @@ static bool save(const std::string& path, const std::string& text) {
     return bool(f);
 }
 
+// A report that nobody gets is a lost finding. A program without a console may have started this one with no output at all, that is no loss.
+static bool print(const std::string& text) {
+#ifdef _WIN32
+    if (_fileno(stdout) < 0) return true;
+#endif
+    return save("-", text);
+}
+
 // Reasons in a list were written by hand. The old list goes only when the new one is on the disk.
 static bool replaceList(std::string path, const std::string& text) {
     std::error_code e;
+    using Kind = std::filesystem::file_type;
+    auto kind = [](const std::filesystem::path& p) { std::error_code none; return std::filesystem::symlink_status(p, none).type(); };
     // A link stays one, and the list that it leads to is replaced.
-    if (std::filesystem::is_symlink(place(path), e)) {
-        const std::u8string real = std::filesystem::weakly_canonical(place(path), e).u8string();
-        if (e) return false;
+    Kind now = kind(place(path));
+    if (now == Kind::symlink) {
+        std::filesystem::path end = std::filesystem::weakly_canonical(place(path), e);
+        // One that leads to nothing yet is still a link here, and the list starts where it leads.
+        now = kind(end);
+        for (int i = 0; i < 40 && !e && now == Kind::symlink; i++) { end = end.parent_path() / std::filesystem::read_symlink(end, e); now = kind(end); }
+        const std::u8string real = end.u8string();
         path.assign(real.begin(), real.end());
     }
+    if (e || now == Kind::symlink || now == Kind::none) return false;     // nobody could say what is there
     std::string fresh = path + ".new";
-    while (std::filesystem::exists(std::filesystem::symlink_status(place(fresh), e))) fresh += "_";     // a link to nothing is taken as well
+    while ((now = kind(place(fresh))) != Kind::not_found) {
+        if (now == Kind::none) return false;
+        fresh += "_";                // a link to nothing is taken as well
+    }
     bool done = save(fresh, text);
     if (done && std::filesystem::exists(place(path), e)) done = bool(std::ofstream(place(path), std::ios::binary | std::ios::app));
+    // Whoever could read the old one can read the new one. Where a disk knows no such rights this fails, and nothing is lost.
+    if (const auto old = std::filesystem::status(place(path), e); done && old.type() == Kind::regular) std::filesystem::permissions(place(fresh), old.permissions(), e);
     if (done) std::filesystem::rename(place(fresh), place(path), e);
-    if (!done || e) std::filesystem::remove(place(fresh), e);
-    return done && !e;
+    done = done && !e;
+    if (!done) std::filesystem::remove(place(fresh), e);
+    return done;
 }
 
 static std::optional<std::string> load(const std::string& path) {
@@ -100,15 +120,13 @@ static std::optional<std::string> load(const std::string& path) {
 static bool sameFile(const std::string& a, const std::string& b) {
     std::error_code e;
     if (std::filesystem::equivalent(place(a), place(b), e)) return true;
-    auto name = [&](const std::string& s) {
-        auto whole = std::filesystem::absolute(place(s), e).lexically_normal().native();
+    auto name = [&](const std::string& s) { return std::filesystem::absolute(place(s), e).lexically_normal().native(); };
 #ifdef _WIN32
-        // Neither file is there yet, and Windows makes one file of List.json and list.json.
-        for (wchar_t& c : whole) c = wchar_t(std::towlower(c));
-#endif
-        return whole;
-    };
+    // Neither file is there yet, and Windows makes one file of List.json and list.json.
+    return sameName(name(a), name(b));
+#else
     return name(a) == name(b);
+#endif
 }
 
 static int run(const std::vector<std::string>& args) {
@@ -152,7 +170,11 @@ static int run(const std::vector<std::string>& args) {
     }
 
     // The program and the files it gets are somebody's work. A name in the wrong place must not cost them.
-    for (const auto& [option, path] : files) if (path != &replay && path != &known && !path->empty()) for (const std::string& a : program) {
+    std::vector<std::string> theirs = program;
+#ifdef _WIN32
+    if (!program.empty()) if (const std::string found = programPath(program[0]); !found.empty()) theirs.push_back(found);
+#endif
+    for (const auto& [option, path] : files) if (path != &replay && path != &known && !path->empty()) for (const std::string& a : theirs) {
         std::error_code e;
         // Windows finds the program without its ending as well.
         if (std::filesystem::equivalent(place(a), place(*path), e) || std::filesystem::equivalent(place(a + ".exe"), place(*path), e)) return wrong(std::string(option) + " names a file of the program, " + a);
@@ -199,14 +221,22 @@ static int run(const std::vector<std::string>& args) {
         if (text.size() > maxJson) lost = wrong("cannot write " + path + ", with more than 64 MB nothing here could read it");
         return text.size() <= maxJson;
     };
-    if (!record.empty()) if (const std::string walk = writeRecording(r); fits(walk, record)) written(save(record, walk), record);
+    // Two names can lead to one file in ways that show only when it is there, through a link to nothing for example.
+    std::vector<const std::pair<const char*, const std::string*>*> there;
+    auto own = [&](const std::string& path) {
+        const auto* mine = std::find_if(std::begin(files), std::end(files), [&](const auto& f) { return f.second == &path; });
+        for (const auto* f : there) if (path != "-" && sameFile(*f->second, path)) { lost = wrong(std::string(f->first) + " and " + mine->first + " name the same file, only " + f->first + " was written"); return false; }
+        there.push_back(mine);
+        return true;
+    };
+    if (!record.empty()) if (const std::string walk = writeRecording(r); fits(walk, record) && own(record)) written(save(record, walk), record);
     Report rep = judge(r);
     accept(r, rep, accepted);
     if (!fresh.empty()) {
         std::vector<Accepted> longer = accepted;
         const int n = addAccepted(rep, longer);
         const std::string list = n || starting ? writeAccepted(longer) : "";
-        const bool saved = list.empty() || (fits(list, fresh) && written(replaceList(fresh, list), fresh));
+        const bool saved = list.empty() || (fits(list, fresh) && own(fresh) && written(replaceList(fresh, list), fresh));
         if (saved) accepted = std::move(longer);
         if (saved && n) std::fprintf(stderr, "rsnomouse: %d new in %s, please add the reasons\n", n, fresh.c_str());
         else if (saved && starting) std::fprintf(stderr, "rsnomouse: no fault to accept, %s is an empty list\n", fresh.c_str());
@@ -216,11 +246,13 @@ static int run(const std::vector<std::string>& args) {
     if (!picture.empty()) {
         const Image drawn = drawFindings(r, rep);
         if (drawn.pixels.empty()) std::fputs("rsnomouse: no window, so no picture\n", stderr);
-        else written(save(picture, writePng(drawn)), picture);
+        else if (own(picture)) written(save(picture, writePng(drawn)), picture);
     }
-    if (json != "-") std::fputs(textReport(r, rep).c_str(), stdout);
-    if (github) std::fputs(githubReport(r, rep).c_str(), json == "-" ? stderr : stdout);
-    if (!json.empty()) written(save(json, jsonReport(r, rep)), json);
+    bool shown = json == "-" || print(textReport(r, rep));
+    if (github && json == "-") std::fputs(githubReport(r, rep).c_str(), stderr);
+    else if (github && shown) shown = print(githubReport(r, rep));
+    written(shown, "the report to standard output");
+    if (!json.empty() && own(json)) written(save(json, jsonReport(r, rep)), json);
     return lost ? lost : rep.exitCode();
 }
 

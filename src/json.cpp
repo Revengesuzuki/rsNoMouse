@@ -147,11 +147,15 @@ void makeRoom(std::string& out, size_t more) {
 void addJson(std::string& out, std::string_view text) {
     makeRoom(out, text.size());
     out += '"';
-    for (char c : text) {
+    for (size_t i = 0; i < text.size(); i++) {
+        const char c = text[i];
         if (c == '"' || c == '\\') { out += '\\'; out += c; }
         else if (c == '\n') out += "\\n";
         else if (c == '\t') out += "\\t";
         else if (static_cast<unsigned char>(c) < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); out += b; }
+        // Some terminals take U+009B for the start of a command, and "--json -" may print to one.
+        else if (c == 0x7F) out += "\\u007f";
+        else if (c == '\xC2' && i + 1 < text.size() && static_cast<unsigned char>(text[i + 1]) < 0xA0) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", static_cast<unsigned char>(text[++i])); out += b; }
         // The same letter, but the machines of GitHub take ##[ anywhere in the output for a command.
         else if (c == '[' && out.ends_with("##")) out += "\\u005b";
         else out += c;
