@@ -982,4 +982,6 @@ The walk also has to begin at the focus of the window and not at the first stop 
 
 **Damaged and hostile walks with `--path`**: 2700 made-up walks, three of four of them damaged, went through a build that watches memory and arithmetic. Nothing fell over, every picture could be read, and no file came up that was not named. By hand: empty, cut off, zero bytes, places a million pixels away, a window of one pixel, 100 stops in one place, 5000 groups, 140 groups inside each other, names with commands for a terminal and for GitHub, and 298 stops in a window of 60 million pixels, which takes about two seconds.
 
+**The second full check** found one fault, and not in the new code. `shortcutIn` in `src/keys.cpp` stopped at the first bracket whose other half was missing. In "Interval [0, 1) (Alt+I)" it did not see the key, and a button with that name could be called unreachable. A test failed first, then the search went on with the other kind of bracket. Old and new code got 5 million random texts: no key was lost, 8231 texts have one now, and in 236 another one of several is named.
+
 **Not done yet:** see the plan.
