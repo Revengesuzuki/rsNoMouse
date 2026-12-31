@@ -177,4 +177,21 @@ std::string githubReport(const Recording& r, const Report& rep) {
     return s;
 }
 
+std::string planSummary(const std::vector<std::string>& names, const std::vector<Report>& reps, const std::vector<std::string>& missing) {
+    std::string s = std::to_string(reps.size()) + (reps.size() == 1 ? " window" : " windows") + "\n";
+    size_t wide = 0;
+    for (const std::string& n : names) wide = std::max(wide, n.size());
+    for (size_t i = 0; i < reps.size(); i++) {
+        const int faults = reps[i].count(Verdict::Unreachable) + reps[i].count(Verdict::Trap) + reps[i].count(Verdict::NoName);
+        s += "    " + names[i] + std::string(wide - names[i].size() + 2, ' ');
+        if (faults) s += std::to_string(faults) + (faults == 1 ? " fault" : " faults");
+        s += reps[i].exitCode() == 0 ? reps[i].count(Verdict::Accepted) ? "no new fault" : "no fault found" : !reps[i].complete || reps[i].count(Verdict::NotChecked) ? faults ? ", not checked to the end" : "not checked" : "";
+        s += "\n";
+    }
+    if (!missing.empty()) s += "\nIn the menu, but not in this plan. Three dots mostly mean a window:\n";
+    for (size_t i = 0; i < missing.size() && i < 20; i++) { s += "    "; add(s, missing[i]); s += "\n"; }
+    if (missing.size() > 20) s += "    and " + std::to_string(missing.size() - 20) + " more\n";
+    return s;
+}
+
 }

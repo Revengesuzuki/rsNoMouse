@@ -19,6 +19,11 @@ std::string writeAccepted(const std::vector<Accepted>& list);
 // but not after an unfinished walk, because then a missing fault says nothing.
 void accept(const Recording& r, Report& rep, const std::vector<Accepted>& list);
 
+// For several windows with one list. Two of them can have the same title, and an entry that one of them needs is needed.
+void acceptAll(const std::vector<Recording>& all, std::vector<Report>& reps, const std::vector<Accepted>& list);
+
+bool fits(std::string_view pattern, std::string_view text);      // * stands for any text, ** for a star
+
 // Adds every fault that is still one, without a reason. Returns how many.
 int addAccepted(const Report& rep, std::vector<Accepted>& list);
 

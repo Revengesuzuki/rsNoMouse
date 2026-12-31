@@ -10,4 +10,7 @@ std::string textReport(const Recording& r, const Report& rep);
 std::string jsonReport(const Recording& r, const Report& rep);
 std::string githubReport(const Recording& r, const Report& rep);   // workflow commands
 
+// The last lines of a run with several windows: one for each, and the windows that nobody asked for.
+std::string planSummary(const std::vector<std::string>& names, const std::vector<Report>& reps, const std::vector<std::string>& missing);
+
 }
