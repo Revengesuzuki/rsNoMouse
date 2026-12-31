@@ -4,6 +4,16 @@
 #include <cwchar>
 
 static LRESULT CALLBACK answer(HWND w, UINT m, WPARAM a, LPARAM b) {
+    if (m == WM_DRAWITEM) {
+        // Looks the same whether it has the focus or not. itemState & ODS_FOCUS would say it, and DrawFocusRect would show it.
+        const DRAWITEMSTRUCT& i = *reinterpret_cast<const DRAWITEMSTRUCT*>(b);
+        RECT r = i.rcItem;
+        FillRect(i.hDC, &r, GetSysColorBrush(COLOR_HIGHLIGHT));
+        SetBkMode(i.hDC, TRANSPARENT);
+        SetTextColor(i.hDC, GetSysColor(COLOR_HIGHLIGHTTEXT));
+        DrawTextW(i.hDC, L"Export", -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        return TRUE;
+    }
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }
     return DefWindowProcW(w, m, a, b);
 }
@@ -25,6 +35,7 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE, PWSTR arguments, int show) {
     button(L"Close", 140, WS_TABSTOP);
     // In a group of its own, and so are the two before it. Otherwise the arrow keys would lead there, and that is no fault.
     if (std::wcsstr(arguments, L"faults")) button(L"Forgotten", 260, WS_GROUP);
+    if (std::wcsstr(arguments, L"plain")) button(L"Export", 260, WS_TABSTOP | WS_GROUP | BS_OWNERDRAW);
     ShowWindow(w, show);
     SetFocus(first);
     MSG m;
