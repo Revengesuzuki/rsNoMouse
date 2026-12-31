@@ -28,7 +28,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 5. Minimize, maximize and close buttons drawn by the program are "other key".
 6. A window with one focusable control is not a trap.
 7. After a trap, the rest of the window is "not checked", not "unreachable".
-8. Nested clickable elements count once.
+8. Nested clickable elements count once, and so do two controls with the same name that Tab leaves out and that are less than 16 pixels apart, an icon and its text for example.
 9. A control that got focus but was missing from the list means the list is incomplete. Read again once; if it happens again, nothing is "unreachable" any more.
 10. A shortcut written in the name or tooltip, such as "(Alt+Left)" or "Ctrl+B" at the end of a line, makes it "other key".
 11. Visible child windows that UI Automation leaves out are added to the list. Only under a window, pane, group, tab or custom control, because child windows of anything else are its parts, and only for Win32 and WinForms. One that lies under another counts as off screen.

@@ -795,3 +795,32 @@ The machine of GitHub, `tests/field.ps1` and the Action start programs by their 
 The second and the third check both found something, so the count of clean ones is at zero.
 
 182 tests in `tests`, 29 in `session`, 26 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. On Windows 33 of 33 passed on `af08200`. On Linux nine of ten did, `options` failed as before.
+
+## Files that cannot be replaced, made-up Windows by the thousand, and an example for the Action, 31 December, noon
+
+The run on Linux for `af08200` was looked up. It is red because of `options`, in line 71 as before, and the other nine tests passed.
+
+**The fourth check**, all of `src` but `judge.cpp`, both files in `win` and the Action, with the question what happens when a file is not what its name says. Each fault was shown first with the program from before:
+
+- If the old list could be opened but not replaced, `--accept-new` said "1 new in list.json" and ended with exit code 0. The list was the old one. The code asked for the error only after it had removed the new file, and that had gone well. On Windows it is enough that another program has the list open.
+- `Ä.json` and `ä.json` are one file for Windows, and the comparison knew only A to Z. It asks Windows now. A link to nothing and the file it leads to are one file as well, and that shows only when one of them is written. So every output is compared once more with those already written.
+- A link to a list that did not exist yet became the list.
+- A report that did not fit on the disk was lost without a word.
+- An output with the path of a program that was found in `PATH` was not refused.
+- U+009B got into the output of `--json -`.
+
+**The fifth**, with every call that opens, reads, writes, renames or looks at a file failing once, in 423 runs on Linux: if Linux could not say whether a list is a link, a link was replaced. The same runs show the first fault above in the old program, and nothing in the new one.
+
+**The sixth**, with odd surroundings: closed outputs, a current folder that is gone, long names, names that are not UTF-8, pipes. The new list lost the rights of the old one. Two things stay as they are. A second hard link to a list keeps the old text. On Windows a new list gets the rights of its folder, not those that somebody gave to the old file.
+
+**The seventh** put random windows below both files in `win`: controls that come, go and are made anew, other windows in front, programs that answer slowly or not at all. After each walk it asked whether a key went to another program, whether every handle was given back, whether the program was closed, and whether the saved walk says the same as the live one. One fault came out, the difference of two places far beyond any screen. In three broken copies of `session.cpp`, each without one of its looks at the front window, the same runs found the missing look.
+
+Looking for large files after that showed that the delete character took six times its room in JSON since that day. It is written as it is again. It also showed the slow file under 6 in `PLAN.md`.
+
+**The eighth**, on the final code, found nothing: 6000 random windows, the 423 runs with a failing call, 4000 made-up walks with lists compared with the version from the morning, eight very large files, and cppcheck. One hostile file of 64 MB with nothing but U+009B needs 414 MB of memory now.
+
+**The ninth** compared the README, the rules and `--help` with the program, 384 statements, links and names of tests in all. One thing was missing in the documents: two controls with the same name right next to each other count as one. That is meant for an icon and its text. Two buttons "Delete" side by side share a line as well, and only the JSON says that they are two. README and rule 8 say so now, and the program is as it was. So there are not two clean checks in a row yet.
+
+What was not tried: two runs that write one list at the same moment. The later one can lose the entries of the other.
+
+182 tests in `tests`, 29 in `session`, 27 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. On Windows 33 of 34 passed on `a999323`, and the red one was the window of `docs/action-example`: the arrow keys led to its forgotten button, so rsNoMouse was right and the example was not. It took two more runs until the groups were right, and then 34 of 34 passed on `18517be`. On Linux nine of ten did, `options` failed as before.

@@ -84,6 +84,6 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | the program that starts | `screen`: `findProgram`; `session`: `batchLine`, `prepareConsole` | `screen`: "which file a name stands for"; `session`: "only the file that was found is started"; `tests/search.cmake` on Windows |
 | the window in front | `session`: `go` | `session`: "another program in front gets no key", "the keys that open a window, and the button to press first" |
 
-The exit code 3 of `main.cpp`, for wrong options and for files that cannot be read or written, is held by `tests/options.cmake` and `tests/files.cmake`.
+The exit code 3 of `main.cpp`, for wrong options and for files that cannot be read or written, is held by `tests/options.cmake` and `tests/files.cmake`. That an output is not the program itself is held by `tests/search.cmake` as well, on Windows.
 
 The limits for files are `maxJson` in `json.h`, `maxValues` in `json.cpp`, `maxElements`, `maxDepth` and `maxLabel` in `recording.cpp`, and the one for a reason in `readAccepted`. In `tests` they are held by "a file with more values than any walk or list is refused before it fills the memory", "the size of a file has a limit, and the largest walk fits", "a recording larger than any walk is refused", "a long name or id is cut, because the report repeats it for every finding" and "what is wrong with a list of accepted findings", and `tests/files.cmake` tries them with the program itself.
