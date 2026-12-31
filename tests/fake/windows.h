@@ -41,6 +41,8 @@ void CoUninitialize();
 inline long CoInitializeEx(void*, DWORD) { return 0; }
 inline BOOL SetConsoleOutputCP(UINT) { return 1; }
 inline BOOL SetProcessDPIAware() { return 1; }
+constexpr DWORD LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800;
+inline BOOL SetDefaultDllDirectories(DWORD) { return 1; }
 inline int _wtoi(const wchar_t* s) { return int(std::wcstol(s, nullptr, 10)); }
 
 // From here on only for win/screen.cpp.
