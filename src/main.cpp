@@ -10,6 +10,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <cwctype>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -99,7 +100,15 @@ static std::optional<std::string> load(const std::string& path) {
 static bool sameFile(const std::string& a, const std::string& b) {
     std::error_code e;
     if (std::filesystem::equivalent(place(a), place(b), e)) return true;
-    return std::filesystem::absolute(place(a), e).lexically_normal() == std::filesystem::absolute(place(b), e).lexically_normal();
+    auto name = [&](const std::string& s) {
+        auto whole = std::filesystem::absolute(place(s), e).lexically_normal().native();
+#ifdef _WIN32
+        // Neither file is there yet, and Windows makes one file of List.json and list.json.
+        for (wchar_t& c : whole) c = wchar_t(std::towlower(c));
+#endif
+        return whole;
+    };
+    return name(a) == name(b);
 }
 
 static int run(const std::vector<std::string>& args) {
