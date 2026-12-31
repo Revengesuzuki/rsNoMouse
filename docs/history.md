@@ -916,7 +916,7 @@ Run 52 on Windows passed all 37 tests with this code, `tests/harmless.ps1` and `
 
 **1.0.0** was merged and released the same afternoon. The package is the one that run 52 had built. The Action was then tried from [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example) by its name and version, with a new step for two windows. All five steps gave what was expected at the first try.
 
-## A focus that nobody sees. 2.0.0, 31 December, evening
+## A focus that nobody sees. 2.0.0, 31 December, afternoon
 
 **Why this feature.** Tab reaching a button is half of what somebody without a mouse needs. The other half is to see where he is, and until now rsNoMouse called a window fine in which nobody can.
 
@@ -946,3 +946,5 @@ On web pages the browser shows the address of a link in a corner. That is a chan
 **Run 53 on Windows** passed all 40 tests, the harm test, Windows Forms and WPF, the Action and the package on a second machine. In the harm test the four named files were new, nothing in the home and the temporary folder changed, and five of 1579853 entries in the registry did, all five without rsNoMouse as well.
 
 **What was not tried:** a real program, Qt, GTK, Delphi, WinUI, high contrast, and windows that are drawn by the graphics card.
+
+**2.0.0** was merged and released the same afternoon, with the package that run 53 had built. The Action was then tried from [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example) by its name and version, with a new step for a button that does not show the focus. All six steps gave what was expected at the first try.
