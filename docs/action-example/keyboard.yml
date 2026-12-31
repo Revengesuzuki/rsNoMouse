@@ -13,44 +13,44 @@ jobs:
       - run: cmake -S . -B build && cmake --build build --config Release
       - id: good
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v2.0.2
         with:
           program: build\Release\MyApp.exe
       - id: faults
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v2.0.2
         with:
           program: build\Release\MyApp.exe
           arguments: faults
       - id: plain
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v2.0.2
         with:
           program: build\Release\MyApp.exe
           arguments: plain
           strict: true
       - id: warned
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v2.0.2
         with:
           program: build\Release\MyApp.exe
           arguments: plain
       - id: accepted
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v2.0.2
         with:
           program: build\Release\MyApp.exe
           arguments: faults
           accept: accepted.json
       - id: missing
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v2.0.2
         with:
           program: build\Release\Missing.exe
           unchecked: warn
       - id: several
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v2.0.2
         with:
           program: build\Release\MyApp.exe
           windows: windows.json
