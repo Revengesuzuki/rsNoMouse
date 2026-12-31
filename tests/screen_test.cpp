@@ -367,6 +367,24 @@ TEST("where the focus is") {
     CHECK(r.tree.focused(r.nodes) == -2 && r.nodes.size() == n + 1);
 }
 
+TEST("places far beyond any screen") {
+    // Some programs report them. The difference of two such numbers does not fit into the type that they have.
+    const RECT far{2000000000, 2000000000, -2000000000, -2000000000};
+    HWND main = start();
+    HWND lost = control(main, button, L"lost", 0, nullptr);
+    lost->rect = lost->thing->rect = far;
+    main->rect = far;
+    Reader r(main);
+    CHECK(r.whole && r[L"lost"].added && !r[L"lost"].offscreen);
+    Thing* again = thing(button, L"lost", main->thing);
+    again->className = lost->thing->className;
+    again->rect = {-2000000000, -2000000000, 2000000000, 2000000000};
+    desk.focus = again;
+    CHECK(r.tree.focused(r.nodes) == 2);
+    screen::Program p;
+    std::string error;
+    CHECK(p.start(L"C:\\here\\program.exe", L"program.exe", error) && p.mainWindow() == main);
+}
 TEST("elements with a new id every time") {
     HWND main = start();
     std::vector<Thing*> all;
