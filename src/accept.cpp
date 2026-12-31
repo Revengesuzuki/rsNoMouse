@@ -125,6 +125,11 @@ void acceptAll(const std::vector<Recording>& all, std::vector<Report>& reps, con
     std::vector<bool> used(list.size());
     std::vector<std::vector<size_t>> idle(reps.size());
     for (size_t i = 0; i < reps.size(); i++) accept(all[i], reps[i], list, used, idle[i]);
+    // A walk that was not finished may be the one that needs the entry. One that read nothing could have been any window.
+    for (size_t i = 0; i < reps.size(); i++) if (!reps[i].complete) {
+        const std::string window = all[i].elements.empty() ? "" : describe(all[i].elements[0]);
+        for (size_t k = 0; k < list.size(); k++) if (window.empty() || sameWindow(list[k].where, window)) used[k] = true;
+    }
     for (size_t i = 0; i < reps.size(); i++) {
         std::vector<std::string> kept;
         for (size_t k = 0; k < idle[i].size(); k++) if (!used[idle[i][k]]) {

@@ -189,7 +189,7 @@ std::string planSummary(const std::vector<std::string>& names, const std::vector
         s += "\n";
     }
     if (!missing.empty()) s += "\nIn the menu, but not in this plan. Three dots mostly mean a window:\n";
-    for (size_t i = 0; i < missing.size() && i < 20; i++) { s += "    "; add(s, missing[i]); s += "\n"; }
+    for (size_t i = 0; i < missing.size() && i < 20; i++) { s += "    "; addLine(s, missing[i]); }
     if (missing.size() > 20) s += "    and " + std::to_string(missing.size() - 20) + " more\n";
     return s;
 }

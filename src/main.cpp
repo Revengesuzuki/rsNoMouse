@@ -278,12 +278,21 @@ static int run(const std::vector<std::string>& args) {
             keys.push_back({std::move(*in), std::move(*out)});
         }
 #ifdef _WIN32
+        std::vector<std::vector<std::string>> commands(plan.size(), program);
+        for (size_t i = 0; i < plan.size(); i++) {
+            commands[i].insert(commands[i].end(), plan[i].arguments.begin(), plan[i].arguments.end());
+            checkCommand(commands[i]);
+        }
         for (size_t i = 0; i < plan.size(); i++) {
             const PlanWindow& w = plan[i];
             if (several) std::fprintf(stderr, "rsnomouse: window %d of %d, %s\n", int(i + 1), int(plan.size()), w.name.c_str());
-            std::vector<std::string> command = program;
-            command.insert(command.end(), w.arguments.begin(), w.arguments.end());
-            walks.push_back(recordProgram(command, {w.wait.value_or(wait), w.dismiss, keys[i].first, keys[i].second, w.leave}));
+            try { walks.push_back(recordProgram(commands[i], {w.wait.value_or(wait), w.dismiss, keys[i].first, keys[i].second, w.leave})); }
+            catch (const std::exception& e) {
+                if (!i) throw;
+                // The windows before this one have been walked, and their findings stay.
+                walks.emplace_back().program = walks[0].program;
+                walks.back().problem = printable(e.what());
+            }
             if (picture.empty()) walks.back().shot = {};     // thirty large windows would fill the memory for nothing
         }
 #else
