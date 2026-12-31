@@ -59,10 +59,14 @@ int chord(std::string_view text) {
 
 std::string shortcutIn(std::string_view text) {
     // In brackets, anywhere: "Play (Space)", "Undo [Ctrl+Z]". A list such as "(Ctrl+S, F2)" counts too.
+    bool open[2] = {};                                               // no other half of this kind is left
     for (size_t i = 0; i < text.size(); i++) {
         if (text[i] != '(' && text[i] != '[') continue;
-        size_t end = text.find(text[i] == '(' ? ')' : ']', i + 1);
-        if (end == std::string_view::npos) break;
+        const bool square = text[i] == '[';
+        if (open[square]) continue;
+        size_t end = text.find(square ? ']' : ')', i + 1);
+        // "Interval [0, 1) (Alt+I)": the other kind may still come.
+        if (end == std::string_view::npos) { open[square] = true; continue; }
         std::string_view in = text.substr(i + 1, end - i - 1);
         std::string_view first = in.substr(0, in.find(", "));
         // "File(s)" is a plural, not a key.
