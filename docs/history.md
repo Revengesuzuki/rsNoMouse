@@ -1001,7 +1001,12 @@ The second half of that check read the other tests, the scripts for Windows, the
 
 **The next one**, on the same day, found three more of that kind before it was through: the example for the Action did not name its argument `plain` at the top, `tests/measure.cmake` spoke of three walks and counts five, and `tests/order_test.cpp` had a line for a stop with another parent that changed no parent. The last block of that test does test it. The line is gone. No code of rsNoMouse changed.
 
-**Not done yet:** see the plan.
+**Real programs**, on 1 January. The owner no longer waits for the saved walks and asked for a trial with a few open-source programs under Wine. Wine has no UI Automation, so the part of `win/screen.cpp` that reads the controls was replaced in a copy, which is not in this repository, by one that goes through the Win32 windows. The planted window `late` gave the same three findings there as on Windows, and `orderly` none. Then 23 walks of four projects were started. Twelve windows had a round with four stops or more. The others were main windows with one stop, menus without the letter of an entry, a window that draws itself, and two that gave no report. Each of the two findings was looked at in the picture:
+
+- A tick in a frame, and Tab leaves the frame after it for two controls and comes back. Right.
+- A button that was said to stand in a group. That group belongs to another page of the dialog and is hidden here. Wrong. The test failed first, and hidden groups do not count any more.
+
+The owner also dropped the rule of two clean full checks in a row before this release.
 
 ## Brackets around a key. 2.0.2, 31 December, night
 
