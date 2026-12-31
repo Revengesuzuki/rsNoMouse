@@ -9,7 +9,7 @@ rsNoMouse opens a window of a Windows program, walks it with Tab and Shift+Tab, 
 | unreachable | Tab and Shift+Tab finished a full round and never got there, and the control says it is no Tab stop or cannot take focus | 1 |
 | trap | Tab, Shift+Tab and Ctrl+Tab all leave focus in place while other controls wait, Tab typed nothing, and the place is a known kind of control | 1 |
 | no name | got focus, but has an empty name and no help text or text inside | 1 |
-| unsure | only one piece of evidence, or a likely other way | 0, listed |
+| unsure | only one piece of evidence, or a likely other way | 0, listed. 2 if Tab stays in that control, because the walk ends there |
 | other key | not reached by Tab, but an access key or shortcut is declared, a menu entry sends the same command, or Enter or Esc does it in a dialog; the key was not tried. Also an editor that keeps Tab and lets it go after the keys of `--leave`, and those were pressed | 0, listed |
 | arrow keys | member of a toolbar, tab strip, list or dialog group; arrows were not tried. If Tab stops at one button of a radio group, the others count as reached and are not listed | 0, listed |
 | accepted | a fault that the user put on a list with a reason | 0, listed |
@@ -26,7 +26,7 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 3. Fold parts into their control: slider pages, spinner arrows, combo box arrows, the arrow half of a split button.
 4. Skip controls outside the window rectangle, for example closed dock panels.
 5. Minimize, maximize and close buttons drawn by the program are "other key".
-6. A window with one focusable control is not a trap.
+6. A window with one focusable control is not a trap. If every other Tab stop had the focus before the control that keeps Tab, because the walk began there or Shift+Tab leads there, that control is "unsure": no control is known to wait behind it.
 7. After a trap, the rest of the window is "not checked", not "unreachable".
 8. Nested clickable elements count once, and so do two controls with the same name that Tab leaves out and that are less than 16 pixels apart, an icon and its text for example.
 9. A control that got focus but was missing from the list means the list is incomplete. Read again once; if it happens again, nothing is "unreachable" any more.
@@ -38,16 +38,16 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 15. A round in which none of the controls got the focus is "not checked", and nothing in it is "unreachable".
 16. A key is held for 60 ms.
 17. If a toolkit gives an element a new id with every question, the same kind, name and place make it the same element. After the page has scrolled the same kind, name and size do, if only one control has them. Where ids stay, a control with a new id is a new one, unless the program threw an old one away and made it again. For that the old one has to be gone, and the new one, its neighbours and everything around it have to look the same, up to something that kept its id. In the same place the neighbours do not count. If two old ones fit, or if the old one was missing from the list itself, it is a new one.
-18. Parts of Windows' own file dialog are "unsure" at most, and so is a "?" button.
+18. The parts that Windows itself draws in its file dialog are "unsure" at most, whether Tab leaves them out, stops there without a name or does not get out of them. So is a "?" button that Tab leaves out.
 19. The arrow keys of a dialog go round inside a group, Tab stop or not, until a control keeps them for itself or a label stands in the way. A control on that way is "arrow keys". WinForms, Delphi and Lazarus know no groups there and go through everything with the same parent.
 20. In a Windows dialog, Enter presses the default button and Esc the one with the id of "Cancel". Both are "other key".
 21. A label with an access key counts for any control behind it, not only for boxes. The "access key" Down that Qt gives every combo box does not count.
 22. A nameless box inside a box that has a name is "unsure", and so is a nameless control that was missing from the list.
-23. A box that only shows text is "unsure" at most.
+23. A box that only shows text is "unsure" at most if Tab leaves it out. If Tab stops there and it has no name, that is "no name", because a screen reader has nothing to say then.
 24. If the first window is gone before its list was read, the tool looks for the window once more. With `--open` it does not.
 25. If the opening keys end in a menu, the report says so and no key is sent.
 26. A control that sends the same command as a menu entry is "other key", unless the two names have no word in common. The numbers of WinForms, Delphi and Lazarus are not used, they give out their own. The same name alone makes it "unsure".
-27. If every stop lies inside one dialog of a web page, the dialog holds the focus on purpose. What is behind it is "not checked", in one line.
+27. If every stop lies inside one dialog of a web page, the dialog holds the focus on purpose. What is behind it is "not checked", in one line. The walked window itself is no such dialog.
 28. In rule 14, a square with nothing but a vertical line in it does not count.
 29. Buttons of a toolbar that has only words on it are menu items to UI Automation. They count as controls when the toolbar is one of Windows' own.
 30. A picture that reports clicks (SS_NOTIFY) and that Tab leaves out is "unsure".
@@ -93,6 +93,7 @@ C++20 and CMake, no third-party libraries.
 - `core`: walk, verdicts, reports, pictures, files. No Windows headers, so it builds and is tested on Linux.
 - `win`: `screen` starts a program, reads UI Automation and sends keys. It knows nothing about walks and verdicts, so that another tool can use the same layer. All it takes from `src` is the function that paints over a part of a picture. `session` leads the walk.
 - `--record file` saves a run and `--replay file` judges it again. Most tests judge made-up walks on Linux, so they need no Windows machine.
+- `--accept-new` makes the file for the new list, `list.json.new`, only if nothing has that name, and reads the list again after that. A second run waits up to a second for that file to go away. Then it takes it for somebody's own and picks another name.
 - A saved walk or a list of accepted findings with more than 64 MB or a million values is refused, and `--record` and `--accept-new` write none above 64 MB. In a saved walk, names, ids, keys and menu entries longer than 4000 bytes are cut when it is read, because the report repeats them. Help texts stay whole, a key may stand at their end. A message about a damaged file repeats at most 300 bytes and no control characters.
 - Both files in `win` are also built on Linux with stand-ins for Windows (`tests/fake`, `tests/session_test.cpp`, `tests/screen_test.cpp`). `tests/whole_test.cpp` takes both and the verdicts together, with a pair of windows for each verdict. That tests the order of things and what the code makes of an answer, and nothing about Windows.
 - A Windows job, started by hand, walks the planted windows. A second one takes only the package from it and tries the commands of the README on a machine of its own.

@@ -1,6 +1,6 @@
 # Where each rule lives
 
-The rules of [design.md](design.md), the place in the code that follows them, and a test that fails without it. As of 27 December 2026.
+The rules of [design.md](design.md), the place in the code that follows them, and a test that fails without it. As of 31 December 2026.
 
 Each rule was taken out of a copy of the code or bent, in 136 places, and a test stands here only if it failed then. Others may fail as well. How it was done is in the [history](history.md).
 
@@ -15,7 +15,7 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | 3 | `judge`: `wanted` | `tests`: "parts of a control are not controls" |
 | 4 | `judge`: `wanted` | `tests`: "controls outside the window are skipped" |
 | 5 | `judge`: `windowButton` | `tests`: "window buttons drawn by the program" |
-| 6 | `judge`: `stuck` | `tests`: "a window with one stop is not a trap" |
+| 6 | `judge`: `stuck` | `tests`: "a window with one stop is not a trap", "a control that keeps Tab after everything else had the focus", "only Shift+Tab leads out, and to everything else" |
 | 7 | `judge`: `run` | `tests`: "a control that swallows Tab is a trap" |
 | 8 | `judge`: `judgeMissed`, `one` | `tests`: "nested clickable pieces" |
 | 9 | `session`: `go`; `judge`: `run` | `session`: "a control that comes up late"; `tests`: "focus on something that is not in the list" |
@@ -27,7 +27,7 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | 15 | `judge`: `run` | `tests`: "a round without one control is not clean" |
 | 16 | `screen`: `press` | `screen`: "keys go down in order and come up the other way round" |
 | 17 | `screen`: `focused`, `madeAnew` | `screen`: "elements with a new id every time", "a control that was made anew somewhere else" |
-| 18 | `judge`: `one` | `tests`: "parts of Windows' own file dialog", "boxes that Tab leaves out" |
+| 18 | `judge`: `one`, `names`, `stuck` | `tests`: "parts of Windows' own file dialog", "boxes that Tab leaves out" |
 | 19 | `screen`: `addDialogKeys`; `judge`: `followArrows`, `one` | `screen`: "the arrow keys of a dialog"; `tests`: "in a dialog the arrow keys reach what Tab leaves out" |
 | 20 | `screen`: `addDialogKeys`; `judge`: `one` | `screen`: "Enter and Esc in a dialog", "a dialog in front of the window has other programs next to it" |
 | 21 | `judge`: `one`, `opensFrom` | `tests`: "a label with a key leads to the button behind it" |
@@ -36,7 +36,7 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | 24 | `session`: `go` | `session`: "a greeting that makes room for the window", "the keys that open a window, and the button to press first" |
 | 25 | `session`: `go`; `judge`: `run` | `session`: "the keys that open a window, and the button to press first"; `tests`: "opening keys that end in a menu" |
 | 26 | `judge`: `command`, `menuFor`, `one` | `tests`: "the menu has the same command" |
-| 27 | `judge`: `dialog`, `run` | `tests`: "a dialog inside a web page" |
+| 27 | `judge`: `dialog`, `run` | `tests`: "a dialog inside a web page", "a window that is a web page itself is no dialog in one" |
 | 28 | `judge`: `unexplained` | `tests`: "a dividing line is nothing to look for" |
 | 29 | `judge`: `wanted` | `tests`: "a toolbar with nothing but words on it" |
 | 30 | `screen`: `describe`; `judge`: `one` | `screen`: "lists, toolbars and pictures"; `tests`: "a clickable picture is not claimed to be a control" |
@@ -82,6 +82,7 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | exit codes | `judge`: `exitCode`; `report`: `textReport`; `session`: `recordProgram` | `tests`: "an interrupted walk never blames a control", "a control that swallows Tab is a trap", "a report to the letter"; `session`: "programs that do not start, and windows that do not come" |
 | keys that are never sent | `keys`: `openingKeys` | `tests`: "keys that may open a window" |
 | the program that starts | `screen`: `findProgram`; `session`: `batchLine`, `prepareConsole` | `screen`: "which file a name stands for"; `session`: "only the file that was found is started"; `tests/search.cmake` on Windows |
+| the list of accepted findings | `main`: `replaceList` | `tests/files.cmake` |
 | the window in front | `session`: `go` | `session`: "another program in front gets no key", "the keys that open a window, and the button to press first" |
 
 The exit code 3 of `main.cpp`, for wrong options and for files that cannot be read or written, is held by `tests/options.cmake` and `tests/files.cmake`. That an output is not the program itself is held by `tests/search.cmake` as well, on Windows.
