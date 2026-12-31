@@ -206,19 +206,18 @@ public:
             }
             if (GetTickCount64() > end) { r_.cut = "the walk took longer than 90 seconds"; return ""; }
             // Reading the text and the picture can take a while, so the front window is looked at before and after it.
+            const Step last = r_.steps.empty() ? r_.start : r_.steps.back();
             std::optional<int> length;
+            std::optional<Rect> from;
             if (GetForegroundWindow() == window_) {
                 length = tree_.focusedTextLength();
                 if (quiet_) before = screen::shoot(window_);
+                // Windows shows its frames only after the first key, so that one says nothing about a single control.
+                if (quiet_ && !r_.steps.empty() && (k == Key::Tab || k == Key::ShiftTab) && focusOf(r_, last) > 0) from = spot(last);
             }
             // The only place where a walk key is sent, right after making sure who gets it.
             if (GetForegroundWindow() != window_) { Step s; s.key = k; s.away = true; r_.steps.push_back(s); continue; }
             const ULONGLONG sent = GetTickCount64();
-            const Step last = r_.steps.empty() ? r_.start : r_.steps.back();
-            // Windows shows its frames only after the first key, so that one says nothing about a single control.
-            std::optional<Rect> from;
-            if (quiet_ && !r_.steps.empty() && (k == Key::Tab || k == Key::ShiftTab) && focusOf(r_, last) > 0) from = spot(last);
-            if (GetForegroundWindow() != window_) continue;
             // The first of several keys may already bring up another window.
             if (k == Key::Leave) for (const Chord& c : o_.leave) { if (GetForegroundWindow() != window_) break; send(c); Sleep(100); }
             else screen::press(codes(k));
@@ -287,7 +286,7 @@ private:
             screen::alive();
             if (wait) Sleep(wait);
             const screen::Shot now = screen::shoot(window_);
-            if (GetForegroundWindow() != window_ || now.w != before.w || now.h != before.h || now.pixels.empty()) return GetTickCount64() - begin;
+            if (GetForegroundWindow() != window_ || now.x != before.x || now.y != before.y || now.w != before.w || now.h != before.h || now.pixels.empty()) return GetTickCount64() - begin;
             came = std::max(came, signs(before.pixels, now.pixels, now.w, b, a));
             went = std::max(went, signs(before.pixels, now.pixels, now.w, a, b));
             if ((came || !one) && (went || !other)) break;
