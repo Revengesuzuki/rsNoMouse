@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Most cases here are wrong alarms that the first trial on real programs produced.
+// Up to the first "From here on", most cases are wrong alarms that the first trial on real programs produced.
 #include "../src/picture.h"
 #include "../src/report.h"
 #include "check.h"
