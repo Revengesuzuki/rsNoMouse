@@ -231,10 +231,13 @@ static int guarded(const std::vector<std::string>& args) {
 
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv) {
-    prepareConsole();
+    const unsigned before = prepareConsole();
     std::vector<std::string> args;
     for (int i = 1; i < argc; i++) args.push_back(toUtf8(argv[i]));
-    return guarded(args);
+    const int code = guarded(args);
+    std::fflush(stdout);             // what is still on its way is UTF-8
+    leaveConsole(before);
+    return code;
 }
 #else
 int main(int argc, char** argv) { return guarded({argv + 1, argv + argc}); }
