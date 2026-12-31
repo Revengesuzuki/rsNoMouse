@@ -11,7 +11,15 @@ The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong)
 - Row by row, column by column, blocks side by side, buttons from right to left, and two lists with their buttons afterwards are all fine.
 - The JSON file has the list `order` with every stop and its place.
 - The Action has the output `path`, the place of that picture. With `windows` it has one path per line.
-- A bracket without its other half hid the key behind it, as in "Interval [0, 1) (Alt+I)". Such a control could be `unreachable` or `unsure`, and is `other key` now.
+
+## 2.0.2, 31 December 2026
+
+**A key behind another bracket is seen.** rsNoMouse reads the keys that stand in names and tooltips. Some of them were hidden by a bracket:
+
+- one without its other half, as in "Interval [0, 1) (Alt+I)"
+- one of the other kind around the key, as in "Bold (the marked text [Ctrl+B])"
+
+A control with such a name could be `unreachable` or `unsure`, and is `other key` now. If you have accepted one of these findings, the report says that its entry is not needed any more.
 
 ## 2.0.1, 31 December 2026
 
