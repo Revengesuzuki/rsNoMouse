@@ -954,3 +954,22 @@ On web pages the browser shows the address of a link in a corner. That is a chan
 2.0.0 let `no focus sign` fail a build. The question that was left open: how often is it wrong? What is at hand are the windows of the tests. Six controls there were made without a sign, and all six were named. More than 40 of Win32, Windows Forms and WPF show the focus, and none of them was named. But those windows are the ones the rule was made with, and none of them is a real program. The saved walks of real programs are older than the numbers `came` and `went`, so they say nothing either.
 
 So the rate is not known, and a fault that nobody has measured should not stop the build of somebody else. It is a warning now. Whoever has looked at the reports and found them right can say `--strict`. Leaving the option out was the other way, but then a build that relied on 2.0.0 could not get its check back.
+
+## The order of Tab. Draft of 3.0.0, 31 December, evening
+
+**First the trial.** The question was whether a jump can be told from the many orders that people use on purpose. Windows itself has thousands of dialogs, and a file for a dialog names every control with its kind, its place and its number in the order. Nothing has to be started to read that. A trial on `windows-latest` took all of them out of the system folder, without their texts: 3117 with four stops or more.
+
+The first rule gave 44 of them. Looked at one by one, about 12 were no jump, and five only looked like one because the first stop was taken for the last. Two kinds of mistake:
+
+- Two groups side by side. Under the last stop of the first row begins the left group, and Tab goes to the right one first. Now a whole line has to fit in between, unless all three stand in one column.
+- Two lists with small buttons between them. Both lists first and then the buttons is common.
+
+The walk also has to begin at the focus of the window and not at the first stop after it. With that, 39 dialogs were left, 14 of them new. 12 of the 14 are right, in one several pages lie on top of each other, and one was wrong: a box that stands half in a group and half outside. It counts as outside now, and 38 are left: 34 right, one a matter of taste, three with pages on top of each other. One pair of eyes has looked at them, and the rule was changed after the first 44.
+
+**How much it misses.** In the dialogs without a finding one stop after the other was moved to the end, 18734 times. 7039 were found, and nothing but the moved one was named except 12 times. The others stand at the end of a line, in a corner, or alone.
+
+**Real windows.** Nine dialogs of Windows and its toolkits were walked: open, save, font, color, page, print, folder, print preview and a property grid. None has a finding, and neither have the planted windows `good`, `faults`, `commands`, `signs`, `styled` and the new `orderly`. `late` is `orderly` with three controls that were made last, and exactly those three are named.
+
+**The tests** were checked by changing `src/order.cpp` in 113 places, one at a time. 21 changes were not noticed. Six of them were gaps and have tests now, the others change nothing.
+
+**Not done yet:** see the plan.
