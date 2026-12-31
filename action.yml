@@ -92,6 +92,7 @@ runs:
         $pictures = @(Get-ChildItem "$name*.png" | ForEach-Object FullName)
         if (-not (Test-Path $report)) { $report = '' }
         if ($code -eq 3) { Write-Output '::error title=rsNoMouse::An input is wrong, or a file could not be read or written, see the log' }
-        @("result=$code", "report=$report", 'picture<<end-of-pictures') + $pictures + 'end-of-pictures' | Add-Content $env:GITHUB_OUTPUT
+        # Add-Content would end the lines with CR LF, and GitHub keeps the CR as a part of every path but the last.
+        [IO.File]::AppendAllText($env:GITHUB_OUTPUT, ((@("result=$code", "report=$report", 'picture<<end-of-pictures') + $pictures + 'end-of-pictures') -join "`n") + "`n")
         if ($code -eq 2 -and $env:UNCHECKED -eq 'warn') { exit 0 }
         exit $code
