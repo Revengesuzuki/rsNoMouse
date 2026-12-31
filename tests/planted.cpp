@@ -363,8 +363,8 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         while (GetMessageW(&m, nullptr, 0, 0) > 0) if (!IsDialogMessageW(top, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
         return 0;
     }
-    const bool late = wcsstr(args, L"late");
-    if (late || wcsstr(args, L"orderly")) {
+    const bool afterwards = wcsstr(args, L"late");
+    if (afterwards || wcsstr(args, L"orderly")) {
         SetWindowPos(top, nullptr, 40, 20, 800, 640, SWP_NOZORDER);
         auto stop = [&](const wchar_t* kind, const wchar_t* text, DWORD style, int x, int y, int w = 140) { return add(kind, text, WS_TABSTOP | WS_GROUP | style, x, y, w); };
         auto box = [&](const wchar_t* label, int x, int y) {
@@ -378,21 +378,21 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         box(L"Town", 20, 90);
         box(L"Country", 280, 90);
         box(L"Phone", 20, 140);
-        if (!late) box(L"Mobile", 20, 175);
+        if (!afterwards) box(L"Mobile", 20, 175);
         box(L"Mail", 20, 210);
         box(L"Bank", 280, 140);
         box(L"Account", 280, 175);
         box(L"Name on it", 280, 210);
         add(L"BUTTON", L"Colors", WS_GROUP | BS_GROUPBOX, 20, 260, 300, 150);
         stop(L"BUTTON", L"Red", BS_AUTOCHECKBOX, 40, 285);
-        if (!late) stop(L"BUTTON", L"Green", BS_AUTOCHECKBOX, 40, 320);
+        if (!afterwards) stop(L"BUTTON", L"Green", BS_AUTOCHECKBOX, 40, 320);
         stop(L"BUTTON", L"Blue", BS_AUTOCHECKBOX, 40, 355);
         for (int i = 0; i < 9; i++) { const wchar_t name[] = {L'K', L'e', L'y', L' ', wchar_t(L'A' + i), 0}; stop(L"BUTTON", name, 0, 360 + i % 3 * 80, 270 + i / 3 * 40, 70); }
         stop(L"BUTTON", L"OK", 0, 360, 480, 90);
-        if (!late) stop(L"BUTTON", L"Preview", 0, 460, 480, 90);
+        if (!afterwards) stop(L"BUTTON", L"Preview", 0, 460, 480, 90);
         stop(L"BUTTON", L"Cancel", 0, 560, 480, 90);
         stop(L"BUTTON", L"Help", 0, 20, 480, 90);
-        if (late) {
+        if (afterwards) {
             box(L"Mobile", 20, 175);
             stop(L"BUTTON", L"Green", BS_AUTOCHECKBOX, 40, 320);
             stop(L"BUTTON", L"Preview", 0, 460, 480, 90);

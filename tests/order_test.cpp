@@ -190,6 +190,13 @@ TEST("one stop explains several jumps") {
     v.box("D", 20, 110);
     v.box("OK", 300, 200, Type::Button);
     CHECK(v.odd() == "B");
+    // Four stops, and two of them come late.
+    Boxes t;
+    t.box("A", 20, 20);
+    t.box("D", 20, 110);
+    t.box("B", 20, 50);
+    t.box("C", 20, 80);
+    CHECK(t.odd() == "B, C");
     // More than five share a line.
     Boxes u;
     for (int k = 0; k < 14; k += 2) u.box("E" + std::to_string(k), 20, 20 + 30 * k);
@@ -221,6 +228,21 @@ TEST("a group that Tab leaves and comes back to") {
     // A stop from outside in the middle of the group.
     w.order = {1, 3, 4, 5, 7, 8, 9, 6};
     CHECK(w.odd() == "Size" && w.why("Size") == "Tab comes here from the middle of Group \"Colors\" and then goes back into that group");
+    // Half of it stands outside of the group, so it is not in it. Eight pixels do not matter.
+    Boxes h;
+    h.group("Colors", {10, 60, 320, 100});
+    h.box("Red", 20, 80, Type::CheckBox);
+    h.box("Blue", 170, 80, Type::CheckBox);
+    h.box("Size", 400, 80);
+    h.box("Shade", 218, 120, Type::ComboBox);
+    h.box("OK", 400, 200, Type::Button);
+    CHECK(h.odd() == "Shade");
+    h[5].rect.x = 219;
+    CHECK(h.odd().empty());
+    h[5].rect.x = 2;
+    CHECK(h.odd() == "Shade");
+    h[5].rect.x = 1;
+    CHECK(h.odd().empty());
     // Two pieces of the same size: nobody can say which one is wrong.
     Boxes v;
     v.group("Colors", {10, 60, 320, 100});
@@ -246,6 +268,7 @@ TEST("where the order says nothing") {
     CHECK(late([](Boxes& w) { for (auto& e : w.r.elements) e.framework = "Chrome"; }).empty());
     CHECK(late([](Boxes& w) { w[5].offscreen = true; }).empty());
     CHECK(late([](Boxes& w) { w[5].rect.w = 0; }).empty());
+    CHECK(late([](Boxes& w) { w[5].rect.h = 0; }).empty());
     // Shift+Tab goes another way, or the focus was on something that nobody knows.
     CHECK(late([](Boxes& w) { w.jumpBack[4] = 2; }).empty());
     CHECK(late([](Boxes& w) { w[3].late = true; }).empty());
@@ -256,6 +279,45 @@ TEST("where the order says nothing") {
     w.box("OK", 300, 200, Type::Button);
     w.box("Zip", 20, 80, Type::Edit, pane);
     CHECK(w.odd().empty());
+}
+
+TEST("one round of Tab") {
+    Boxes w;
+    for (int y : {20, 50, 80}) w.box("Y" + std::to_string(y), 20, y);
+    Report rep = w.run();
+    CHECK(rep.order == std::vector<int>({1, 2, 3}));
+    w.now = 2;
+    rep = w.run();
+    CHECK(rep.order == std::vector<int>({2, 3, 1}) && tabRound(w.r, rep.walk) == rep.order);
+    // Only one of the two directions came round.
+    Walk half = rep.walk;
+    half.back.end = End::Stuck;
+    CHECK(tabRound(w.r, half).empty());
+    half = rep.walk;
+    half.forward.end = End::NoFocus;
+    CHECK(tabRound(w.r, half).empty());
+    // The first focus was on something that is no stop.
+    w.now = 0;
+    w.r.elements[0].focusable = true;
+    CHECK(w.run().order == std::vector<int>({1, 2, 3}));
+    // Tab gets to one stop once and never again. It is no part of the round.
+    Boxes v;
+    for (int y : {20, 50, 80, 110}) v.box("Y" + std::to_string(y), 20, y);
+    v.jump[4] = 2;
+    v.jumpBack[2] = 4;
+    v.now = 1;
+    CHECK(v.run().order == std::vector<int>({2, 3, 4}));
+}
+
+TEST("very many stops in the worst order") {
+    // 298 stops, more do not fit into one walk. Every second one comes late, in one column.
+    Boxes w;
+    for (int k = 0; k < 298; k++) w.box("E", 20, 20 + 30 * (k < 149 ? 2 * k : 2 * (k - 149) + 1));
+    for (int k = 0; k < 300; k++) w.group("G" + std::to_string(k), {0, 20 + 30 * k, 500, 3000});
+    const Report rep = w.run();
+    CHECK(rep.count(Verdict::OutOfOrder) == 1 && rep.order.size() == 298);
+    w.r.window = {0, 0, 7000, 8500};
+    CHECK(!drawPath(w.r, rep).pixels.empty());
 }
 
 TEST("the picture of the way of Tab, and the list") {
