@@ -76,6 +76,8 @@ A wrong option, a program that does not exist, or a file that cannot be read or 
 
 Some doubts come in groups, for example the buttons of a toolbar that Tab does not enter. They share a line and a number in the picture, and `--json` names every one of them. If more than five other doubts have the same reason, the report shows three and a count.
 
+Two controls that Tab leaves out, with the same name and less than 16 pixels apart, count as one, because an icon and its text often are. If they are two buttons, the report shows one of them, and only `"count"` in the JSON says that there are two.
+
 The other keys are not pressed. rsNoMouse reads what the controls, the dialog and the menu bar declare, without opening a menu.
 
 Exit code 0 means that no new fault was found. It does not mean that the window is accessible.
