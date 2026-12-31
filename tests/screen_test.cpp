@@ -4,6 +4,9 @@
 #include "check.h"
 #include "fake/desk.h"
 
+#include <sys/wait.h>
+#include <unistd.h>
+
 constexpr CONTROLTYPEID button = UIA_ButtonControlTypeId, edit = UIA_EditControlTypeId, pane = UIA_PaneControlTypeId, label = UIA_TextControlTypeId;
 
 TEST("everything UI Automation says about a control arrives") {
@@ -762,6 +765,24 @@ TEST("keys go down in order and come up the other way round") {
     CHECK(seen == wanted);
     CHECK(desk.sent.size() == 2 && desk.sent[1] - desk.sent[0] == 60);
     for (WORD k : {VK_RIGHT, VK_UP, VK_DOWN}) { desk.keys.clear(); screen::press({k}); CHECK(desk.keys.size() == 2 && desk.keys[0].ki.dwFlags == 1 && desk.keys[1].ki.dwFlags == 3); }
+}
+
+TEST("nobody who ends it early finds a key held down") {
+    // In a process of its own, because no key is pressed after that.
+    const pid_t child = fork();
+    if (!child) {
+        start();
+        const auto ups = [] { std::vector<WORD> v; for (const INPUT& i : desk.keys) if (i.ki.dwFlags & KEYEVENTF_KEYUP) v.push_back(i.ki.wVk); return v; };
+        // Two keys are down, and the end comes before they are up again.
+desk.onSleep = [] { screen::letGo(); };
+        screen::press({VK_CONTROL, VK_TAB});
+        const bool once = desk.keys.size() == 4 && ups() == std::vector<WORD>{VK_TAB, VK_CONTROL};
+        screen::press({VK_TAB});
+        screen::letGo();
+        _exit(once && desk.keys.size() == 4 ? 0 : 1);
+    }
+    int status = -1;
+    CHECK(child > 0 && waitpid(child, &status, 0) == child && status == 0);
 }
 
 TEST("which file a name stands for") {

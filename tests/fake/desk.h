@@ -87,7 +87,7 @@ struct Desk {
     std::vector<INPUT> keys;
     std::vector<ULONGLONG> sent;
     std::function<DWORD(int, int)> pixel = [](int x, int y) { return DWORD(x + y * 1000); };
-    std::function<void()> onAnswer;
+    std::function<void()> onAnswer, onSleep;
     std::function<void(const INPUT*, UINT)> onInput; // the program gets the keys
 };
 Desk desk;
@@ -304,7 +304,7 @@ void VariantInit(VARIANT* v) { *v = {}; }
 HRESULT VariantClear(VARIANT* v) { if (v->vt == VT_BSTR) SysFreeString(v->bstrVal); *v = {}; return ok; }
 HRESULT CoCreateInstance(int, void*, DWORD, int, void** out) { if (!desk.automation) return failed; *out = static_cast<IUIAutomation*>(new Automation); return ok; }
 
-void Sleep(DWORD ms) { pass(ms); }
+void Sleep(DWORD ms) { pass(ms); if (desk.onSleep) desk.onSleep(); }
 ULONGLONG GetTickCount64() { return desk.now; }
 HWND GetForegroundWindow() { return desk.front; }
 BOOL SetForegroundWindow(HWND w) {

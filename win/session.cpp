@@ -34,15 +34,26 @@ std::string programPath(const std::string& name) {
     std::wstring other;
     return toUtf8(screen::findProgram(toWide(name), other).c_str());
 }
+static UINT pageBefore = 0;
+// Ctrl+C, a closed console or a job that is called off: Windows ends us right after this, and the job object ends the program.
+static BOOL WINAPI calledOff(DWORD) {
+    screen::letGo();
+    leaveConsole(pageBefore);
+    return FALSE;
+}
 unsigned prepareConsole() {
     // Libraries come from Windows only. Otherwise one with a borrowed name next to rsNoMouse would do, in the folder for downloads for example.
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     SetProcessDPIAware();            // or the rectangles of the program would be scaled
-    const UINT before = GetConsoleOutputCP();
+    pageBefore = GetConsoleOutputCP();
+    SetConsoleCtrlHandler(calledOff, TRUE);
     SetConsoleOutputCP(CP_UTF8);
-    return before;
+    return pageBefore;
 }
-void leaveConsole(unsigned before) { if (before) SetConsoleOutputCP(before); }
+void leaveConsole(unsigned before) {
+    screen::letGo();                 // the walk may still be at it in its own thread, after a program that hangs
+    if (before) SetConsoleOutputCP(before);
+}
 
 namespace {
 

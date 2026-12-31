@@ -29,6 +29,14 @@ jobs:
             build/*.png
             build/*.json
           retention-days: 1
+      - if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        timeout-minutes: 8
+        run: ./tests/harmless.ps1 (Resolve-Path build/Release).Path
+        shell: pwsh
+      - if: ${{ !cancelled() && inputs.action && steps.tests.outcome != 'skipped' }}
+        timeout-minutes: 8
+        run: ./tests/calling.ps1 build/Release/impostor.exe build/Release/impostor_library.dll
+        shell: pwsh
       - run: Copy-Item build/Release/rsnomouse.exe, LICENSE, NOTICE (New-Item -ItemType Directory out)
         shell: pwsh
       # The package as somebody would use it: another folder, nothing of the build next to it.
@@ -91,15 +99,30 @@ jobs:
           program: build/Release/planted.exe
           accept: missing.json
           unchecked: warn
+      # Text that PowerShell, a shell or GitHub could take for more than text. The program gets it as it is.
+      - id: quotes
+        if: ${{ !cancelled() && inputs.action }}
+        continue-on-error: true
+        uses: ./
+        with:
+          program: build/Release/planted.exe
+          arguments: |
+            good
+            $(New-Item ran-1.txt)
+            "; New-Item ran-2.txt; "
+            '; New-Item ran-3.txt; '
+            `"$(New-Item ran-4.txt)`" & echo ran > ran-5.txt
+          dismiss: |
+            "$(New-Item ran-6.txt)" ::error::not a command
       - if: ${{ !cancelled() && inputs.action }}
         env:
-          SEEN: ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }} ${{ steps.good.outcome }} ${{ steps.good.outputs.result }} ${{ steps.known.outcome }} ${{ steps.known.outputs.result }} ${{ steps.typo.outcome }} ${{ steps.typo.outputs.result }}
+          SEEN: ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }} ${{ steps.good.outcome }} ${{ steps.good.outputs.result }} ${{ steps.known.outcome }} ${{ steps.known.outputs.result }} ${{ steps.typo.outcome }} ${{ steps.typo.outputs.result }} ${{ steps.quotes.outcome }} ${{ steps.quotes.outputs.result }}
           PICTURE: ${{ steps.faults.outputs.picture }}
           REPORT: ${{ steps.faults.outputs.report }}
           NOTHING: ${{ steps.typo.outputs.report }}
         run: |
           "the action gave: $env:SEEN"
-          if ($env:SEEN -ne 'failure 1 success 0 success 0 failure 3' -or $env:NOTHING -or -not (Test-Path $env:PICTURE) -or -not (Test-Path $env:REPORT)) { exit 1 }
+          if ($env:SEEN -ne 'failure 1 success 0 success 0 failure 3 success 0' -or (Get-ChildItem -Recurse -Filter ran-*.txt) -or $env:NOTHING -or -not (Test-Path $env:PICTURE) -or -not (Test-Path $env:REPORT)) { exit 1 }
         shell: pwsh
       - if: ${{ !cancelled() && inputs.subjects != '' && steps.tests.outcome != 'skipped' }}
         run: ./tests/field.ps1 build/Release/rsnomouse.exe build/Release/menukeys.exe build/Release/dialogs.exe

@@ -15,6 +15,12 @@ string(FIND "${build}" [[if (Test-Path "$build\Release\rsnomouse.exe") { exit 0 
 if(tells EQUAL -1 OR leaves EQUAL -1 OR tells GREATER leaves)
   message(SEND_ERROR "the build step does not say where the program is, or only after it has left")
 endif()
+# It builds in its own folder and not in that of the caller.
+string(FIND "${build}" "Set-Location (New-Item -ItemType Directory -Force $build)" moves)
+string(FIND "${build}" "\n        cmake -S " builds)
+if(moves EQUAL -1 OR builds EQUAL -1 OR moves GREATER builds)
+  message(SEND_ERROR "the build step starts CMake in the folder of the caller")
+endif()
 if(NOT build MATCHES "\n +id: build\n" OR NOT walk MATCHES "\n +TOOL: \\\${{ steps\\.build\\.outputs\\.tool }}\n" OR NOT walk MATCHES "& \\$env:TOOL @all")
   message(SEND_ERROR "the walk does not start the program that the build step named")
 endif()

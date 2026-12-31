@@ -227,6 +227,7 @@ int differences(const Shot& a, const Shot& b) {
     return n;
 }
 
+void letGo() {}
 void press(const std::vector<WORD>& k) {
     Sleep(60);
     desk.sent.push_back(k);

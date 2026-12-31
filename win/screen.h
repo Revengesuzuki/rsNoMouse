@@ -68,6 +68,7 @@ std::string titleOf(HWND w);
 // Gives the front to a small window of our own for a moment, as if somebody had switched to another program and back.
 bool leaveAndReturn(HWND w);
 void press(const std::vector<WORD>& keys);
+void letGo();                        // no key stays down, and none is pressed after this. For the end, from any thread
 
 // The entries of the menu bar with everything below them. Windows keeps this list, so nothing is opened
 // and the program is not asked. What it fills in only when a menu opens is missing.

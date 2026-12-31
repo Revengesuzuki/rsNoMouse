@@ -855,3 +855,24 @@ What was not tried: the new rules on a real program.
 `3197061` passed all ten tests on Linux, `options` among them, and all 35 on Windows, with the trial of the Action and the package on a second machine. Of the two runs on Windows before it one was red, for the link above and for a mistake in the new test.
 
 **0.4.4 and 3.0.0.** 0.4.4 was merged and released the same day, with the advice to update for everybody on Windows. The Action was then tried from [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example), a public repository made for it, by its name and version. All four steps gave what was expected at the first try. 3.0.0 followed, the same code with another number. Its tests passed on Linux and on Windows, and its package was tried on a second machine.
+
+## Does it do any harm? 3.0.1, 31 December, noon
+
+The owner asked for one last test before the work on this project ends: a run must not break anybody's project or computer. All of it ran on Linux here and on the machines of GitHub, with planted windows.
+
+**On Windows**, in `tests/harmless.ps1`, with `tests/witness.cpp` watching from outside:
+
+- Files before and after a walk with four outputs. In the project exactly the four named files were new. None of the 4239 files in the home folder and none of the 45 in the temporary folder changed. Files up to 1 MB were compared by content, larger ones by length and time. The rest of the disk was not compared.
+- 1579357 entries of the registry: the current user, `SOFTWARE`, and `Control` of the system. Four differed after the walk, and the same four had changed before it, without rsNoMouse.
+- All 18 keys went down while the walked program had the front, only Tab, Shift and Ctrl among them, and all came up again. When another window took the front, twice, no key arrived there.
+- 35 libraries, all from the folder of Windows. One program was started, the walked one. No connection.
+- Ctrl+C and Ctrl+Break while Tab was down: no key stayed down, no program was left. After `TerminateProcess` Tab was still down for Windows. Nobody can prevent that from inside, so it is in the README. The program was closed there as well.
+- A file that is read-only and a folder in the place of an output end with exit code 3 and stay as they are. A file that is there is replaced, and a link is followed, also out of the folder. The README says so now.
+
+**The fault behind the third point.** 3.0.0 had nothing that let the keys go when it was ended early. `screen::letGo()` does it now, for Ctrl+C, a closed console and a program that hangs. The console gets its code page back there too.
+
+**The Action** builds in a folder of its own from the start. The build step ran in a project with 667 programs and 3432 libraries that borrow the names of Windows and of the compiler, and none of them was used. That was also so without the new line, so the change is a precaution here. That such a library leaves its note when it is loaded was only shown under Wine. Arguments and names with quotes, `$(...)`, backticks and `::error::` reached the program as text, and nothing in them ran.
+
+**On Linux:** 6000 damaged walks and lists with the address checks, eleven walks with names that try to be commands of GitHub, PowerShell or a terminal, and seven files that are empty, 70 MB large or nested three million deep. No crash, the longest took 0.1 seconds, the most memory was 257 MB. `strace` saw no other program, no connection and no file but the two named ones.
+
+This was a check of the changed code and of the questions above. The full check of everything was not repeated a fifteenth time.
