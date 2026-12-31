@@ -56,6 +56,7 @@ or do not show it.
   --accept-new file add the faults of this run to such a file, or start one
   --strict          a control that does not show the focus is a fault, exit code 1
   --picture file    save a PNG of the window with the findings marked
+  --path file       save a PNG with the way of Tab drawn into it, and list the stops
   --json file       write the findings as JSON, - for standard output
   --github          also print GitHub annotations
   --version, --help
@@ -180,7 +181,7 @@ static bool sameFile(const std::string& a, const std::string& b) {
 }
 
 static int run(const std::vector<std::string>& args) {
-    std::string replay, record, json, open, leave, known, fresh, picture, windows;
+    std::string replay, record, json, open, leave, known, fresh, picture, way, windows;
     std::vector<std::string> program, dismiss;
     int wait = 3000;
     bool github = false, strict = false;
@@ -200,7 +201,7 @@ static int run(const std::vector<std::string>& args) {
             continue;
         }
         std::string* to = a == "--replay" ? &replay : a == "--record" ? &record : a == "--json" ? &json : a == "--open" ? &open :
-            a == "--leave" ? &leave : a == "--accept" ? &known : a == "--accept-new" ? &fresh : a == "--picture" ? &picture : a == "--windows" ? &windows : nullptr;
+            a == "--leave" ? &leave : a == "--accept" ? &known : a == "--accept-new" ? &fresh : a == "--picture" ? &picture : a == "--path" ? &way : a == "--windows" ? &windows : nullptr;
         if (!to && a != "--wait") return wrong("unknown option " + a + " (see --help)");
         // A file with the name of the next option helps nobody. If it has to be, ./--name works.
         if (!given || args[i + 1].starts_with("--")) return wrong(a + " needs a value");
@@ -211,7 +212,7 @@ static int run(const std::vector<std::string>& args) {
     }
     if (replay.empty() == program.empty()) { std::fputs(usage, stderr); return 3; }
     // Only the findings go to standard output. The report would end up behind anything else.
-    if (picture == "-" || record == "-" || fresh == "-") return wrong((picture == "-" ? "--picture" : record == "-" ? "--record" : "--accept-new") + std::string(" needs the name of a file"));
+    if (picture == "-" || way == "-" || record == "-" || fresh == "-") return wrong((picture == "-" ? "--picture" : way == "-" ? "--path" : record == "-" ? "--record" : "--accept-new") + std::string(" needs the name of a file"));
     if (!known.empty() && !fresh.empty()) return wrong("--accept-new reads the file as well, leave out --accept");
     if (!windows.empty() && (!open.empty() || !leave.empty() || !dismiss.empty())) return wrong("with --windows the keys and buttons stand in the file");
 
@@ -237,6 +238,7 @@ static int run(const std::vector<std::string>& args) {
     file("--accept-new", fresh, false);
     for (const PlanWindow& w : plan) file("--record", record.empty() ? "" : fileFor(record, w.name), false);
     for (const PlanWindow& w : plan) file("--picture", picture.empty() ? "" : fileFor(picture, w.name), false);
+    for (const PlanWindow& w : plan) file("--path", way.empty() ? "" : fileFor(way, w.name), false);
     file("--json", json, false);
     for (size_t i = 0; i < files.size(); i++) for (size_t k = i + 1; k < files.size(); k++)
         if (!(files[i].input && files[k].input && several) && sameFile(files[i].path, files[k].path)) return wrong(std::string(files[i].option) + " and " + files[k].option + " name the same file");
@@ -296,7 +298,7 @@ static int run(const std::vector<std::string>& args) {
                 walks.emplace_back().program = walks[0].program;
                 walks.back().problem = printable(e.what());
             }
-            if (picture.empty()) walks.back().shot = {};     // thirty large windows would fill the memory for nothing
+            if (picture.empty() && way.empty()) walks.back().shot = {};     // thirty large windows would fill the memory for nothing
         }
 #else
         (void)wait;
@@ -363,17 +365,19 @@ static int run(const std::vector<std::string>& args) {
         else if (saved && starting) std::fprintf(stderr, "rsnomouse: no fault to accept, %s is an empty list\n", fresh.c_str());
         acceptNow();
     }
-    if (!picture.empty()) for (size_t i = 0; i < plan.size(); i++) {
-        const std::string path = fileFor(picture, plan[i].name);
-        const Image drawn = drawFindings(walks[i], reps[i]);
-        if (drawn.pixels.empty()) std::fprintf(stderr, "rsnomouse: no window%s, so no picture\n", several ? (" for " + plan[i].name).c_str() : "");
-        else if (own("--picture", path)) written(save(path, writePng(drawn)), path);
-    }
+    auto draw = [&](const char* option, const std::string& name, size_t i, const Image& drawn, const char* without) {
+        const std::string to = fileFor(name, plan[i].name);
+        if (drawn.pixels.empty()) std::fprintf(stderr, "rsnomouse: no %s%s, so no picture\n", without, several ? (" for " + plan[i].name).c_str() : "");
+        else if (own(option, to)) written(save(to, writePng(drawn)), to);
+    };
+    if (!picture.empty()) for (size_t i = 0; i < plan.size(); i++) draw("--picture", picture, i, drawFindings(walks[i], reps[i]), "window");
+    if (!way.empty()) for (size_t i = 0; i < plan.size(); i++) draw("--path", way, i, drawPath(walks[i], reps[i]), reps[i].order.empty() ? "order of Tab" : "window");
     std::string text, notes, data;
     std::vector<std::string> names;
     for (size_t i = 0; i < plan.size(); i++) {
         if (several) text += "=== " + plan[i].name + " ===\n";
         text += textReport(walks[i], reps[i]);
+        if (!way.empty()) text += "\n" + orderList(walks[i], reps[i]);
         if (several) text += "\n";
         if (github) notes += githubReport(walks[i], reps[i]);
         if (!json.empty()) data += several ? std::string(i ? ",\n" : "") + "{\"name\":" + quoteJson(plan[i].name) + "," + jsonReport(walks[i], reps[i]).substr(1) : jsonReport(walks[i], reps[i]);

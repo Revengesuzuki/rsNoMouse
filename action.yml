@@ -41,6 +41,9 @@ outputs:
   picture:
     description: Path of a PNG of the window with the findings marked. With several windows one path per line
     value: ${{ steps.walk.outputs.picture }}
+  path:
+    description: Path of a PNG with the way of Tab drawn into the window, empty if Tab did not go round. With several windows one path per line
+    value: ${{ steps.walk.outputs.path }}
 runs:
   using: composite
   steps:
@@ -79,9 +82,9 @@ runs:
       run: |
         [Console]::OutputEncoding = [Text.Encoding]::UTF8
         $name = "$env:RUNNER_TEMP\rsnomouse-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-        $report, $picture = "$name.json", "$name.png"
+        $report, $picture, $path = "$name.json", "$name.png", "$name.path.png"
         $program = if (Test-Path -LiteralPath $env:PROGRAM) { (Resolve-Path -LiteralPath $env:PROGRAM).Path } else { $env:PROGRAM }
-        $all = @('--github', '--json', $report, '--picture', $picture, '--wait', $env:WAIT)
+        $all = @('--github', '--json', $report, '--picture', $picture, '--path', $path, '--wait', $env:WAIT)
         if ($env:ACCEPT) { $all += '--accept', $env:ACCEPT }
         if ($env:WINDOWS) { $all += '--windows', $env:WINDOWS }
         if ($env:KEYS) { $all += '--open', $env:KEYS }
@@ -95,10 +98,11 @@ runs:
         $code = $LASTEXITCODE
         $text
         @('~~~~text') + @($text | Where-Object { $_ -notlike '::*' }) + '~~~~' | Add-Content $env:GITHUB_STEP_SUMMARY
-        $pictures = @(Get-ChildItem "$name*.png" | ForEach-Object FullName)
+        $paths = @(Get-ChildItem "$name.path*.png" | ForEach-Object FullName)
+        $pictures = @(Get-ChildItem "$name*.png" | ForEach-Object FullName | Where-Object { $_ -notin $paths })
         if (-not (Test-Path $report)) { $report = '' }
         if ($code -eq 3) { Write-Output '::error title=rsNoMouse::An input is wrong, or a file could not be read or written, see the log' }
         # Add-Content would end the lines with CR LF, and GitHub keeps the CR as a part of every path but the last.
-        [IO.File]::AppendAllText($env:GITHUB_OUTPUT, ((@("result=$code", "report=$report", 'picture<<end-of-pictures') + $pictures + 'end-of-pictures') -join "`n") + "`n")
+        [IO.File]::AppendAllText($env:GITHUB_OUTPUT, ((@("result=$code", "report=$report", 'picture<<end-of-pictures') + $pictures + 'end-of-pictures' + 'path<<end-of-paths' + $paths + 'end-of-paths') -join "`n") + "`n")
         if ($code -eq 2 -and $env:UNCHECKED -eq 'warn') { exit 0 }
         exit $code

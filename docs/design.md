@@ -11,6 +11,7 @@ rsNoMouse opens a window of a Windows program, walks it with Tab and Shift+Tab, 
 | no name | got focus, but has an empty name and no help text or text inside | 1 |
 | no focus sign | a button, check box, radio button, link, slider or combo box had the focus, and nothing in the window changed when it came and when it went, with Tab and with Shift+Tab | 0 and a warning, 1 with `--strict`. Its rate of wrong alarms is not known |
 | unsure | only one piece of evidence, or a likely other way | 0, listed. 2 if Tab stays in that control, because the walk ends there |
+| out of order | got focus, but in the round of Tab two stops follow each other between which it stands, and it comes later. Or a group that Tab leaves and comes back to. Only if Shift+Tab goes the same way back, and not on web pages | 0, listed |
 | other key | not reached by Tab, but an access key or shortcut is declared, a menu entry sends the same command, or Enter or Esc does it in a dialog; the key was not tried. Also an editor that keeps Tab and lets it go after the keys of `--leave`, and those were pressed | 0, listed |
 | arrow keys | member of a toolbar, tab strip, list or dialog group; arrows were not tried. If Tab stops at one button of a radio group, the others count as reached and are not listed. Where the arrow keys of a dialog are known (rule 19), they tell its groups apart, otherwise everything with the same parent is one group. A group without a stop gets one line | 0, listed |
 | accepted | a fault that the user put on a list with a reason | 0, listed |

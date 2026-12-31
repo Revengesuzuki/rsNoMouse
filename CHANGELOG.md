@@ -2,6 +2,16 @@
 
 The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
+## 3.0.0, 1 January 2027
+
+**The order of Tab.** Tab can reach every control and still jump from the third box to the last button and back to the fourth box. rsNoMouse knew that order from every walk and said nothing about it.
+
+- `--path file` saves a picture of the window with the way of Tab in it, a line from stop to stop and a number at each, and lists the stops behind the report.
+- The new result `out of order` names a control that Tab passes by and comes back to later, with the two stops between which that happens, or a group that Tab leaves and comes back to. The exit code stays 0, and in GitHub Actions it is a notice.
+- Row by row, column by column, blocks side by side, buttons from right to left, and two lists with their buttons afterwards are all fine.
+- The JSON file has the list `order` with every stop and its place.
+- The Action has the output `path`, the place of that picture. With `windows` it has one path per line.
+
 ## 2.0.2, 31 December 2026
 
 **A key behind another bracket is seen.** rsNoMouse reads the keys that stand in names and tooltips. Some of them were hidden by a bracket:

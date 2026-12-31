@@ -1,12 +1,12 @@
 # Plan
 
-What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). The finished rounds of work are in [docs/history.md](docs/history.md), the measurement planned for January is in [docs/measurement.md](docs/measurement.md).
+What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). The finished rounds of work are in [docs/history.md](docs/history.md), the measurement that was planned and dropped is in [docs/measurement.md](docs/measurement.md).
 
-## State, 31 December 2026
+## State, 1 January 2027
 
 - This repository has been public since 31 December. GitHub Actions is on. A push that touches the code starts the tests on Linux, unless its message has `[skip ci]`. The tests on Windows are started by hand.
-- 2.0.2 is the last release. It sees a key behind another bracket, as in "Interval [0, 1) (Alt+I)". `no focus sign` is a warning since 2.0.1, and a fault only with `--strict`. Its rate of wrong alarms could be counted only in windows made for the tests: six of six right, and none among more than 40 controls that show the focus. A rate for real programs needs walks of real programs, and there are none with these numbers. Do not use 0.4.3 or older on Windows, they can start a program of the same name from the folder of rsNoMouse or the current one.
-- The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the eight verdicts, one that gets it and one that does not.
+- 3.0.0 is the last release, with `out of order` and `--path`. 2.0.2 sees a key behind another bracket, as in "Interval [0, 1) (Alt+I)". `no focus sign` is a warning since 2.0.1, and a fault only with `--strict`. Its rate of wrong alarms could be counted only in windows made for the tests: six of six right, and none among more than 40 controls that show the focus. A rate for real programs needs walks of real programs, and there are none with these numbers. Do not use 0.4.3 or older on Windows, they can start a program of the same name from the folder of rsNoMouse or the current one.
+- The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the ten verdicts, one that gets it and one that does not.
 - 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs. On 27 December none was at hand, and GitHub has none left. Since then only `main.cpp`, `json.cpp`, `json.h`, `recording.cpp`, `accept.cpp`, `report.cpp` and `report.h` have changed in `src`. They judge nothing. On 31 December `judge.cpp` and `keys.cpp` changed as well, and nothing could be judged again, because no walk is at hand. A saved walk with a name or an id of more than 4000 bytes is read with a shorter one since 0.4.4.
 - [docs/rules.md](docs/rules.md) names the code and a test for each rule. Whoever changes a rule changes that line too.
 - The code for the focus sign was changed in 37 places by hand, one at a time. Four gaps in the tests came out and are closed. What is left makes no difference, or only a Ctrl+Tab that counts as Tab.
@@ -22,18 +22,32 @@ The owner said on 31 December that nothing on the list of open work is to be lef
 - 4: `stuck()` sees controls that had the focus before. Such a control is "unsure" and not a "trap", because the one saved walk with a new trap is no longer at hand and nobody could look it up.
 - 5: the parts of Windows' file dialog are "unsure" in every case. For a box that only shows text the sentence changed.
 
-Two things are still not allowed, because the owner has not been told what they are:
+Two things were not allowed by 1 January 2027, the last day for them, and are dropped:
 
 1. The small run with the first 12 programs of the [measurement](docs/measurement.md) on GitHub's Windows machine.
-2. The measurement with 56 programs. For both the list of programs is kept outside this repository, with the words that strike a program and the programs walked before. If that is lost, a new draw by the same rules is needed, with a new SHA-256 written down before the run.
+2. The measurement with 56 programs.
 
 One thing was added to the list after his answer and stays a known limit: a made-up saved walk of 24 MB with 6000 names of 4000 bytes is judged for 150 seconds. `plain()` in `src/judge.cpp` cleans the same names again and again. Keeping the cleaned names would help, and no verdict would change.
 
 ## Tried on Windows on 31 December
 
-Run 58 of `windows`, on `8bbf613`, the code of 2.0.2, passed all 40 tests, `tests/harmless.ps1`, `tests/signs.ps1`, `tests/calling.ps1`, the Action and the package on a second machine. Runs 55 to 57 were for the draft of 3.0.0.
+Run 62, on `846302d`, the code of 3.0.0, on 1 January, passed all 42 tests, the same three scripts as run 56, the Action and the package.
 
-Run 54, on `f998031`, the code of 2.0.1, passed the same.
+Run 61, on `fe26091`, the same code with a stricter look at the output `path` of the Action, passed all 42 tests, the same three scripts as run 56, the Action and the package.
+
+Run 60, on `a211512`, the draft of 3.0.0 with the new tests, passed all 42 tests, the same three scripts as run 56, the Action and the package. The same tests passed on Linux.
+
+Run 59, on `024ae80`, the draft with the second correction in `src/keys.cpp`, passed the same.
+
+Run 58, on `8bbf613`, the code of 2.0.2, passed all 40 tests, the same three scripts as run 56, the Action and the package.
+
+Run 57 of `windows`, on `92d5b9b`, the draft of 3.0.0 with the correction in `src/keys.cpp`, passed all 42 tests, the same three scripts as run 56, the Action and the package. The same code passed on Linux.
+
+Run 56, on `e4ea2a4`, the draft of 3.0.0 after the first full check, passed all 42 tests, `tests/harmless.ps1` with `--path` in it, `tests/signs.ps1`, `tests/calling.ps1`, the Action and the package. The same code passed on Linux.
+
+Run 55, on `73b8d0c`, the draft of 3.0.0, passed all 42 tests, the same three scripts, the Action and the package. `tests/harmless.ps1` did not use `--path` yet.
+
+Run 54 of `windows`, on `f998031`, the code of 2.0.1, passed all 40 tests, the same three scripts, the Action and the package.
 
 Run 53 of `windows`, on `6f579c0`, the code of 2.0.0, passed all 40 tests, `tests/harmless.ps1`, `tests/signs.ps1`, `tests/calling.ps1`, the trial of the Action and the package on a second machine.
 
@@ -67,33 +81,35 @@ Until 0.4.5 the tests ran twenty times on `windows-latest`, without other progra
 
 The owner set new rules on 31 December. Main numbers come in order, 1.0.0, 2.0.0, 3.0.0, and each brings one large new feature that somebody who uses rsNoMouse notices. Corrections, checks, documents and changes of a number come out with a small number.
 
-2.0.0 has `no focus sign`, 2.0.1 made it a warning. How the pictures were shown to tell the two apart is in the [history](docs/history.md).
+2.0.0 has `no focus sign`. How the pictures were shown to tell the two apart is in the [history](docs/history.md). 2.0.1 made it a warning.
 
-### 3.0.0, a candidate: the order of Tab
+### 3.0.0, the order of Tab
 
-Why this one. Tab reaches everything, but it jumps from the first box to the last button and back to the second box. Somebody without a mouse loses the thread, and WCAG asks for an order that makes sense in 2.4.3. In a Windows dialog the order is the one in which the controls were made, so it goes wrong whenever somebody adds one later. rsNoMouse knows the order from every walk and says nothing about it today.
+It has the result `out of order`, `--path` with the picture and the list, `order` in the JSON, `path` in the Action. The trial that decided it is at the end of the [history](docs/history.md). It is a doubt with exit code 0, because only a person can say whether an order makes sense.
 
-What it would bring: a picture with the path of Tab drawn into it and a number at each stop, the stops as a list, and a line for each stop that the order leaves out and comes back to.
+It was tried on twelve windows of four open-source projects under Wine, see the end of the [history](docs/history.md). One of two findings was wrong and is corrected. On Windows no program of somebody else has been walked with it.
 
-It works in the draft `draft-3.0.0`, and the plan there says what is left. These were the steps:
+40000 made-up windows with random rows, columns and groups went through `findJumps` as well, some with one or two stops moved. No row by row or column by column order got a finding, every finding fits what the README says about it, and a window that is moved as a whole gives the same.
 
-1. Three or more controls in one row or one column with the same parent form a line. Tab may go through a line forwards from any point of it, because a walk starts where the focus is. A window that is filled row by row and one that is filled column by column both pass.
-2. A stop that breaks the order of its line is a case. So is a group whose stops are not next to each other in the order.
-3. A line that goes backwards as a whole says little. Buttons at the right edge are often made that way, and in Arabic and Hebrew it is right.
-4. It is no fault, at most a doubt with exit code 0, because only a person can say whether an order makes sense.
-5. It becomes a feature if the planted windows and the dialogs of Windows itself give no case, and a dialog with one control added later gives exactly that one. Otherwise another feature is needed, and the reason goes here.
+### For 3.1
+
+The owner's rule since 1 January 2027: only harm to somebody's files or computer, a hole in the safety, or a wrong result of the main feature stops a main number. Everything else goes here.
+
+- `out of order` and `no focus sign` with programs of other people on Windows itself, and the 257 saved walks judged again if they turn up.
+- One full check from the beginning. The last one read about half of the files.
+- A made-up saved walk of 24 MB is judged for 150 seconds, see above.
 
 ## Dates
 
 7 January 2027, 0:00 is the goal. A date does not loosen what stands below. What is not ready by then is written down here.
 
-The goal for wrong alarms: at most 1 in 10. If it is missed, the README prints the measured number and the weak toolkits stay in "not checked".
+The goal for wrong alarms: at most 1 in 10. It was not measured, see above. The README prints what is known and says that the programs in it are the ones the rules were made with.
 
 ## What each main number needs
 
 - one large feature for a real need, with the reason written down here before it is built
 - the tests on Linux and on Windows, and `tests/harmless.ps1` and `tests/calling.ps1` with the new code
-- a full check of the new code that finds nothing
+- the new feature tried on real programs
 - the package and the commands of the README tried on a second machine, and the Action in [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example)
 - damaged, empty, very large and hostile input for everything new that reads something
 - README, changelog and known limits up to date

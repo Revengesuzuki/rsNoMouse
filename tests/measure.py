@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Counts wrong alarms in saved walks. How it is meant is in PLAN.md, "Measuring wrong alarms again".
+"""Counts wrong alarms in saved walks. How it is meant is in docs/measurement.md.
 
   measure.py form  rsnomouse walks form.csv        writes one line for every fault, to be filled in by hand
   measure.py count rsnomouse walks form.csv 56     counts the filled form, 56 is the number of programs that were drawn
@@ -110,7 +110,8 @@ def count(reports, rows, programs):
         sys.exit(f"{len(reports)} walks, but only {programs} programs were drawn")
     ends = [report["exit"] for report in reports.values()]
     judged = ends.count(0) + ends.count(1)
-    bad = {row["walk"] for row in rows if row["answer"] != "right"}
+    # A missing focus sign is a warning, so a window with one can still end with 2. It is counted below, not here.
+    bad = {row["walk"] for row in rows if row["answer"] != "right" and reports[row["walk"]]["exit"] != 2}
     all_bad = {walk for walk in bad if all(row["answer"] != "right" for row in rows if row["walk"] == walk)}
     print(f"programs drawn           {programs}")
     print(f"no walk was saved        {programs - len(reports)}")

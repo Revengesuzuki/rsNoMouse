@@ -25,9 +25,11 @@
 // "planted palette" has a small window that belongs to it and one that does not. If somebody asks the second one for its keys, the title changes.
 // "planted opener" has a second window that Ctrl+E opens, with a button that Tab leaves out.
 // "planted couple" has two controls. The walk starts on the first, and the second never lets go.
-// "planted signs" has controls of Windows that show the focus, and some that draw themselves. "Nothing" and "Nothing too" do not show it.
+// "planted signs" has controls of Windows that show the focus, and some that draw themselves. "Nothing", "Nothing too", "Nothing again" and "Close by" do not show it.
 // "planted styled" is the same with the controls that Windows has had since XP.
 // "planted blind" has three buttons, and none of them shows it.
+// "planted orderly" has boxes row by row, boxes column by column, a block of buttons and a group. Tab goes through them as people read.
+// "planted late" is the same with three controls that were added at the end: a box in a column, a button in a row, and a tick in the group.
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -356,6 +358,45 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
             own(L"Close by", L'N', 520, 474);
         }
         for (HWND h = GetWindow(top, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT)) SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+        SetFocus(start);
+        MSG m;
+        while (GetMessageW(&m, nullptr, 0, 0) > 0) if (!IsDialogMessageW(top, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
+        return 0;
+    }
+    const bool afterwards = wcsstr(args, L"late");
+    if (afterwards || wcsstr(args, L"orderly")) {
+        SetWindowPos(top, nullptr, 40, 20, 800, 640, SWP_NOZORDER);
+        auto stop = [&](const wchar_t* kind, const wchar_t* text, DWORD style, int x, int y, int w = 140) { return add(kind, text, WS_TABSTOP | WS_GROUP | style, x, y, w); };
+        auto box = [&](const wchar_t* label, int x, int y) {
+            add(L"STATIC", label, WS_GROUP, x, y, 90, 22);
+            return stop(L"EDIT", L"", WS_BORDER, x + 95, y);
+        };
+        const HWND start = box(L"First name", 20, 20);
+        box(L"Last name", 280, 20);
+        box(L"Street", 20, 55);
+        box(L"House", 280, 55);
+        box(L"Town", 20, 90);
+        box(L"Country", 280, 90);
+        box(L"Phone", 20, 140);
+        if (!afterwards) box(L"Mobile", 20, 175);
+        box(L"Mail", 20, 210);
+        box(L"Bank", 280, 140);
+        box(L"Account", 280, 175);
+        box(L"Name on it", 280, 210);
+        add(L"BUTTON", L"Colors", WS_GROUP | BS_GROUPBOX, 20, 260, 300, 150);
+        stop(L"BUTTON", L"Red", BS_AUTOCHECKBOX, 40, 285);
+        if (!afterwards) stop(L"BUTTON", L"Green", BS_AUTOCHECKBOX, 40, 320);
+        stop(L"BUTTON", L"Blue", BS_AUTOCHECKBOX, 40, 355);
+        for (int i = 0; i < 9; i++) { const wchar_t name[] = {L'K', L'e', L'y', L' ', wchar_t(L'A' + i), 0}; stop(L"BUTTON", name, 0, 360 + i % 3 * 80, 270 + i / 3 * 40, 70); }
+        stop(L"BUTTON", L"OK", 0, 360, 480, 90);
+        if (!afterwards) stop(L"BUTTON", L"Preview", 0, 460, 480, 90);
+        stop(L"BUTTON", L"Cancel", 0, 560, 480, 90);
+        stop(L"BUTTON", L"Help", 0, 20, 480, 90);
+        if (afterwards) {
+            box(L"Mobile", 20, 175);
+            stop(L"BUTTON", L"Green", BS_AUTOCHECKBOX, 40, 320);
+            stop(L"BUTTON", L"Preview", 0, 460, 480, 90);
+        }
         SetFocus(start);
         MSG m;
         while (GetMessageW(&m, nullptr, 0, 0) > 0) if (!IsDialogMessageW(top, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }

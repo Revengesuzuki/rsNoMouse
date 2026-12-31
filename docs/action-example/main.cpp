@@ -1,4 +1,5 @@
-// A window with two buttons. With the argument "faults" there is a third one that Tab leaves out.
+// A window with two buttons. With the argument "faults" there is a third one that Tab leaves out,
+// and with "plain" a third one that gets the focus and does not show it.
 #include <windows.h>
 
 #include <cwchar>

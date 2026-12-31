@@ -26,6 +26,11 @@ struct Canvas {
                 im.pixels[size_t(y - im.y) * size_t(im.w) + size_t(x - im.x)] = c;
             }
     }
+    // From the middle of one control to that of the next. Both ends lie in the picture.
+    void line(int x, int y, int toX, int toY, int width, Colour c, bool gaps) {
+        const int n = std::max({std::abs(toX - x), std::abs(toY - y), 1});
+        for (int i = 0; i <= n; i++) if (!gaps || i / 8 % 2 == 0) fill({x + (toX - x) * i / n - width / 2, y + (toY - y) * i / n - width / 2, width, width}, c);
+    }
     void digits(const std::string& s, int x, int y, Colour c) {
         // Five by seven, one row per number, the highest of the five bits on the left.
         static constexpr unsigned char font[10][7] = {
@@ -114,6 +119,16 @@ void sketch(const Recording& r, Canvas c) {
     for (size_t i = 1; i < r.elements.size(); i++) if (!r.elements[i].offscreen) c.frame(r.elements[i].rect, 1, 0xA0A8B4);
 }
 
+// The picture of the window, or a sketch of it. Empty when the window is missing or absurdly large.
+Image ground(const Recording& r) {
+    if (!r.shot.pixels.empty()) return r.shot;
+    const Rect& w = r.window;
+    if (w.w <= 0 || w.h <= 0 || w.w > 20000 || w.h > 20000 || (long long)w.w * w.h > 60000000) return {};
+    Image im{w.x, w.y, w.w, w.h, std::vector<Colour>(size_t(w.w) * size_t(w.h))};
+    sketch(r, {im});
+    return im;
+}
+
 // Would a number here lie on a control or a text?
 bool hides(const Recording& r, const Rect& p) {
     return std::any_of(r.elements.begin() + 1, r.elements.end(), [&](const Element& e) {
@@ -142,20 +157,15 @@ Picture busyCells(const Image& s) {
 }
 
 Image drawFindings(const Recording& r, Report& rep) {
-    Image im = r.shot;
-    if (im.pixels.empty()) {
-        const Rect& w = r.window;
-        if (w.w <= 0 || w.h <= 0 || w.w > 20000 || w.h > 20000 || (long long)w.w * w.h > 60000000) return {};
-        im = {w.x, w.y, w.w, w.h, std::vector<Colour>(size_t(w.w) * size_t(w.h))};
-        sketch(r, {im});
-    }
+    Image im = ground(r);
+    if (im.pixels.empty()) return im;
     Canvas c{im};
     const Rect whole{im.x, im.y, im.w, im.h};
     struct Mark { Rect box; Colour colour; std::string number; };
     std::vector<Mark> marks;
     int number = 0;
     for (Finding& f : rep.findings) {
-        const bool doubt = f.verdict == Verdict::Unsure, known = f.verdict == Verdict::Accepted;
+        const bool doubt = f.verdict == Verdict::Unsure || f.verdict == Verdict::OutOfOrder, known = f.verdict == Verdict::Accepted;
         if (f.element < 0 || (!isFault(f.verdict) && !doubt && !known)) continue;
         // Controls that share a line in the report share its number.
         std::vector<int> all = f.also;
@@ -188,6 +198,35 @@ Image drawFindings(const Recording& r, Report& rep) {
         taken.push_back(*at);
         c.fill(*at, m.colour);
         c.digits(m.number, at->x + 4, at->y + 3, 0xFFFFFF);
+    }
+    return im;
+}
+
+Image drawPath(const Recording& r, const Report& rep) {
+    if (rep.order.empty()) return {};
+    Image im = ground(r);
+    if (im.pixels.empty()) return im;
+    Canvas c{im};
+    std::vector<int> passed;
+    for (const Finding& f : rep.findings) if (f.verdict == Verdict::OutOfOrder) { passed.push_back(f.element); passed.insert(passed.end(), f.also.begin(), f.also.end()); }
+    struct Point { int x, y; bool odd; };
+    std::vector<Point> points;
+    for (int i : rep.order) {
+        const Rect& e = r.elements[size_t(i)].rect;
+        points.push_back({std::clamp(e.x + e.w / 2, im.x, im.x + im.w - 1), std::clamp(e.y + e.h / 2, im.y, im.y + im.h - 1), std::find(passed.begin(), passed.end(), i) != passed.end()});
+    }
+    // The way from the last stop back to the first is left out, every window has one.
+    for (int width : {5, 2}) for (size_t k = 1; k < points.size(); k++) {
+        const bool odd = points[k - 1].odd || points[k].odd;
+        c.line(points[k - 1].x, points[k - 1].y, points[k].x, points[k].y, width, width == 5 ? 0xFFFFFF : odd ? 0xB35900 : 0x0B57D0, width == 2 && odd);
+    }
+    for (size_t k = 0; k < points.size(); k++) {
+        const std::string number = std::to_string(k + 1);
+        const int w = int(number.size()) * 12 + 6, h = 20;
+        const Rect box{std::clamp(points[k].x - w / 2, im.x, std::max(im.x, im.x + im.w - w)), std::clamp(points[k].y - h / 2, im.y, std::max(im.y, im.y + im.h - h)), w, h};
+        c.fill({box.x - 1, box.y - 1, w + 2, h + 2}, 0xFFFFFF);
+        c.fill(box, points[k].odd ? 0xB35900 : 0x0B57D0);
+        c.digits(number, box.x + 4, box.y + 3, 0xFFFFFF);
     }
     return im;
 }

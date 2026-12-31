@@ -340,3 +340,17 @@ TEST("a button that does not show the focus") {
         CHECK(says(walk(), 0, faulty ? "no focus sign Button \"Reset\"\n" : ""));
     }
 }
+
+TEST("a button that Tab passes by") {
+    for (bool faulty : {false, true}) {
+        Thing* top = open(false);
+        put(button, L"Street", top, 10, 60);
+        if (!faulty) put(button, L"Zip", top, 10, 120);
+        put(button, L"Town", top, 10, 180);
+        put(button, L"Last", top, 200, 270);
+        if (faulty) put(button, L"Zip", top, 10, 120);
+        // On a web page the order says nothing.
+        for (Thing* k : top->kids) k->framework = L"WPF";
+        CHECK(says(walk(), 0, faulty ? "out of order Button \"Zip\"\n" : ""));
+    }
+}

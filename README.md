@@ -2,11 +2,11 @@
 
 Unplug the mouse and open your own Windows program. Can you still press every button?
 
-rsNoMouse does that round for you. It starts the program, presses Tab until it is back where it began, does the same with Shift+Tab, and lists the buttons and boxes that never got the focus. It also names the buttons that get it without showing it, so that nobody can see where they are. It runs on the command line and as a GitHub Action.
+rsNoMouse does that round for you. It starts the program, presses Tab until it is back where it began, does the same with Shift+Tab, and lists the buttons and boxes that never got the focus. It also names the buttons that get it without showing it, so that nobody can see where they are, and those that Tab passes by and comes back to later. It runs on the command line and as a GitHub Action.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Your program starts. Tab is pressed until it is back where it began. Buttons that never got the focus are listed."></picture>
 
-> **State:** 2.0.2, where a button that does not show the focus is a warning and fails nothing without `--strict`. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December 2026. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
+> **State:** 3.0.0, which also looks at the order of Tab and draws its way into a picture. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 1 January 2027. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
@@ -104,6 +104,7 @@ In the menu, but not in this plan. Three dots mostly mean a window:
 | `no focus sign` | it gets the focus with Tab and with Shift+Tab, and not one pixel of the window changes when it comes or goes | 0, or 1 with `--strict` |
 | `not checked` | the walk could not be finished, the report says why | 2 |
 | `unsure` | only half of the evidence is there | 0, or 2 if Tab stays in that control, because the walk ends there |
+| `out of order` | Tab gets there, but it passed the control by on its way and comes back to it later | 0 |
 | `other key` | Tab does not stop there, but an access key, a shortcut or a menu entry does the same. Also an editor that keeps Tab and lets it go after your `--leave` keys | 0 |
 | `arrow keys` | the arrow keys of a toolbar, a list or a dialog lead there | 0 |
 | `accepted` | a fault you have put on your list | 0 |
@@ -124,6 +125,20 @@ One pixel is enough for rsNoMouse to say nothing. A sign that is there but too w
 
 `no focus sign` is a warning, because nobody knows yet [how often it is wrong](#how-often-is-it-wrong). Look at what it names in your program. If that is right, `--strict` makes it a fault with exit code 1 from then on.
 
+### The order of Tab
+
+In most windows Tab follows the order in which the controls were made, and not the one in which they stand there. So a box that somebody adds between two others a year later comes last: Tab jumps over it, goes through the buttons, and only then back up. WCAG asks for an order that makes sense in [2.4.3 Focus Order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html).
+
+`--path way.png` draws the way of Tab into a picture of the window, with a number at each stop, and lists the stops:
+
+![A form with a line from box to box and a number at each stop. Three orange numbers at the end belong to a box, a check box and a button that Tab passed by.](docs/path.png)
+
+A control is `out of order` if Tab goes from one stop to the next, this one stands between the two in the same row or column, and Tab gets to it only later. The same goes for a group that Tab leaves and comes back to. Row by row, column by column and blocks are all fine, and so are buttons at the edge that go from right to left. The report says from where to where the jump goes, so you see which control to move in the code.
+
+It never fails a build, because only a person can say whether an order makes sense. Not every odd order is found, see [below](#where-it-does-not-work).
+
+### Keys that are not pressed
+
 The other keys are not pressed. rsNoMouse reads what the controls, the dialog and the menu bar declare, without opening a menu.
 
 Exit code 0 means that no new fault was found. It does not mean that the window is accessible.
@@ -141,7 +156,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build && cmake --build build --config Release
-      - uses: Revengesuzuki/rsNoMouse@v2.0.2
+      - uses: Revengesuzuki/rsNoMouse@v3.0.0
         with:
           program: build\Release\MyApp.exe
 ```
@@ -150,7 +165,7 @@ The Action builds rsNoMouse from its source first, so the runner needs CMake and
 
 The step fails when a fault is found or the window could not be checked. `unchecked: warn` lets the second case pass. A wrong input always fails. `strict: true` does what `--strict` does. Each fault becomes an error annotation, a button without a focus sign or an unfinished walk a warning, and a doubt a notice. GitHub shows ten of each kind per step, the report on the summary page has all faults.
 
-The inputs `windows`, `open`, `dismiss`, `leave`, `wait`, `accept` and `arguments` do what the options do; `dismiss` and `arguments` take one entry per line. The outputs are `result` (the exit code), `report` (the path of a JSON file) and `picture` (the path of the PNG, or one path per line with `windows`). A path is empty if there is no such file.
+The inputs `windows`, `open`, `dismiss`, `leave`, `wait`, `accept` and `arguments` do what the options do; `dismiss` and `arguments` take one entry per line. The outputs are `result` (the exit code), `report` (the path of a JSON file), `picture` (the path of the PNG with the findings) and `path` (the one with the way of Tab). With `windows` the last two have one path per line. A path is empty if there is no such file.
 
 [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example) is a small repository that uses the Action, with a window that passes and one with a forgotten button. No other project is known to use it yet.
 
@@ -217,6 +232,8 @@ To see more cases, 31 dialogs were taken from the source code of other programs 
 
 `no focus sign` came with 2.0.0 and has not been tried on a real program yet, so nobody knows how often it is wrong. That is why it is only a warning since 2.0.1. In the test windows it named the six buttons that were made without a sign and none of more than 40 controls of Win32, Windows Forms and WPF that have one.
 
+`out of order` came with 3.0.0. It was tried on twelve windows of four open-source projects, search, options and archive dialogs most of them, and only under Wine on Linux. Wine has no UI Automation, so a trial version read the controls from the Win32 windows there. Everything else was the same: the keys, the walk and the rule. Two controls were named, one right and one wrong. The wrong one was blamed for a group that is hidden on that page. Hidden groups no longer count, and the twelve walks judged again give the right one only. On Windows itself no program of somebody else has been walked with it. The dialogs of Windows could be measured without starting anything, because their files hold every control with its place and its number in the order. Of 3117 such dialogs with four stops or more 38 have a jump. Looked at one by one, 34 of them are what the report says, one is a matter of taste, and in three the dialog shows several pages in one place, which a real walk would not see. The rule was made with half of these dialogs. Nine dialogs of Windows and its toolkits that were really walked have none. If one control after the other is moved to the end of the order, 4 of 10 are found, so an empty list says little.
+
 Many walks do not get to the end. In the last random draw, 29 programs gave 9 clean windows, 6 with faults, 12 `not checked` and 2 that did not start. Most of the 12 draw everything themselves or start in an editor that keeps Tab.
 
 ## Where it does not work
@@ -225,6 +242,7 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 
 - Programs that draw everything themselves show no controls to Windows and end as `not checked`. If most of a window is one list or map that draws itself, that area is `unsure`, as long as Tab stops at it and at two other controls.
 - `no focus sign` does not look at lists, tab strips and boxes for text. An empty list of Windows itself shows no focus either. It says nothing about a window that moves by itself, a control that another window covers, and one that lies inside the control before or after it. A frame that takes longer than 1.2 seconds to come up counts as missing. In a window with very many such buttons only about the first twenty are named, and the report says so.
+- `out of order` needs two neighbors: a control at the end of the order is found only if it stands between two stops that follow each other, in one row, or below the one and above the other. Rows that Tab goes through from right to left are never named, and neither is anything on web pages, in a window with fewer than four stops, or if Shift+Tab goes another way than Tab. The walk has to begin at the first control. If the program puts the focus somewhere else, a jump can be missed.
 - In a browser window the address of a link comes up in a corner when the link has the focus. That is a change, so a missing sign next to links is not found there.
 - A walk that takes longer than 90 seconds or 600 keys ends as `not checked`, and so does a window with more than 5000 elements or one whose list takes longer than 15 seconds to read. Up to a minute more goes into the looks for a missing focus sign. A program that does not answer Windows for 20 seconds is ended, and that is `not checked` too.
 - A key that the program handles by itself cannot be seen from outside. If your program has one for a control that is called unreachable, put it on the list.
@@ -251,7 +269,7 @@ What changed from version to version is in the [changelog](CHANGELOG.md).
 
 ## Build
 
-CMake 3.20 and a C++20 compiler, no other libraries. The tests on Linux need CMake 3.21.
+CMake 3.20 and a C++20 compiler, no other libraries. The tests need CMake 3.21.
 
 ```
 git clone https://github.com/Revengesuzuki/rsNoMouse

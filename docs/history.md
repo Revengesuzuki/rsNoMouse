@@ -858,7 +858,7 @@ What was not tried: the new rules on a real program.
 
 ## Does it do any harm? 0.4.5, 31 December, noon
 
-The owner asked for one last test a run must not break anybody's project or computer. All of it ran on Linux here and on the machines of GitHub, with planted windows.
+The owner asked for one last test: a run must not break anybody's project or computer. All of it ran on Linux here and on the machines of GitHub, with planted windows.
 
 **On Windows**, in `tests/harmless.ps1`, with `tests/witness.cpp` watching from outside:
 
@@ -954,6 +954,59 @@ On web pages the browser shows the address of a link in a corner. That is a chan
 2.0.0 let `no focus sign` fail a build. The question that was left open: how often is it wrong? What is at hand are the windows of the tests. Six controls there were made without a sign, and all six were named. More than 40 of Win32, Windows Forms and WPF show the focus, and none of them was named. But those windows are the ones the rule was made with, and none of them is a real program. The saved walks of real programs are older than the numbers `came` and `went`, so they say nothing either.
 
 So the rate is not known, and a fault that nobody has measured should not stop the build of somebody else. It is a warning now. Whoever has looked at the reports and found them right can say `--strict`. Leaving the option out was the other way, but then a build that relied on 2.0.0 could not get its check back.
+
+## The order of Tab. Draft of 3.0.0, 31 December, evening
+
+**First the trial.** The question was whether a jump can be told from the many orders that people use on purpose. Windows itself has thousands of dialogs, and a file for a dialog names every control with its kind, its place and its number in the order. Nothing has to be started to read that. A trial on `windows-latest` took all of them out of the system folder, without their texts: 3117 with four stops or more.
+
+The first rule gave 44 of them. Looked at one by one, about 12 were no jump, and five only looked like one because the first stop was taken for the last. Two kinds of mistake:
+
+- Two groups side by side. Under the last stop of the first row begins the left group, and Tab goes to the right one first. Now a whole line has to fit in between, unless all three stand in one column.
+- Two lists with small buttons between them. Both lists first and then the buttons is common.
+
+The walk also has to begin at the focus of the window and not at the first stop after it. With that, 39 dialogs were left, 14 of them new. 12 of the 14 are right, in one several pages lie on top of each other, and one was wrong: a box that stands half in a group and half outside. It counts as outside now, and 38 are left: 34 right, one a matter of taste, three with pages on top of each other. One pair of eyes has looked at them, and the rule was changed after the first 44.
+
+**How much it misses.** In the dialogs without a finding one stop after the other was moved to the end, 18734 times. 7039 were found, and nothing but the moved one was named except 12 times. The others stand at the end of a line, in a corner, or alone.
+
+**Real windows.** Nine dialogs of Windows and its toolkits were walked: open, save, font, color, page, print, folder, print preview and a property grid. None has a finding, and neither have the planted windows `good`, `faults`, `commands`, `signs`, `styled` and the new `orderly`. `late` is `orderly` with three controls that were made last, and exactly those three are named.
+
+**The tests** were checked by changing `src/order.cpp` in 113 places, one at a time. 21 changes were not noticed. Six of them were gaps and have tests now, the others change nothing.
+
+**The first full check** read all of `src` and `win`, `action.yml`, the scripts and the README. It found:
+
+- Behind a report that says "came round" twice the list said "there was no full round". That happened if Shift+Tab goes another way than Tab, and for a window that is not the one the plan means. The list says now which of the three it is.
+- Without a size for the window the message was "no full round of Tab, so no picture" although the list of the stops stood right there.
+- A comment promised a dot at the end of each line, and there is none.
+
+**The tests for the picture and the texts** were checked by changing `drawPath`, `line`, `jumps`, `orderList` and the new lines of `main.cpp` in 100 places, one at a time. 42 changes were not noticed, most of them in the picture: the number itself could be missing. There is a test now that looks at single pixels, and others for the rest. Five changes are left. They move a line by one pixel at the edge of the picture or under a number, or take away a guard that nothing here can show. Two gaps in `main.cpp` have tests as well: which option a message names when two outputs lead to one file, and, on Windows, that `--path` alone draws into the photo of the window and not into a sketch.
+
+**Damaged and hostile walks with `--path`**: 2700 made-up walks, three of four of them damaged, went through a build that watches memory and arithmetic. Nothing fell over, every picture could be read, and no file came up that was not named. By hand: empty, cut off, zero bytes, places a million pixels away, a window of one pixel, 100 stops in one place, 5000 groups, 140 groups inside each other, names with commands for a terminal and for GitHub, and 298 stops in a window of 60 million pixels, which takes about two seconds.
+
+**The second full check** found a fault in `src/keys.cpp`, and the one after it another. Neither is in the new code. They came out as 2.0.2, see below.
+
+**The next full check** was the first one that also read the tests. It found:
+
+- `tests/measure.py` counted a window that could not be checked to the end among those with a wrong fault. Since `no focus sign` is a warning, such a window can have one and still end with 2. With one window of that kind the script printed "1 of 0". No measurement has been made with it since. The test failed first.
+- Nothing tried `--path` with the name of the walked program, of a file that it gets, or of the saved walk. All three are refused, and there are tests for that now.
+- `tests/whole_test.cpp` promised a pair of windows for every verdict and had none for `out of order`.
+
+The check after that read `tests/judge_test.cpp`, `tests/rest_test.cpp`, `tests/screen_test.cpp` and the large stand-ins for the first time and found nothing in them. The README was wrong in one place: the tests need CMake 3.21 on Windows as well, because `plan.cmake`, `windows.cmake` and `search.cmake` use `file(COPY_FILE)` too. With CMake 3.20.5 on Linux everything was built, and `options` and `plan` were the two tests of eleven that failed.
+
+The second half of that check read the other tests, the scripts for Windows, the example for the Action, the changelog and the documents:
+
+- The trial of the Action asked for at least one path in the output `path`, although three of its four windows have a way of Tab. With PowerShell on Linux and a stand-in for the program, an Action that names only the first picture passed that check. It asks for exactly three now, and the same Action fails. The Action itself was right.
+- `docs/rules.md` said of all rules that they had been taken out of the code to find their tests. That was done for rules 1 to 56 only. Rules 57 to 60 were bent in 14 places now, and the tests named there failed each time.
+
+**The check after that**, on 1 January, read every file but the pictures and `LICENSE` once more. Two comments were out of date. The one at the top of `tests/planted.cpp` named two of the four buttons that show no focus. The one at the top of `tests/judge_test.cpp` said that most cases come from the first trial on real programs, but the second half of the file came later. No code changed.
+
+**The next one**, on the same day, found three more of that kind before it was through: the example for the Action did not name its argument `plain` at the top, `tests/measure.cmake` spoke of three walks and counts five, and `tests/order_test.cpp` had a line for a stop with another parent that changed no parent. The last block of that test does test it. The line is gone. No code of rsNoMouse changed.
+
+**Real programs**, on 1 January. The owner no longer waits for the saved walks and asked for a trial with a few open-source programs under Wine. Wine has no UI Automation, so the part of `win/screen.cpp` that reads the controls was replaced in a copy, which is not in this repository, by one that goes through the Win32 windows. The planted window `late` gave the same three findings there as on Windows, and `orderly` none. Then 23 walks of four projects were started. Twelve windows had a round with four stops or more. The others were main windows with one stop, menus without the letter of an entry, a window that draws itself, and two that gave no report. Each of the two findings was looked at in the picture:
+
+- A tick in a frame, and Tab leaves the frame after it for two controls and comes back. Right.
+- A button that was said to stand in a group. That group belongs to another page of the dialog and is hidden here. Wrong. The test failed first, and hidden groups do not count any more.
+
+The owner also dropped the rule of two clean full checks in a row before this release.
 
 ## Brackets around a key. 2.0.2, 31 December, night
 

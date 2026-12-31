@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "judge.h"
 #include "keys.h"
+#include "order.h"
 
 #include <algorithm>
 #include <map>
@@ -330,6 +331,32 @@ struct Judge {
         else for (int i : silent) add(Verdict::NoSign, i, "it got focus with Tab and with Shift+Tab, and nothing in the window changed when it came and when it went");
     }
 
+    // Stops that Tab leaves out on its way and gets to later. On web pages places change while Tab goes round, and nothing was measured there.
+    void jumps() {
+        out.order = tabRound(r, out.walk);
+        if (out.walk.strange || out.walk.late || out.walk.conflict || out.walk.unseen) return;
+        std::vector<int> round;
+        for (int i : out.order) if (!web(all[size_t(i)])) round.push_back(i);
+        if (round.size() != out.order.size()) return;
+        const std::vector<Jump> found = findJumps(r, round);
+        std::vector<int> passed;
+        for (const Jump& j : found) passed.insert(passed.end(), j.passed.begin(), j.passed.end());
+        if (found.size() > 5) {
+            std::vector<std::string> names;
+            for (int i : passed) names.push_back(describe(all[size_t(i)]));
+            add(Verdict::OutOfOrder, passed.front(), "Tab leaves out this and " + std::to_string(passed.size() - 1) + " more on its way and gets to them later: " + few(names), int(passed.size()));
+            out.findings.back().also.assign(passed.begin() + 1, passed.end());
+            return;
+        }
+        for (const Jump& j : found) {
+            const std::string more = j.passed.size() == 1 ? "" : ". " + std::to_string(j.passed.size() - 1) + (j.passed.size() == 2 ? " more comes" : " more come") + " right after it";
+            if (j.group < 0) add(Verdict::OutOfOrder, j.passed[0], "Tab passes it on the way from " + describe(all[size_t(j.from)]) + " to " + describe(all[size_t(j.to)]) + " and gets here later");
+            else if (j.guest) add(Verdict::OutOfOrder, j.passed[0], "Tab comes here from the middle of " + describe(all[size_t(j.group)]) + " and then goes back into that group" + more, int(j.passed.size()));
+            else add(Verdict::OutOfOrder, j.passed[0], "it stands in " + describe(all[size_t(j.group)]) + ", but Tab leaves that group first and comes back later" + more, int(j.passed.size()));
+            out.findings.back().also.assign(j.passed.begin() + 1, j.passed.end());
+        }
+    }
+
     // True when Tab could not leave one control. Fills in the trap verdict.
     bool stuck() {
         const Walk& w = out.walk;
@@ -568,6 +595,7 @@ struct Judge {
                 shut += wanted(f.stops[k]) && std::find(w.back.stops.begin(), w.back.stops.end(), f.stops[k]) == w.back.stops.end();
             if (shut) add(Verdict::Unsure, f.stops[f.loopFrom], "from here Tab goes round in a loop that never returns to " + std::to_string(shut) + (shut == 1 ? " earlier control" : " earlier controls"), shut);
         }
+        jumps();
         const size_t from = out.findings.size();
         judgeMissed(missed);
         if (!w.late && !w.strange && out.focused) return;
@@ -799,7 +827,7 @@ std::string describe(const Element& e) {
 }
 
 std::string_view verdictName(Verdict v) {
-    static constexpr std::string_view n[] = {"unreachable", "trap", "no name", "no focus sign", "unsure", "other key", "arrow keys", "accepted", "not checked"};
+    static constexpr std::string_view n[] = {"unreachable", "trap", "no name", "no focus sign", "unsure", "out of order", "other key", "arrow keys", "accepted", "not checked"};
     return n[size_t(v)];
 }
 

@@ -30,7 +30,7 @@ expect(3 --wait soon -- program.exe)
 expect(3 --open enter -- program.exe)
 expect(3 --leave esc -- program.exe)
 # Only the findings go to standard output, behind anything else the report would spoil the file.
-foreach(option --picture --record --accept-new)
+foreach(option --picture --path --record --accept-new)
   expect(3 --replay "${example}" ${option} -)
 endforeach()
 # A typing error in the name of the program is no window that could not be checked.
