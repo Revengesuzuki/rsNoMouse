@@ -22,13 +22,59 @@ ULONGLONG quietFor() {
     return GetTickCount64() - last;
 }
 
+static bool isFile(const std::wstring& path) {
+    const DWORD a = GetFileAttributesW(path.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+static std::wstring whole(const std::wstring& path) {
+    std::wstring out(GetFullPathNameW(path.c_str(), 0, nullptr, nullptr), L'\0');
+    out.resize(out.empty() ? 0 : GetFullPathNameW(path.c_str(), DWORD(out.size()), out.data(), nullptr));
+    return out;
+}
+// Windows takes a name without an ending for the one with .exe.
+static std::wstring programAt(const std::wstring& path) {
+    const bool ending = path.find(L'.', path.find_last_of(L"\\/:") + 1) != std::wstring::npos;
+    for (const bool plain : {ending, !ending}) if (const std::wstring p = plain ? path : path + L".exe"; isFile(p)) return whole(p);
+    return L"";
+}
+std::wstring systemFolder() {
+    wchar_t text[MAX_PATH] = L"";
+    return std::wstring(text, std::min<UINT>(GetSystemDirectoryW(text, MAX_PATH), MAX_PATH));
+}
+std::wstring findProgram(const std::wstring& name, std::wstring& other) {
+    other.clear();
+    if (name.find_first_of(L"\\/:") != std::wstring::npos) return programAt(name);
+    const std::wstring here = programAt(L".\\" + name);
+    wchar_t windows[MAX_PATH] = L"";
+    std::vector<std::wstring> places{systemFolder(), std::wstring(windows, std::min<UINT>(GetWindowsDirectoryW(windows, MAX_PATH), MAX_PATH))};
+    std::wstring path(GetEnvironmentVariableW(L"PATH", nullptr, 0), L'\0');
+    path.resize(path.empty() ? 0 : GetEnvironmentVariableW(L"PATH", path.data(), DWORD(path.size())));
+    for (size_t at = 0; at < path.size();) {
+        const size_t end = std::min(path.find(L';', at), path.size());
+        std::wstring place = path.substr(at, end - at);
+        std::erase(place, L'"');
+        // Anything else, a dot for example, would be the current folder again.
+        if ((place.size() > 2 && place[1] == L':' && (place[2] == L'\\' || place[2] == L'/')) || place.starts_with(L"\\\\")) places.push_back(place);
+        at = end + 1;
+    }
+    for (const std::wstring& place : places) {
+        const std::wstring found = place.empty() ? L"" : programAt(place + L"\\" + name);
+        if (found.empty()) continue;
+        if (here.empty()) return found;
+        if (CompareStringOrdinal(here.c_str(), -1, found.c_str(), -1, TRUE) == CSTR_EQUAL) break;
+        other = found;
+        return L"";
+    }
+    return here;
+}
+
 void Program::stop() { if (job_) TerminateJobObject(job_, 0); }
 Program::~Program() {
     if (job_) { TerminateJobObject(job_, 0); CloseHandle(job_); }
     if (process_) CloseHandle(process_);
 }
 
-bool Program::start(const std::wstring& commandLine, std::string& error) {
+bool Program::start(const std::wstring& file, const std::wstring& commandLine, std::string& error) {
     job_ = CreateJobObjectW(nullptr, nullptr);
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
     limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -37,7 +83,7 @@ bool Program::start(const std::wstring& commandLine, std::string& error) {
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
     std::wstring line = commandLine;
-    if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) {
+    if (!CreateProcessW(file.c_str(), line.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) {
         DWORD e = GetLastError();
         missing_ = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND;
         error = e == ERROR_ELEVATION_REQUIRED ? "the program asks for administrator rights" : "the program did not start (Windows error " + std::to_string(e) + ")";

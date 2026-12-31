@@ -50,6 +50,25 @@ std::wstring quoted(const std::wstring& a) {
     return out.append(slashes * 2, L'\\') + L"\"";
 }
 
+std::string lowerEnding(const std::wstring& file) {
+    std::string out = file.size() < 4 ? "" : toUtf8(file.substr(file.size() - 4).c_str());
+    for (char& c : out) if (c >= 'A' && c <= 'Z') c = char(c + 32);
+    return out;
+}
+
+// A batch file is for cmd.exe. Windows would start that by itself, but "./go.bat" did not work that way.
+// cmd.exe reads the whole line again. Nothing goes in that it could take for another command.
+std::wstring batchLine(const std::wstring& cmd, const std::wstring& file, const std::vector<std::string>& command) {
+    std::wstring line = quoted(cmd) + L" /d /s /c \"\"" + file + L"\"";
+    for (size_t i = 0; i < command.size(); i++) {
+        const std::wstring a = i ? toWide(command[i]) : file;
+        if (a.find_first_of(i ? L"\"%&|<>^\r\n" : L"%") != std::wstring::npos)
+            throw std::runtime_error("a batch file does not get \"" + toUtf8(a.c_str()) + "\", because Windows could run a part of it as a command");
+        if (i) line += L" " + quoted(a);
+    }
+    return line + L"\"";
+}
+
 WORD code(const std::string& k) {
     if (k == "ctrl") return VK_CONTROL;
     if (k == "alt") return VK_MENU;
@@ -410,12 +429,18 @@ Recording recordProgram(const std::vector<std::string>& command, const Options& 
     struct Work { Recording r; screen::Program program; };
     auto work = std::make_shared<Work>();
     Recording& r = work->r;
-    std::wstring line;
-    for (const std::string& a : command) line += (line.empty() ? L"" : L" ") + quoted(toWide(a));
+    std::wstring other, file = screen::findProgram(toWide(command[0]), other), line;
+    if (!other.empty()) throw std::runtime_error("there is a program named " + command[0] + " in this folder and another one, " + toUtf8(other.c_str()) + ". Say which one with its folder, .\\" + command[0] + " is the one here");
+    if (file.empty()) throw std::runtime_error("cannot find the program " + command[0]);
+    if (const std::string ending = lowerEnding(file); ending == ".bat" || ending == ".cmd") {
+        const std::wstring cmd = screen::systemFolder() + L"\\cmd.exe";
+        line = batchLine(cmd, file, command);
+        file = cmd;
+    } else for (const std::string& a : command) line += (line.empty() ? L"" : L" ") + quoted(toWide(a));
     size_t slash = command[0].find_last_of("/\\");
     r.program = slash == std::string::npos ? command[0] : command[0].substr(slash + 1);
     const std::string name = r.program;
-    if (!work->program.start(line, r.problem)) {
+    if (!work->program.start(file, line, r.problem)) {
         if (work->program.missing()) throw std::runtime_error("cannot find the program " + command[0]);
         return r;
     }

@@ -27,6 +27,11 @@ template <class T> struct Com {
     explicit operator bool() const { return p != nullptr; }
 };
 
+// The file behind the name of a program. A name without a folder is looked for where Windows keeps its programs and in PATH.
+// If one in the current folder has it as well, nobody knows which is meant, and "other" is the one from elsewhere.
+std::wstring findProgram(const std::wstring& name, std::wstring& other);     // empty when there is none, or when it is not clear
+std::wstring systemFolder();
+
 // A program we started, with its children. A job object makes sure they all end with us.
 class Program {
 public:
@@ -34,7 +39,7 @@ public:
     ~Program();
     Program(const Program&) = delete;
     Program& operator=(const Program&) = delete;
-    bool start(const std::wstring& commandLine, std::string& error);
+    bool start(const std::wstring& file, const std::wstring& commandLine, std::string& error);     // the whole path of the file, Windows is not to look for it
     bool missing() const { return missing_; }    // it did not start because there is no such file
     bool owns(HWND w);
     HWND mainWindow();
