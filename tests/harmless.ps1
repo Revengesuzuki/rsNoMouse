@@ -19,37 +19,51 @@ Set-ItemProperty "$room\locked.txt" IsReadOnly $true
 Set-Content "$room\elsewhere\outside.txt" 'mine'
 Set-Location $room
 
-# Path, length, time and, up to 1 MB, the content of every file.
-function Files([string]$folder) {
-  $all = @{}
-  $how = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = [IO.FileAttributes]::ReparsePoint }
-  foreach ($f in [IO.DirectoryInfo]::new($folder).EnumerateFiles('*', $how)) {
-    $hash = ''
-    if ($f.Length -le 1MB) { try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($f.FullName))) } catch { $hash = 'in use' } }
-    $all[$f.FullName] = "$($f.Length) $($f.LastWriteTimeUtc.Ticks) $hash"
-  }
-  $all
-}
-function Settings {
-  $all = @{}
-  foreach ($key in 'HKCU', 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion', 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'HKLM\SYSTEM\CurrentControlSet\Control') {
-    $file = "$logs\settings.reg"
-    reg export $key $file /y | Out-Null
-    $at = ''; $name = ''
-    foreach ($line in [IO.File]::ReadLines($file)) {
-      if ($line.StartsWith('[')) { $at = $line; $all[$at] = '' }
-      elseif ($line -match '^("(?:[^"\\]|\\.)*"|@)=') { $name = "$at $($Matches[1])"; $all[$name] = $line }
-      elseif ($line) { $all[$name] += $line }
+# For every file its length, time and, up to 1 MB, its content. For every setting in the registry its value.
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Concurrent; using System.Collections.Generic; using System.IO; using System.Security.Cryptography; using System.Threading.Tasks; using Microsoft.Win32;
+public static class Snapshot {
+    public static ConcurrentDictionary<string, string> Files(string folder) {
+        var all = new ConcurrentDictionary<string, string>();
+        var how = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        Parallel.ForEach(new DirectoryInfo(folder).EnumerateFiles("*", how), f => {
+            try {
+                string hash = "";
+                if (f.Length <= 1 << 20) try { hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f.FullName))); } catch (IOException) { hash = "in use"; } catch (UnauthorizedAccessException) { hash = "closed"; }
+                all[f.FullName] = f.Length + " " + f.LastWriteTimeUtc.Ticks + " " + hash;
+            } catch (FileNotFoundException) { }
+        });
+        return all;
     }
-    Remove-Item $file
-  }
-  $all
+    static void Walk(RegistryKey key, ConcurrentDictionary<string, string> all) {
+        all[key.Name] = "";
+        foreach (string name in key.GetValueNames()) {
+            object v = null;
+            try { v = key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames); } catch (Exception) { }
+            all[key.Name + " : " + name] = v is byte[] b ? Convert.ToHexString(b) : v is string[] s ? string.Join("|", s) : Convert.ToString(v);
+        }
+        foreach (string name in key.GetSubKeyNames()) try { using (var k = key.OpenSubKey(name)) if (k != null) Walk(k, all); } catch (Exception) { }
+    }
+    public static ConcurrentDictionary<string, string> Settings() {
+        var all = new ConcurrentDictionary<string, string>();
+        Walk(Registry.CurrentUser, all);
+        foreach (string name in new[] { "SOFTWARE", @"SYSTEM\CurrentControlSet\Control" }) using (var k = Registry.LocalMachine.OpenSubKey(name)) Walk(k, all);
+        return all;
+    }
+    public static List<string> Differences(ConcurrentDictionary<string, string> a, ConcurrentDictionary<string, string> b) {
+        var o = new List<string>();
+        foreach (var p in b) if (!a.TryGetValue(p.Key, out var v)) o.Add("new      " + p.Key); else if (v != p.Value) o.Add("changed  " + p.Key);
+        foreach (var p in a) if (!b.ContainsKey(p.Key)) o.Add("gone     " + p.Key);
+        o.Sort(StringComparer.Ordinal);
+        return o;
+    }
 }
-function Differences($a, $b) {
-  foreach ($k in $b.Keys) { if (-not $a.ContainsKey($k)) { "new      $k" } elseif ($a[$k] -cne $b[$k]) { "changed  $k" } }
-  foreach ($k in $a.Keys) { if (-not $b.ContainsKey($k)) { "gone     $k" } }
+'@
+function Look {
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  @{ project = [Snapshot]::Files($room); home = [Snapshot]::Files($env:USERPROFILE); temp = [Snapshot]::Files([IO.Path]::GetTempPath()); settings = [Snapshot]::Settings() }
+  Write-Host "looked for $([int]$clock.Elapsed.TotalSeconds) seconds"
 }
-function Look { @{ project = Files $room; home = Files $env:USERPROFILE; temp = Files ([IO.Path]::GetTempPath()); settings = Settings } }
 function Watched([string]$how, [string]$with) {
   $log = "$logs\$how.txt"
   & $witness $how $log "`"$tool`" $with"
@@ -69,8 +83,8 @@ $log = Watched watch '--picture window.png --json found.json --record walk.json 
 $after = Look
 if ($log[-1] -ne 'exit 0') { Fault "the run ended with $($log[-1])" }
 foreach ($place in 'project', 'home', 'temp', 'settings') {
-  $noise = @(Differences $first[$place] $before[$place] | ForEach-Object { $_.Substring(9) })
-  $new = @(Differences $before[$place] $after[$place] | Where-Object { -not $_.Substring(9).StartsWith($logs) })
+  $noise = @([Snapshot]::Differences($first[$place], $before[$place]) | ForEach-Object { $_.Substring(9) })
+  $new = @([Snapshot]::Differences($before[$place], $after[$place]) | Where-Object { -not $_.Substring(9).StartsWith($logs) })
   $rest = @($new | Where-Object { $_.Substring(9) -notin $noise })
   "$place`: $($before[$place].Count) entries, $($new.Count) differ after the run, $($rest.Count) of them did not change without it"
   if ($place -eq 'project') {
