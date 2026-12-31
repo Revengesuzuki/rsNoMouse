@@ -21,6 +21,32 @@ macro(has text where)
     message(SEND_ERROR "missing in ${where}: ${text}\n${out}${err}")
   endif()
 endmacro()
+# A window with a button that shows no focus. That is a warning, and a fault with --strict.
+file(WRITE "${here}/blind.json" [[{"format":1,"program":"x.exe","title":"Blind","window":[0,0,80,24],"elements":[
+ {"type":"Window","name":"Blind","rect":[0,0,80,24]},
+ {"parent":0,"type":"Button","name":"One","rect":[0,0,30,24],"focusable":true,"clickable":true},
+ {"parent":0,"type":"Button","name":"Two","rect":[40,0,30,24],"focusable":true,"clickable":true}],
+ "picture":{"at":[0,0,10,3],"busy":"ffffffff"},"start":{},"steps":[{"key":"Tab","uia":1,"came":9},{"key":"Tab","uia":2,"came":0,"went":9},{"key":"Tab","uia":1,"came":9,"went":0},
+ {"key":"Shift+Tab","uia":2,"came":0,"went":9},{"key":"Shift+Tab","uia":1,"came":9,"went":0},{"key":"Shift+Tab","uia":2,"came":0,"went":9}]}]])
+run(0 --replay blind.json --github)
+has("no focus sign Button \"Two\"" out)
+has("no fault found, 1 without a focus sign; 0 unsure" out)
+has("::warning title=rsNoMouse%3A no focus sign::" out)
+run(1 --strict --replay blind.json --github)
+has("0 without a name, 1 without a focus sign; 0 unsure" out)
+has("::error title=rsNoMouse%3A no focus sign::" out)
+# Accepted, it does not count either way, and the list for --strict can be made without it.
+run(0 --replay blind.json --accept-new signs.json)
+run(0 --strict --replay blind.json --accept signs.json)
+has("no new fault, 1 accepted" out)
+file(COPY_FILE "${here}/blind.json" "${here}/pair-main.json")
+file(COPY_FILE "${here}/blind.json" "${here}/pair-export.json")
+file(WRITE "${here}/pair.json" [[{"format": 1, "windows": [{"name": "main"}, {"name": "export"}]}]])
+run(0 --windows pair.json --replay pair.json)
+has("    main    no fault found, 1 without a focus sign\n" out)
+run(1 --strict --windows pair.json --replay pair.json)
+has("    export  1 fault\n" out)
+
 set(all --windows plan.json --replay walk.json)
 
 run(1 ${all} --json found.json)
