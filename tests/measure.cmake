@@ -1,4 +1,4 @@
-# Counts three made-up walks whose result is known.
+# Counts made-up walks whose result is known.
 set(here "${CMAKE_CURRENT_BINARY_DIR}/measure")
 file(REMOVE_RECURSE "${here}")
 file(MAKE_DIRECTORY "${here}/walks")

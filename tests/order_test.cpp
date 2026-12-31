@@ -281,8 +281,7 @@ TEST("where the order says nothing") {
         return w.odd();
     };
     CHECK(late([](Boxes&) {}) == "Zip");
-    // Another parent, a web page, a place that is not on the screen, no place at all.
-    CHECK(late([](Boxes& w) { const int p = w.group("", {0, 0, 1000, 800}); w.r.elements[5].parent = 0; w.r.elements[size_t(p)].type = Type::Pane; w.r.elements[4].name = "x"; }) == "Zip");
+    // A web page, a place that is not on the screen, no place at all.
     CHECK(late([](Boxes& w) { for (auto& e : w.r.elements) e.framework = "Chrome"; }).empty());
     CHECK(late([](Boxes& w) { w[5].offscreen = true; }).empty());
     CHECK(late([](Boxes& w) { w[5].rect.w = 0; }).empty());
@@ -297,6 +296,7 @@ TEST("where the order says nothing") {
     CHECK(late([](Boxes& w) { w[4].framework = "Chrome"; }).empty());
     // Tab also goes to something that is only known as the window itself.
     CHECK(late([](Boxes& w) { const int i = w.box("Own", 500, 20, Type::Pane); w.silentUia = {i}; w.win32Says[i] = 0; }).empty());
+    // Another parent.
     Boxes w;
     const int pane = w.dead(Type::Pane, "");
     for (int y : {20, 50, 110}) w.box("Y" + std::to_string(y), 20, y);
