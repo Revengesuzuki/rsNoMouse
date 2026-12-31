@@ -2,11 +2,11 @@
 
 Unplug the mouse and open your own Windows program. Can you still press every button?
 
-rsNoMouse does that round for you. It starts the program, presses Tab until it is back where it began, does the same with Shift+Tab, and lists the buttons and boxes that never got the focus. It runs on the command line and as a GitHub Action.
+rsNoMouse does that round for you. It starts the program, presses Tab until it is back where it began, does the same with Shift+Tab, and lists the buttons and boxes that never got the focus. It also names the buttons that get it without showing it, so that nobody can see where they are. It runs on the command line and as a GitHub Action.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Your program starts. Tab is pressed until it is back where it began. Buttons that never got the focus are listed."></picture>
 
-> **State:** 1.0.0, with all windows of a program in one run. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
+> **State:** 2.0.0, which also finds buttons that do not show the focus. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
@@ -101,6 +101,7 @@ In the menu, but not in this plan. Three dots mostly mean a window:
 | `unreachable` | Tab and Shift+Tab went all the way round without stopping there, and the control itself says that it is no Tab stop or cannot take the focus | 1 |
 | `trap` | the focus gets in, and Tab, Shift+Tab and Ctrl+Tab do not get it out | 1 |
 | `no name` | it gets the focus, but a screen reader has nothing to say | 1 |
+| `no focus sign` | it gets the focus with Tab and with Shift+Tab, and not one pixel of the window changes when it comes or goes | 1 |
 | `not checked` | the walk could not be finished, the report says why | 2 |
 | `unsure` | only half of the evidence is there | 0, or 2 if Tab stays in that control, because the walk ends there |
 | `other key` | Tab does not stop there, but an access key, a shortcut or a menu entry does the same. Also an editor that keeps Tab and lets it go after your `--leave` keys | 0 |
@@ -112,6 +113,14 @@ A wrong option, a program that does not exist, or a file that cannot be read or 
 Some doubts come in groups, for example the buttons of a toolbar that Tab does not enter. They share a line and a number in the picture, and `--json` names every one of them. If more than five other doubts have the same reason, the report shows three and a count.
 
 Two controls that Tab leaves out, with the same name and less than 16 pixels apart, count as one, because an icon and its text often are. If they are two buttons, the report shows one of them, and only `"count"` in the JSON says that there are two. A group of radio buttons that Tab leaves out is one finding as well, under the name of its first button.
+
+### A focus that nobody sees
+
+Somebody without a mouse has to see which button Enter would press. WCAG asks for that in [2.4.7 Focus Visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html). Windows draws a frame by itself, but it is lost when a program draws its buttons on its own, or when a WPF style sets `FocusVisualStyle` to nothing.
+
+rsNoMouse takes a picture of the window before and after each key and compares them. A button counts as `no focus sign` only if nothing changed anywhere in the window, apart from the control that had the focus before or gets it next. Before it believes that, it looks again for 1.2 seconds, because some frames fade in. This goes for buttons, check boxes, radio buttons, links, sliders and combo boxes.
+
+One pixel is enough for rsNoMouse to say nothing. A sign that is there but too weak to see is not found, and neither is a missing one if something else in the window changes at the same moment. If no control in the window shows the focus, the pictures may be at fault, and all of them share one `unsure`.
 
 The other keys are not pressed. rsNoMouse reads what the controls, the dialog and the menu bar declare, without opening a menu.
 
@@ -130,7 +139,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build && cmake --build build --config Release
-      - uses: Revengesuzuki/rsNoMouse@v1.0.0
+      - uses: Revengesuzuki/rsNoMouse@v2.0.0
         with:
           program: build\Release\MyApp.exe
 ```
@@ -204,6 +213,8 @@ Four are too few for a rate. In 43 windows that were not picked this way, `unrea
 
 To see more cases, 31 dialogs were taken from the source code of other programs and shown on their own, most of them chosen because a control there has no Tab stop. `unreachable` came up 70 times: 55 right, 8 wrong and 7 not looked up. The wrong ones have a key that the program handles by itself, a media key for example.
 
+`no focus sign` came with 2.0.0 and has not been tried on a real program yet, so nobody knows how often it is wrong. In the test windows it named the six buttons that were made without a sign and none of more than 40 controls of Win32, Windows Forms and WPF that have one.
+
 Many walks do not get to the end. In the last random draw, 29 programs gave 9 clean windows, 6 with faults, 12 `not checked` and 2 that did not start. Most of the 12 draw everything themselves or start in an editor that keeps Tab.
 
 ## Where it does not work
@@ -211,7 +222,9 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/limits-light.webp"><img align="right" width="110" src="docs/images/art/limits-dark.webp" alt=""></picture>
 
 - Programs that draw everything themselves show no controls to Windows and end as `not checked`. If most of a window is one list or map that draws itself, that area is `unsure`, as long as Tab stops at it and at two other controls.
-- A walk that takes longer than 90 seconds or 600 keys ends as `not checked`, and so does a window with more than 5000 elements or one whose list takes longer than 15 seconds to read. A program that does not answer Windows for 20 seconds is ended, and that is `not checked` too.
+- `no focus sign` does not look at lists, tab strips and boxes for text. An empty list of Windows itself shows no focus either. It says nothing about a window that moves by itself, a control that another window covers, and one that lies inside the control before or after it. A frame that takes longer than 1.2 seconds to come up counts as missing. In a window with very many such buttons only about the first twenty are named, and the report says so.
+- In a browser window the address of a link comes up in a corner when the link has the focus. That is a change, so a missing sign next to links is not found there.
+- A walk that takes longer than 90 seconds or 600 keys ends as `not checked`, and so does a window with more than 5000 elements or one whose list takes longer than 15 seconds to read. Up to a minute more goes into the looks for a missing focus sign. A program that does not answer Windows for 20 seconds is ended, and that is `not checked` too.
 - A key that the program handles by itself cannot be seen from outside. If your program has one for a control that is called unreachable, put it on the list.
 - Menus drawn by the program are not read, and neither are entries that it adds when a menu opens. Qt, WPF and WinForms draw theirs. If the window has such a menu bar, a control that Tab leaves out is `unsure` at most, because an entry may do the same. A button that Tab leaves out is `unsure` as well if another button opens a menu.
 - Some programs give the focus to parts that Windows only knows as the window itself, WPF programs most of all. Tab goes on from there, but the report cannot say what the part is.
@@ -248,7 +261,7 @@ ctest --test-dir build -C Release
 
 The program is `build/rsnomouse` then, or `build\Release\rsnomouse.exe` with Visual Studio.
 
-One test needs Python 3 and is left out without it. On Windows the tests open small windows and need the keyboard for more than three minutes. Built with Visual Studio's compiler on Windows and with GCC on Linux. On Linux the program can judge saved walks, nothing more.
+One test needs Python 3 and is left out without it. On Windows the tests open small windows and need the keyboard for about six minutes. Built with Visual Studio's compiler on Windows and with GCC on Linux. On Linux the program can judge saved walks, nothing more.
 
 ## License
 
