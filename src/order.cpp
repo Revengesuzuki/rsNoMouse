@@ -119,7 +119,7 @@ std::vector<Jump> findJumps(const Recording& r, const std::vector<int>& all) {
             if (std::find(p.begin(), p.end(), most) != p.end()) { take({{most}, f.round[k], f.round[k + 1]}); break; }
         }
     }
-    for (size_t g = 1; g < r.elements.size(); g++) if (r.elements[g].type == Type::Group) while (f.round.size() >= 4) {
+    for (size_t g = 1; g < r.elements.size(); g++) if (r.elements[g].type == Type::Group && !r.elements[g].offscreen) while (f.round.size() >= 4) {
         const Jump j = f.torn(int(g));
         if (j.passed.empty()) break;
         take(j);
