@@ -81,6 +81,7 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | not checked | `judge`: `run`; `session`: `go` | `tests`: "an interrupted walk never blames a control", "Tab does nothing", "walks that end in some other way"; `whole`: "a program with higher rights"; `session`: "a list of controls that cannot be read" |
 | exit codes | `judge`: `exitCode`; `report`: `textReport`; `session`: `recordProgram` | `tests`: "an interrupted walk never blames a control", "a control that swallows Tab is a trap", "a report to the letter"; `session`: "programs that do not start, and windows that do not come" |
 | keys that are never sent | `keys`: `openingKeys` | `tests`: "keys that may open a window" |
+| the program that starts | `screen`: `findProgram`; `session`: `batchLine`, `prepareConsole` | `screen`: "which file a name stands for"; `session`: "only the file that was found is started"; `tests/search.cmake` on Windows |
 | the window in front | `session`: `go` | `session`: "another program in front gets no key", "the keys that open a window, and the button to press first" |
 
 The exit code 3 of `main.cpp`, for wrong options and for files that cannot be read or written, is held by `tests/options.cmake` and `tests/files.cmake`.

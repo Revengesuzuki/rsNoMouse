@@ -766,3 +766,32 @@ The machine for Linux needed four minutes this time and is stopped after six, so
 The README names the web page of 3 under "Waiting for the owner" as a known fault too, and the dates are the new ones.
 
 182 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks.
+
+## Which program starts, a second machine, and links on Windows, 31 December, morning
+
+**The second full check.** This time with everything that starts something else. rsNoMouse gave the name of the program to Windows and let it search. `tests/search.cmake` puts files with borrowed names in the way. They are harmless: `tests/impostor.cpp` writes a note next to itself and ends. The first run on Windows, before the correction, showed:
+
+- An impostor named `hostname.exe` in the current folder ran, and not the program of Windows. One next to rsNoMouse ran as well, although nobody would look for it there.
+- An impostor named `cmd.exe` did not run when a batch file was started, but `./go.bat` did not start at all.
+- The argument `good&echo>bad.txt` for a batch file was accepted. The second command had no effect here, because the program was ended first. It is refused now.
+
+The program is looked for in `findProgram` now, and Windows gets the whole path. With that correction the second run left one failure:
+
+- About every library of Windows had a file with its name in the folder of rsNoMouse, with two words of text in it. The walk failed, so one of them was loaded. Which one was not looked up. In a folder for downloads that would be a way in for somebody else's code. `SetDefaultDllDirectories` and a switch of the linker allow only the folder of Windows now.
+
+The machine of GitHub, `tests/field.ps1` and the Action start programs by their whole path or through PowerShell, which does not look into the current folder. That was read and not tried.
+
+**A second machine.** The run on Windows has a second job now. It gets the package and a planted window, and neither the source nor a build. It looks at what is in the package and whether that needs the runtime of Visual Studio, types the commands of the README, and checks at the end that the walked program is unchanged, that no file is there which nobody asked for, and that nothing was left running.
+
+**Links.** The tests for links to a list run on Windows as well. On the machine of GitHub they have to, elsewhere they are left out if the user may not make links.
+
+**The third check.** All of `src` but `judge.cpp`, both files in `win` and the script of the Action, with the question what stays behind on the computer of the user. Two faults:
+
+- `--accept-new List.json --json list.json` wrote the list and then the findings over it, because Windows knows no difference between the two names. Shown with Wine, corrected for the letters A to Z. With other letters, as in `Ä.json` and `ä.json`, it can still happen as long as neither file is there.
+- rsNoMouse switched the console to UTF-8 and left it that way. With Wine the version from before left code page 65001 behind, and this one gives 850 back. `tests/search.cmake` asks the same on Windows, with a second program that does leave it changed. If somebody ends rsNoMouse with Ctrl+C, the console still stays as it is.
+
+8000 more made-up walks with extreme numbers gave no crash and no complaint of the address checks, and 5000 damaged pairs of a walk and a list gave the same as `efea398`, except for the messages about them.
+
+The second and the third check both found something, so the count of clean ones is at zero.
+
+182 tests in `tests`, 29 in `session`, 26 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. On Windows 33 of 33 passed on `af08200`. On Linux nine of ten did, `options` failed as before.

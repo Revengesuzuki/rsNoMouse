@@ -95,7 +95,7 @@ C++20 and CMake, no third-party libraries.
 - `--record file` saves a run and `--replay file` judges it again. Most tests judge made-up walks on Linux, so they need no Windows machine.
 - A saved walk or a list of accepted findings with more than 64 MB or a million values is refused, and `--record` and `--accept-new` write none above 64 MB. In a saved walk, names, ids, keys and menu entries longer than 4000 bytes are cut when it is read, because the report repeats them. Help texts stay whole, a key may stand at their end. A message about a damaged file repeats at most 300 bytes and no control characters.
 - Both files in `win` are also built on Linux with stand-ins for Windows (`tests/fake`, `tests/session_test.cpp`, `tests/screen_test.cpp`). `tests/whole_test.cpp` takes both and the verdicts together, with a pair of windows for each verdict. That tests the order of things and what the code makes of an answer, and nothing about Windows.
-- A Windows job, started by hand, walks the planted windows.
+- A Windows job, started by hand, walks the planted windows. A second one takes only the package from it and tries the commands of the README on a machine of its own.
 
 ## Not planned
 
