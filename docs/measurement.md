@@ -50,6 +50,6 @@ What the result means:
 | at most 1 in 10, or none in fewer than 29 | goal met, the README prints the counts and no rate |
 | more than 1 in 10 | goal missed, the README says so at the top, and the weak toolkit goes to "unsure" or "not checked" |
 
-With fewer than 10 "unreachable" from 5 programs the README keeps saying that they are too few. Programs picked for their source code are never mixed in. Rules that come out of this run are checked with its saved walks, but the measured number stays the one of 0.4.4. There is no second draw.
+With fewer than 10 "unreachable" from 5 programs the README keeps saying that they are too few. Programs picked for their source code are never mixed in. Rules that come out of this run are checked with its saved walks, but the measured number stays the one of the version that was measured. There is no second draw.
 
-Dates: the small run as soon as it is allowed, the measurement by 6 January, every fault looked up by 10 January, fixes until 20 January. If the run is not allowed by 10 January, it is dropped and the README stays as it is.
+Dates: the small run as soon as it is allowed, the measurement and the look at every fault by 5 January, because nothing new starts after that. If the run is not allowed by then, it is dropped and the README stays as it is.

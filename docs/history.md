@@ -247,7 +247,7 @@ Six rules were counted on these walks with a script of its own, the program is u
 - No rule takes away a wrong alarm in these walks, and the chosen one changes no finding. It is for boxes like "Distance (m)" without a Tab stop, which are not in the walks.
 - The third rule looks better here, but it rests on two boxes. "Search (/)" is a real key in many programs and would become a wrong fault.
 - A button named "Distance (m)" stays "other key". Rules for buttons cost far more than they bring.
-- The rule waits until the measurement is done. Then it goes into the fixes until 20 January, with a test for each kind of box, one for "Search (/)" and one for "Find (Ctrl+F)".
+- The rule waits until the measurement is done. Then it goes into the fixes, with a test for each kind of box, one for "Search (/)" and one for "Find (Ctrl+F)".
 
 ## Bad and very large input, 26 December, morning
 
@@ -745,3 +745,24 @@ The Action, the zip and everything with a window of its own cannot be tried on L
 `win` was read as well, and nothing was changed there. Long texts full of brackets or line breaks, 150000 menu entries next to 6000 elements and 249000 accepted entries take less than half a second each.
 
 181 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. GCC of mingw still builds the Windows side without a warning. The three corrections have not been tried on Windows.
+
+## Another check outside `judge.cpp`, and the second run on Windows, 31 December, night
+
+**What was checked.** All of `src` but `judge.cpp`, `action.yml`, and every way in which a file of the user could be deleted or written over. Four faults came out, each shown first with the program from before:
+
+- An output with the name of the program that is walked, or of a file that is passed to it, was not refused. The findings would have been written over it after the walk. This was seen in the code and in the missing message, no program was lost over it.
+- With a link to nothing named `list.json.new` next to the list, `--accept-new list.json` wrote through that link, and `list.json` was the link afterwards.
+- The machines of GitHub take a line that begins with `::`, and `##[` anywhere in a line, for a command. [Their source code](https://github.com/actions/runner/blob/main/src/Runner.Common/ActionCommand.cs) says so. A saved walk could carry such commands in its notes, and a program in the names of its controls.
+- The same went for `--json -`. `[` is written as `\u005b` behind `##` now, which is the same letter for everybody who reads the file.
+
+What stays as it is: an output replaces a file of the same name that has nothing to do with the program, as with other tools of the command line. A file inside an argument, such as `--file=notes.txt`, is not recognized as one.
+
+**Files that mean harm.** 21000 made-up walks with extreme numbers, odd texts and lists that grow from one to the next went through the build with checks for addresses and undefined behaviour. About a third was refused with exit code 3, the rest was judged. No crash and no complaint. 6000 damaged pairs of a walk and a list gave the same as `efea398`, except for messages about damaged files. Empty files, `/dev/null` and a file without an end are refused with exit code 3. The large files of the round before were not measured again.
+
+**On GitHub.** `7ac1836` passed 32 of 32 tests on Windows, with the zip step, without the Action and without other programs. On Linux nine of ten passed, `options` failed in line 71 as before.
+
+The machine for Linux needed four minutes this time and is stopped after six, so its limit is ten now.
+
+The README names the web page of 3 under "Waiting for the owner" as a known fault too, and the dates are the new ones.
+
+182 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks.
