@@ -1,6 +1,6 @@
 # An example for the Action
 
-This folder is meant for a public repository of its own. It has not been run yet. The Action has only been tried from inside rsNoMouse, and there it is used by its path, not by its name and version.
+This folder is meant for a public repository of its own. The workflow has not been run yet. The program has, without the Action, in the tests of rsNoMouse on Windows. The Action has only been tried from inside rsNoMouse, and there it is used by its path, not by its name and version.
 
 1. Make a public repository. In a private one the minutes on Windows can cost money.
 2. Put `CMakeLists.txt`, `main.cpp` and `accepted.json` into it, and `keyboard.yml` into `.github/workflows`.
