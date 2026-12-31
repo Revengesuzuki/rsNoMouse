@@ -23,6 +23,7 @@
 // "planted clock" is "planted canvas" with the taskbar of a second screen over its lower edge, and that never stands still.
 // "planted closing" closes its window after the second Tab.
 // "planted palette" has a small window that belongs to it and one that does not. If somebody asks the second one for its keys, the title changes.
+// "planted couple" has two controls. The walk starts on the first, and the second never lets go.
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -304,8 +305,8 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     locked = wcsstr(args, L"locked");
     minimizer = wcsstr(args, L"minimizer");
     const bool described = wcsstr(args, L"described");
-    const bool ticks = wcsstr(args, L"clock"), closing = wcsstr(args, L"closing"), palette = wcsstr(args, L"palette");
-    good |= letters || closing || palette || described || locked || keep || welcome || visitor || asleep || wcsstr(args, L"loading");
+    const bool ticks = wcsstr(args, L"clock"), closing = wcsstr(args, L"closing"), palette = wcsstr(args, L"palette"), couple = wcsstr(args, L"couple");
+    good |= couple || letters || closing || palette || described || locked || keep || welcome || visitor || asleep || wcsstr(args, L"loading");
     HWND first = add(L"BUTTON", L"Reachable", WS_TABSTOP | (commands ? WS_GROUP : 0), 10, 10);
     add(L"BUTTON", L"&Printed key", 0, 10, 80);
     add(L"BUTTON", L"Switched off", WS_TABSTOP | WS_DISABLED, 10, 115);
@@ -327,11 +328,15 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         about->SetHwndPropStr(add(L"BUTTON", L"Print", WS_GROUP, 10, 45), DWORD(OBJID_CLIENT), CHILDID_SELF, FullDescription_Property_GUID, L"Print the list (Ctrl+P)");
         about->SetHwndPropStr(add(L"BUTTON", L"", WS_GROUP | WS_TABSTOP, 10, 185), DWORD(OBJID_CLIENT), CHILDID_SELF, FullDescription_Property_GUID, L"Clear the list");
     }
-    bool trap = wcsstr(args, L"trap"), editor = wcsstr(args, L"editor"), hold = wcsstr(args, L"held");
+    bool trap = wcsstr(args, L"trap") || couple, editor = wcsstr(args, L"editor"), hold = wcsstr(args, L"held");
     if (trap || editor || hold || keep) {
-        add(L"STATIC", L"Notes:", 0, 10, 220);
+        const HWND label = add(L"STATIC", L"Notes:", 0, 10, 220);
         HWND box = add(L"EDIT", L"text", WS_TABSTOP | WS_BORDER | ES_MULTILINE, 10, 246, 300, 50);
         edit = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(box, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(trap ? swallow : hold ? held : keep ? keeper : typing)));
+        for (HWND h = GetWindow(top, GW_CHILD), next = nullptr; couple && h; h = next) {
+            next = GetWindow(h, GW_HWNDNEXT);
+            if (h != first && h != box && h != label) DestroyWindow(h);
+        }
     }
     if (wcsstr(args, L"page")) {
         HWND host = add(L"rsPlanted", L"", 0, 350, 10, 150, 200);
@@ -343,7 +348,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
         SetParent(page, host);
         SetWindowPos(page, HWND_TOP, 0, 0, 150, 200, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     }
-    add(L"BUTTON", L"Last", WS_TABSTOP | WS_GROUP, 10, 310);
+    if (!couple) add(L"BUTTON", L"Last", WS_TABSTOP | WS_GROUP, 10, 310);
     mainWindow = top;
     firstControl = first;
     if (!asleep) SetFocus(first);

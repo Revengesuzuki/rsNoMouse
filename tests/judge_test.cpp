@@ -10,6 +10,7 @@ static const Finding* about(const Report& r, int element) {
     for (auto& f : r.findings) if (f.element == element) return &f;
     return nullptr;
 }
+static std::string why(const Report& r, int element) { auto f = about(r, element); return f ? f->why : ""; }
 static bool is(const Report& r, int element, Verdict v) { auto f = about(r, element); return f && f->verdict == v; }
 
 TEST("a window where Tab reaches everything") {
@@ -374,6 +375,17 @@ TEST("what nobody accounts for is not called clean") {
     CHECK(w.run().exitCode() == 0);
 }
 
+TEST("a window that is a web page itself is no dialog in one") {
+    FakeWindow w;
+    w[w.stop(Type::Button, "OK")].rect = {0, 0, 400, 80};
+    w.stop(Type::Button, "Cancel");
+    for (auto& e : w.r.elements) e.framework = "Chrome";
+    allDrawn(w, 0, 0, 50, 40);
+    Report r = w.run();
+    CHECK(r.unexplained >= maxUnexplained && r.count(Verdict::NotChecked) == 1);
+    CHECK(r.exitCode() == 2);
+}
+
 TEST("a round without one control is not clean") {
     FakeWindow w;
     w.stop(Type::Pane, "One");
@@ -390,6 +402,18 @@ TEST("parts of Windows' own file dialog") {
     int b = w.dead(Type::Button, "Search");
     w[b].framework = "DirectUI";
     CHECK(is(w.run(), b, Verdict::Unsure));
+    // The program can change neither its name nor what Tab does there.
+    int bar = w.stop(Type::Edit, "");
+    CHECK(is(w.run(), bar, Verdict::NoName));
+    w[bar].framework = "DirectUI";
+    Report r = w.run();
+    CHECK(is(r, bar, Verdict::Unsure) && r.exitCode() == 0);
+    w[bar].name = "Search";
+    w.swallows = {bar};
+    r = w.run();
+    CHECK(is(r, bar, Verdict::Unsure) && r.count(Verdict::Trap) == 0);
+    w[bar].framework = "Win32";
+    CHECK(is(w.run(), bar, Verdict::Trap));
 }
 
 TEST("a walk that ran out of time says how far it came") {
@@ -454,6 +478,39 @@ TEST("Ctrl+Tab gets out of an editor") {
         CHECK(is(r, lost, Verdict::Unreachable));
         CHECK(!about(r, box));
     }
+}
+
+TEST("a control that keeps Tab after everything else had the focus") {
+    // Two controls. The walk starts on the first, and the second never lets go.
+    FakeWindow w;
+    int first = w.stop(Type::Button, "Browse"), path = w.stop(Type::Edit, "Path");
+    w.now = first;
+    w.swallows = {path};
+    Report r = w.run();
+    CHECK(is(r, path, Verdict::Unsure) && why(r, path).find("had the focus earlier") != std::string::npos);
+    CHECK(r.findings.size() == 1 && r.exitCode() == 2);
+    // One that Tab does not stop at anyway is not waiting for it.
+    w[first].tabStop = false;
+    w.now = first;
+    r = w.run();
+    CHECK(r.findings.empty() && r.exitCode() == 0);
+    w[first].tabStop.reset();
+    // A third one that never had the focus makes it a trap.
+    w.add(Type::Button, "Last");
+    w.now = first;
+    CHECK(is(w.run(), path, Verdict::Trap));
+}
+
+TEST("only Shift+Tab leads out, and to everything else") {
+    FakeWindow w;
+    int notes = w.stop(Type::Edit, "Notes");
+    int ok = w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    w.leaves[notes] = Key::ShiftTab;
+    Report r = w.run();
+    CHECK(r.focused == 3 && is(r, notes, Verdict::Unsure) && !about(r, ok));
+    CHECK(why(r, notes) == "Tab and Ctrl+Tab do not leave it, Shift+Tab does");
+    CHECK(r.exitCode() == 2);
 }
 
 TEST("a window with one stop is not a trap") {
@@ -710,6 +767,11 @@ TEST("boxes that Tab leaves out") {
     Report r = w.run();
     CHECK(is(r, combo, Verdict::Unreachable));
     CHECK(is(r, shown, Verdict::Unsure));
+    // Once it has the focus, a screen reader has to say something.
+    int seen = w.stop(Type::Edit, "");
+    w[seen].readOnly = true;
+    CHECK(is(w.run(), seen, Verdict::NoName));
+    w[seen].name = "Path";
     int help = w.dead(Type::Button, "?");
     CHECK(is(w.run(), help, Verdict::Unsure));
 }
@@ -1105,7 +1167,6 @@ TEST("one control is not called controls") {
 
 // From here on: what no test noticed when one sign in src/judge.cpp was changed at a time.
 
-static std::string why(const Report& r, int element) { auto f = about(r, element); return f ? f->why : ""; }
 static Verdict verdict(const Report& r, int element) { auto f = about(r, element); return f ? f->verdict : Verdict::Accepted; } // the judge never says "accepted"
 static bool has(const std::string& text, const char* part) { return text.find(part) != std::string::npos; }
 static FakeWindow twoStops() {
