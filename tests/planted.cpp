@@ -25,7 +25,7 @@
 // "planted palette" has a small window that belongs to it and one that does not. If somebody asks the second one for its keys, the title changes.
 // "planted opener" has a second window that Ctrl+E opens, with a button that Tab leaves out.
 // "planted couple" has two controls. The walk starts on the first, and the second never lets go.
-// "planted signs" has controls of Windows that show the focus, and some that draw themselves. "Nothing" and "Nothing too" do not show it.
+// "planted signs" has controls of Windows that show the focus, and some that draw themselves. "Nothing", "Nothing too", "Nothing again" and "Close by" do not show it.
 // "planted styled" is the same with the controls that Windows has had since XP.
 // "planted blind" has three buttons, and none of them shows it.
 // "planted orderly" has boxes row by row, boxes column by column, a block of buttons and a group. Tab goes through them as people read.
