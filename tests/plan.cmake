@@ -49,7 +49,10 @@ has("    export  1 fault\n" out)
 
 set(all --windows plan.json --replay walk.json)
 
-run(1 ${all} --json found.json)
+run(1 ${all} --json found.json --path way.png)
+if(NOT EXISTS "${here}/way-main.png" OR NOT EXISTS "${here}/way-export.png")
+  message(SEND_ERROR "not a picture of the way for each window")
+endif()
 has("=== main ===\nwindow \"Export\"" out)
 has("=== export ===\nwindow \"Other\"" out)
 has("2 windows\n    main    2 faults\n    export  2 faults\n" out)
@@ -69,7 +72,10 @@ has("main    no new fault\n    export  no new fault" out)
 run(0 ${all} --accept-new list.json)
 # A walk of another window than the one that was meant.
 file(COPY_FILE "${SOURCE}/tests/example.json" "${here}/walk-export.json")
-run(2 ${all} --accept list.json)
+run(2 ${all} --accept list.json --path other.png)
+if(EXISTS "${here}/other-export.png")
+  message(SEND_ERROR "a picture of the way in the wrong window")
+endif()
 has("the title is not \"Oth*\"" out)
 has("export  not checked" out)
 # The whole plan is refused before anything is written.

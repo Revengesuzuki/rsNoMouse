@@ -1256,7 +1256,7 @@ TEST("the JSON and the annotations to the letter") {
         "\n {\"verdict\":\"unreachable\",\"what\":\"Button \\\"Reset\\\"\",\"where\":\"Window \\\"Main\\\"\",\"why\":\"" + why[0] + "\",\"count\":1,\"rect\":[210,22,82,32]},"
         "\n {\"verdict\":\"unsure\",\"what\":\"Button \\\"Import\\\"\",\"where\":\"Window \\\"Main\\\"\",\"why\":\"" + why[1] + "\",\"count\":1,\"rect\":[310,23,83,33]},"
         "\n {\"verdict\":\"accepted\",\"what\":\"Button without a name\",\"where\":\"Window \\\"Main\\\"\",\"why\":\"" + why[2] + "\",\"count\":1,\"rect\":[110,21,81,31],\"was\":\"no name\",\"reason\":\"\"}"
-        "],\"notes\":[\"one\",\"two\"],\"notNeeded\":[\"trap A\",\"trap B\"]}\n");
+        "],\"notes\":[\"one\",\"two\"],\"order\":[{\"what\":\"Button \\\"OK\\\"\",\"rect\":[10,20,80,30]},{\"what\":\"Button without a name\",\"rect\":[110,21,81,31]}],\"notNeeded\":[\"trap A\",\"trap B\"]}\n");
     const std::string end = " in window \"Main\"";
     CHECK(githubReport(r, rep) == "::error title=rsNoMouse%3A unreachable::Button \"Reset\"" + end + ": " + why[0] + "\n::notice title=rsNoMouse%3A unsure::Button \"Import\"" + end + ": " + why[1] +
         "\n::notice title=rsNoMouse%3A accepted finding not needed::trap A" + end + " is on the list, but it did not come up\n::notice title=rsNoMouse%3A accepted finding not needed::trap B" + end + " is on the list, but it did not come up\n");
