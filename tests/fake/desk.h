@@ -81,7 +81,9 @@ struct Desk {
     std::map<DWORD, Process> processes{{1, {false, true, true, 0x2000}}, {10, {}}};
     DWORD error = 0;                    // why a program does not start
     bool job = true, joins = true, killed = false, ended = false, resumed = false;
-    std::wstring line;
+    std::wstring line, file;
+    std::set<std::wstring> files{L"C:\\here\\program.exe"}, folders;     // whole paths, small letters
+    std::wstring path;
     std::vector<INPUT> keys;
     std::vector<ULONGLONG> sent;
     std::function<DWORD(int, int)> pixel = [](int x, int y) { return DWORD(x + y * 1000); };
@@ -325,7 +327,18 @@ BOOL AssignProcessToJobObject(HANDLE, HANDLE) { return desk.joins; }
 BOOL TerminateJobObject(HANDLE, UINT) { desk.killed = true; return 1; }
 BOOL TerminateProcess(HANDLE, UINT) { desk.ended = true; return 1; }
 BOOL IsProcessInJob(HANDLE h, HANDLE, BOOL* in) { *in = desk.processes[static_cast<Handle*>(h)->process].inJob; return 1; }
-BOOL CreateProcessW(const wchar_t*, wchar_t* line, void*, void*, BOOL, DWORD flags, void*, const wchar_t*, STARTUPINFOW* si, PROCESS_INFORMATION* pi) {
+std::wstring small(std::wstring s) { for (wchar_t& c : s) c = c == L'/' ? L'\\' : c >= L'A' && c <= L'Z' && &c != &s[0] ? wchar_t(c + 32) : c; return s; }
+// The current folder is C:\here.
+std::wstring wholePath(const std::wstring& p) { return p.size() > 1 && p[1] == L':' ? p : L"C:\\here\\" + (p.starts_with(L".\\") || p.starts_with(L"./") ? p.substr(2) : p); }
+template <class N> N give(const std::wstring& s, wchar_t* out, N size) { if (size <= s.size()) return N(s.size() + 1); std::copy(s.c_str(), s.c_str() + s.size() + 1, out); return N(s.size()); }
+DWORD GetFileAttributesW(const wchar_t* path) { const std::wstring p = small(wholePath(path)); return desk.files.count(p) ? 0x20 : desk.folders.count(p) ? FILE_ATTRIBUTE_DIRECTORY : INVALID_FILE_ATTRIBUTES; }
+DWORD GetFullPathNameW(const wchar_t* path, DWORD size, wchar_t* out, wchar_t**) { return give<DWORD>(wholePath(path), out, size); }
+UINT GetSystemDirectoryW(wchar_t* out, UINT size) { return give<UINT>(L"C:\\Windows\\system32", out, size); }
+UINT GetWindowsDirectoryW(wchar_t* out, UINT size) { return give<UINT>(L"C:\\Windows", out, size); }
+DWORD GetEnvironmentVariableW(const wchar_t* name, wchar_t* out, DWORD size) { return std::wstring(name) != L"PATH" || desk.path.empty() ? 0 : give<DWORD>(desk.path, out, size); }
+int CompareStringOrdinal(const wchar_t* a, int, const wchar_t* b, int, BOOL) { return small(a) == small(b) ? CSTR_EQUAL : 1; }
+BOOL CreateProcessW(const wchar_t* file, wchar_t* line, void*, void*, BOOL, DWORD flags, void*, const wchar_t*, STARTUPINFOW* si, PROCESS_INFORMATION* pi) {
+    desk.file = file ? file : L"";
     desk.line = line;
     if (desk.error || flags != CREATE_SUSPENDED || si->cb != sizeof *si) return 0;
     desk.handles += 2;
