@@ -17,6 +17,8 @@ struct Options {
 // Never throws for things that go wrong on the screen: those end up in Recording::problem.
 // A program that does not exist is a wrong input, for that it throws std::runtime_error.
 Recording recordProgram(const std::vector<std::string>& command, const Options& options);
+// Throws for every command that recordProgram would throw for, and starts nothing.
+void checkCommand(const std::vector<std::string>& command);
 
 std::string toUtf8(const wchar_t* s);
 std::wstring toWide(const std::string& s);

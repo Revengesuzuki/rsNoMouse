@@ -73,7 +73,13 @@ std::wstring findProgram(const std::wstring& name, std::wstring& other) {
     return here;
 }
 
-void Program::stop() { if (job_) TerminateJobObject(job_, 0); }
+void Program::stop() {
+    if (!job_) return;
+    TerminateJobObject(job_, 0);
+    // Windows says yes before they have ended. The same program may be started again right after this, and many look for a first copy of themselves.
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION now{};
+    for (int i = 0; i < 250 && QueryInformationJobObject(job_, JobObjectBasicAccountingInformation, &now, sizeof now, nullptr) && now.ActiveProcesses; i++) Sleep(20);
+}
 Program::~Program() {
     if (job_) { TerminateJobObject(job_, 0); CloseHandle(job_); }
     if (process_) CloseHandle(process_);

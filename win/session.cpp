@@ -14,6 +14,7 @@
 #include <memory>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 
 namespace nomouse {
 
@@ -88,6 +89,19 @@ std::wstring batchLine(const std::wstring& cmd, const std::wstring& file, const 
         if (i) line += L" " + quoted(a);
     }
     return line + L"\"";
+}
+
+// The file to start and the line that goes with it.
+std::pair<std::wstring, std::wstring> commandLine(const std::vector<std::string>& command) {
+    std::wstring other, file = screen::findProgram(toWide(command[0]), other), line;
+    if (!other.empty()) throw std::runtime_error("there is a program named " + command[0] + " in this folder and another one, " + toUtf8(other.c_str()) + ". Say which one with its folder, .\\" + command[0] + " is the one here");
+    if (file.empty()) throw std::runtime_error("cannot find the program " + command[0]);
+    if (const std::string ending = lowerEnding(file); ending == ".bat" || ending == ".cmd") {
+        const std::wstring cmd = screen::systemFolder() + L"\\cmd.exe";
+        line = batchLine(cmd, file, command);
+        file = cmd;
+    } else for (const std::string& a : command) line += (line.empty() ? L"" : L" ") + quoted(toWide(a));
+    return {file, line};
 }
 
 WORD code(const std::string& k) {
@@ -445,25 +459,20 @@ private:
 
 }
 
+void checkCommand(const std::vector<std::string>& command) { commandLine(command); }
+
 Recording recordProgram(const std::vector<std::string>& command, const Options& options) {
     // The work runs in a thread of its own, so a program that hangs cannot take us along.
     struct Work { Recording r; screen::Program program; };
     auto work = std::make_shared<Work>();
     Recording& r = work->r;
-    // The walk of an earlier window may still wait for its program. It must not come back and press keys while another window is in front.
-    static bool stuck = false;
-    if (stuck) { r.program = command[0]; r.problem = "not walked, because the program of an earlier window hangs and could not be left"; return r; }
-    std::wstring other, file = screen::findProgram(toWide(command[0]), other), line;
-    if (!other.empty()) throw std::runtime_error("there is a program named " + command[0] + " in this folder and another one, " + toUtf8(other.c_str()) + ". Say which one with its folder, .\\" + command[0] + " is the one here");
-    if (file.empty()) throw std::runtime_error("cannot find the program " + command[0]);
-    if (const std::string ending = lowerEnding(file); ending == ".bat" || ending == ".cmd") {
-        const std::wstring cmd = screen::systemFolder() + L"\\cmd.exe";
-        line = batchLine(cmd, file, command);
-        file = cmd;
-    } else for (const std::string& a : command) line += (line.empty() ? L"" : L" ") + quoted(toWide(a));
-    size_t slash = command[0].find_last_of("/\\");
+    const size_t slash = command[0].find_last_of("/\\");
     r.program = slash == std::string::npos ? command[0] : command[0].substr(slash + 1);
     const std::string name = r.program;
+    // The walk of an earlier window may still wait for its program. It must not come back and press keys while another window is in front.
+    static bool stuck = false;
+    if (stuck) { r.problem = "not walked, because the program of an earlier window hangs and could not be left"; return r; }
+    auto [file, line] = commandLine(command);
     if (!work->program.start(file, line, r.problem)) {
         if (work->program.missing()) throw std::runtime_error("cannot find the program " + command[0]);
         return r;
@@ -474,8 +483,7 @@ Recording recordProgram(const std::vector<std::string>& command, const Options& 
     std::thread([work, options](std::promise<void> end) {
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         try {
-            Walker w(work->r, work->program, options);
-            work->r.problem = w.go();
+            { Walker w(work->r, work->program, options); work->r.problem = w.go(); }
             end.set_value();
         } catch (...) { end.set_exception(std::current_exception()); }
         CoUninitialize();
@@ -489,6 +497,7 @@ Recording recordProgram(const std::vector<std::string>& command, const Options& 
         hung.problem = "the program stopped answering Windows for 20 seconds";
         return hung;
     }
+    work->program.stop();            // the thread may hold on to it a moment longer, and the next window needs a new start
     finished.get();
     return r;
 }
