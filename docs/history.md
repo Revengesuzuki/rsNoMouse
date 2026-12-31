@@ -999,6 +999,8 @@ The second half of that check read the other tests, the scripts for Windows, the
 
 **The check after that**, on 1 January, read every file but the pictures and `LICENSE` once more. Two comments were out of date. The one at the top of `tests/planted.cpp` named two of the four buttons that show no focus. The one at the top of `tests/judge_test.cpp` said that most cases come from the first trial on real programs, but the second half of the file came later. No code changed.
 
+**The next one**, on the same day, found three more of that kind before it was through: the example for the Action did not name its argument `plain` at the top, `tests/measure.cmake` spoke of three walks and counts five, and `tests/order_test.cpp` had a line for a stop with another parent that changed no parent. The last block of that test does test it. The line is gone. No code of rsNoMouse changed.
+
 **Not done yet:** see the plan.
 
 ## Brackets around a key. 2.0.2, 31 December, night
