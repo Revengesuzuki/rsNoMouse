@@ -62,14 +62,14 @@ endif()
 # The console keeps its code page. Whatever runs in it after rsNoMouse would print other letters.
 # The impostor does not give it back, so that this test can tell the two apart.
 file(TO_NATIVE_PATH "$ENV{SystemRoot}/System32/cmd.exe" cmd)     # it takes a / in its own path for an option
-file(WRITE "${here}/plain/page.bat" "@chcp 850 >nul\r\n@%1 --version\r\n@chcp\r\n")
+file(WRITE "${here}/plain/page.bat" "@chcp 850 >nul\r\n@%1 --version\r\n@careless.exe show\r\n")
 file(COPY_FILE "${IMPOSTOR}" "${here}/plain/careless.exe")
 foreach(pair "careless.exe=65001" "..\\tool\\rsnomouse.exe=850")
   string(REPLACE "=" ";" pair "${pair}")
   list(GET pair 0 name)
   list(GET pair 1 page)
   execute_process(COMMAND "${cmd}" /d /c page.bat "${name}" WORKING_DIRECTORY "${here}/plain" OUTPUT_VARIABLE out ERROR_VARIABLE out)
-  if(NOT out MATCHES "[^0-9]${page}[^0-9]*$")
+  if(NOT out MATCHES "page ${page}[^0-9]*$")
     message(SEND_ERROR "after ${name} the code page is not ${page}:\n${out}")
   endif()
 endforeach()
