@@ -2,7 +2,7 @@
 
 The rules of [design.md](design.md), the place in the code that follows them, and a test that fails without it. As of 31 December 2026.
 
-Each rule was taken out of a copy of the code or bent, in 136 places, and a test stands here only if it failed then. Others may fail as well. How it was done is in the [history](history.md).
+Rules 1 to 56 were taken out of a copy of the code or bent, in 136 places, and rules 57 to 60 in 14. A test stands at these rules only if it failed then or covers another part of the rule. Others may fail as well. How it was done is in the [history](history.md).
 
 `judge`, `walk`, `keys`, `picture`, `order`, `accept` and `report` are files in `src`, `screen` and `session` are in `win`. The names of the tests are those that the test programs `tests`, `session`, `screen` and `whole` print.
 

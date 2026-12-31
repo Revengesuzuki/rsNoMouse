@@ -992,6 +992,11 @@ The walk also has to begin at the focus of the window and not at the first stop 
 
 The check after that read `tests/judge_test.cpp`, `tests/rest_test.cpp`, `tests/screen_test.cpp` and the large stand-ins for the first time and found nothing in them. The README was wrong in one place: the tests need CMake 3.21 on Windows as well, because `plan.cmake`, `windows.cmake` and `search.cmake` use `file(COPY_FILE)` too. With CMake 3.20.5 on Linux everything was built, and `options` and `plan` were the two tests of eleven that failed.
 
+The second half of that check read the other tests, the scripts for Windows, the example for the Action, the changelog and the documents:
+
+- The trial of the Action asked for at least one path in the output `path`, although three of its four windows have a way of Tab. With PowerShell on Linux and a stand-in for the program, an Action that names only the first picture passed that check. It asks for exactly three now, and the same Action fails. The Action itself was right.
+- `docs/rules.md` said of all rules that they had been taken out of the code to find their tests. That was done for rules 1 to 56 only. Rules 57 to 60 were bent in 14 places now, and the tests named there failed each time.
+
 **Not done yet:** see the plan.
 
 ## Brackets around a key. 2.0.2, 31 December, night
