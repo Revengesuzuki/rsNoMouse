@@ -6,7 +6,7 @@ rsNoMouse does that round for you. It starts the program, presses Tab until it i
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Your program starts. Tab is pressed until it is back where it began. Buttons that never got the focus are listed."></picture>
 
-> **State:** 2.0.0, which also finds buttons that do not show the focus. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
+> **State:** 2.0.0, which also finds buttons that do not show the focus. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December 2026. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
@@ -261,7 +261,7 @@ ctest --test-dir build -C Release
 
 The program is `build/rsnomouse` then, or `build\Release\rsnomouse.exe` with Visual Studio.
 
-One test needs Python 3 and is left out without it. On Windows the tests open small windows and need the keyboard for about six minutes. Built with Visual Studio's compiler on Windows and with GCC on Linux. On Linux the program can judge saved walks, nothing more.
+One test needs Python 3 and is left out without it. On Windows the tests open small windows and need the keyboard for about nine minutes. Built with Visual Studio's compiler on Windows and with GCC on Linux. On Linux the program can judge saved walks, nothing more.
 
 ## License
 
