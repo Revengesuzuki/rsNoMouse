@@ -60,6 +60,9 @@ struct Step {
     std::optional<int> typed;        // change in the length of the focused text
     std::optional<bool> drawn;       // focus stayed where it was: did the picture of the window change?
     int ms = 0;                      // from the key to a settled answer
+    // Pixels that changed with the focus and that the other control does not explain. Empty when nobody could tell.
+    std::optional<int> came = {};    // for the control that got the focus
+    std::optional<int> went = {};    // for the one that lost it
 };
 
 // Which cells of the window have something drawn in them, row by row.
