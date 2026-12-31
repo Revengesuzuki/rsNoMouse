@@ -858,7 +858,7 @@ What was not tried: the new rules on a real program.
 
 ## Does it do any harm? 0.4.5, 31 December, noon
 
-The owner asked for one last test a run must not break anybody's project or computer. All of it ran on Linux here and on the machines of GitHub, with planted windows.
+The owner asked for one last test: a run must not break anybody's project or computer. All of it ran on Linux here and on the machines of GitHub, with planted windows.
 
 **On Windows**, in `tests/harmless.ps1`, with `tests/witness.cpp` watching from outside:
 
@@ -983,6 +983,12 @@ The walk also has to begin at the focus of the window and not at the first stop 
 **Damaged and hostile walks with `--path`**: 2700 made-up walks, three of four of them damaged, went through a build that watches memory and arithmetic. Nothing fell over, every picture could be read, and no file came up that was not named. By hand: empty, cut off, zero bytes, places a million pixels away, a window of one pixel, 100 stops in one place, 5000 groups, 140 groups inside each other, names with commands for a terminal and for GitHub, and 298 stops in a window of 60 million pixels, which takes about two seconds.
 
 **The second full check** found a fault in `src/keys.cpp`, and the one after it another. Neither is in the new code. They came out as 2.0.2, see below.
+
+**The next full check** was the first one that also read the tests. It found:
+
+- `tests/measure.py` counted a window that could not be checked to the end among those with a wrong fault. Since `no focus sign` is a warning, such a window can have one and still end with 2. With one window of that kind the script printed "1 of 0". No measurement has been made with it since. The test failed first.
+- Nothing tried `--path` with the name of the walked program, of a file that it gets, or of the saved walk. All three are refused, and there are tests for that now.
+- `tests/whole_test.cpp` promised a pair of windows for every verdict and had none for `out of order`.
 
 **Not done yet:** see the plan.
 
