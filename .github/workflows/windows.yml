@@ -135,7 +135,7 @@ jobs:
           NOTHING: ${{ steps.typo.outputs.report }}
         run: |
           "the action gave: $env:SEEN"
-          if ($env:SEEN -ne 'failure 1 success 0 success 0 failure 3 success 0 failure 1' -or @($env:PICTURES -split '\n' | Where-Object { Test-Path $_ }).Count -ne 4 -or @($env:WAYS -split '\n' | Where-Object { Test-Path $_ }).Count -lt 1 -or (Get-ChildItem -Recurse -Filter ran-*.txt) -or $env:NOTHING -or -not (Test-Path $env:PICTURE) -or -not (Test-Path $env:REPORT)) { exit 1 }
+          if ($env:SEEN -ne 'failure 1 success 0 success 0 failure 3 success 0 failure 1' -or @($env:PICTURES -split '\n' | Where-Object { Test-Path $_ }).Count -ne 4 -or @($env:WAYS -split '\n' | Where-Object { Test-Path $_ }).Count -ne 3 -or (Get-ChildItem -Recurse -Filter ran-*.txt) -or $env:NOTHING -or -not (Test-Path $env:PICTURE) -or -not (Test-Path $env:REPORT)) { exit 1 }
         shell: pwsh
       - if: ${{ !cancelled() && inputs.subjects != '' && steps.tests.outcome != 'skipped' }}
         run: ./tests/field.ps1 build/Release/rsnomouse.exe build/Release/menukeys.exe build/Release/dialogs.exe
