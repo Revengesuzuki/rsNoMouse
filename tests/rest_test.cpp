@@ -165,6 +165,8 @@ TEST("JSON") {
     // The first and the last of each kind.
     CHECK(parseJson("\"\\uffff\\ud7ff\\udc00\\ud800\\udbff\\udfff\"").text == "\xEF\xBF\xBF\xED\x9F\xBF\xEF\xBF\xBD\xEF\xBF\xBD\xF4\x8F\xBF\xBF" && parseJson("\"\\udfff\"").text == "\xEF\xBF\xBD");
     CHECK(throws([] { parseJson("\"\x1F\""); }) && parseJson("\" \"").text == " " && quoteJson("\x1F ") == "\"\\u001f \"");
+    // "--json -" prints to the terminal, and these are commands for some of them.
+    CHECK(quoteJson("a\xC2\x9B" "b\x7F\xC2\xA0\xC2") == "\"a\\u009bb\\u007f\xC2\xA0\xC2\"" && parseJson(quoteJson("a\xC2\x9B" "b\x7F")).text == "a\xC2\x9B" "b\x7F");
     for (auto t : {"", "{", "[1,]", "{\"a\"}", "tru", "\"\\x\"", "\"a", "1 2", "--1", "[", "\"\\u12\"", "99999999999999999999", "1.5", "\"\\u00g0\"", "\"\\u00G0\"", "\"\\u00:0\"", "\"\\u00`0\"", "\"\\u00@0\"", "\"\\u00/0\"", "\"\\", "\"\t\""}) CHECK(throws([&] { parseJson(t); }));
     CHECK(throws([] { parseJson(std::string(100000, '[')); }));
     std::string odd = "a\"b\\c\n\t\x01 \xC3\xA9";

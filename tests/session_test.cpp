@@ -171,6 +171,7 @@ int MultiByteToWideChar(UINT, DWORD, const char* from, int, wchar_t* to, int) {
     do if (to) to[n] = wchar_t(from[n]); while (from[n++]);
     return n;
 }
+int CompareStringOrdinal(const wchar_t*, int, const wchar_t*, int, BOOL) { return 0; }     // only main.cpp asks for it, and that is not in here
 void CoUninitialize() { std::lock_guard<std::mutex> hold(lock); ended = true; changed.notify_all(); }
 
 namespace screen {
