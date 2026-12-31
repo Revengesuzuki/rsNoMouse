@@ -152,6 +152,8 @@ void addJson(std::string& out, std::string_view text) {
         else if (c == '\n') out += "\\n";
         else if (c == '\t') out += "\\t";
         else if (static_cast<unsigned char>(c) < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); out += b; }
+        // The same letter, but the machines of GitHub take ##[ anywhere in the output for a command.
+        else if (c == '[' && out.ends_with("##")) out += "\\u005b";
         else out += c;
     }
     out += '"';

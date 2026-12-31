@@ -77,7 +77,7 @@ static bool replaceList(std::string path, const std::string& text) {
         path.assign(real.begin(), real.end());
     }
     std::string fresh = path + ".new";
-    while (std::filesystem::exists(place(fresh), e)) fresh += "_";
+    while (std::filesystem::exists(std::filesystem::symlink_status(place(fresh), e))) fresh += "_";     // a link to nothing is taken as well
     bool done = save(fresh, text);
     if (done && std::filesystem::exists(place(path), e)) done = bool(std::ofstream(place(path), std::ios::binary | std::ios::app));
     if (done) std::filesystem::rename(place(fresh), place(path), e);
@@ -140,6 +140,13 @@ static int run(const std::vector<std::string>& args) {
     for (size_t i = 0; i < std::size(files); i++) for (size_t k = i + 1; k < std::size(files); k++) {
         const std::string &a = *files[i].second, &b = *files[k].second;
         if (!a.empty() && !b.empty() && sameFile(a, b)) return wrong(std::string(files[i].first) + " and " + files[k].first + " name the same file");
+    }
+
+    // The program and the files it gets are somebody's work. A name in the wrong place must not cost them.
+    for (const auto& [option, path] : files) if (path != &replay && path != &known && !path->empty()) for (const std::string& a : program) {
+        std::error_code e;
+        // Windows finds the program without its ending as well.
+        if (std::filesystem::equivalent(place(a), place(*path), e) || std::filesystem::equivalent(place(a + ".exe"), place(*path), e)) return wrong(std::string(option) + " names a file of the program, " + a);
     }
 
     auto read = [](const std::string& path, auto&& reader) {

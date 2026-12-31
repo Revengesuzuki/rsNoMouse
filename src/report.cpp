@@ -22,8 +22,18 @@ void add(std::string& s, std::string_view text, bool github = false) {
         // U+0080 to U+009F. Some terminals take U+009B for the start of a command.
         else if (c == '\xC2' && i + 1 < text.size() && static_cast<unsigned char>(text[i + 1]) < 0xA0) { s += ' '; i++; }
         else if (github && c == '%') s += "%25";
+        // The machines of GitHub take ##[ anywhere in a line for a command.
+        else if (c == '[' && s.ends_with("##")) s += " [";
         else s += c;
     }
+}
+// Nor does a line that is all text of somebody else begin with ::, for the same reason.
+void addLine(std::string& s, std::string_view text) {
+    const size_t from = s.size();
+    add(s, text);
+    const size_t at = s.find("::", from);
+    if (at != std::string::npos && std::none_of(s.begin() + long(from), s.begin() + long(at), [](char c) { return c > ' ' && c < 0x7F; })) s.insert(at + 1, 1, ' ');
+    s += "\n";
 }
 int addedCount(const Recording& r) {
     int n = 0;
@@ -54,12 +64,11 @@ std::string printable(std::string_view text) {
 
 std::string textReport(const Recording& r, const Report& rep) {
     std::string s;
-    if (r.title.empty()) add(s, r.program);
-    else { s += "window \""; add(s, r.title); s += '"'; }
-    s += "\n";
+    if (r.title.empty()) addLine(s, r.program);
+    else { s += "window \""; add(s, r.title); s += "\"\n"; }
     if (r.problem.empty()) s += "Tab: " + pass(rep.walk.forward) + ". Shift+Tab: " + pass(rep.walk.back) + ".\n";
     if (int added = addedCount(r)) s += std::to_string(added) + (added == 1 ? " element was" : " elements were") + " missing from UI Automation's list and came from the child windows.\n";
-    for (const std::string& n : r.notes) { add(s, n); s += "\n"; }
+    for (const std::string& n : r.notes) addLine(s, n);
     if (r.sameWindow) s += "The opening keys brought up no new window, so this is the one from the start.\n";
     bool quiet = false;
     std::map<std::string_view, int> same;
