@@ -381,6 +381,27 @@ TEST("a control that does not show the focus") {
     int zero = 0;
     for (const Step& s : run.r.steps) zero += (s.came && !*s.came) + (s.went && !*s.went);
     CHECK(zero == 4 && !run.r.steps[0].came && !run.r.steps[0].went && desk.astray == 0 && desk.longest < 5000);
+    // The others showed it at the first look, so nobody looks again.
+    for (const Step& s : run.r.steps) CHECK(s.key != Key::ShiftTab || ((!s.came || !*s.came) && (!s.went || !*s.went)));
+    // The first key says nothing, even if a control has the focus from the start.
+    w = start();
+    w->focus = 1;
+    const Recording early = walk().r;
+    CHECK(early.steps[0].uia == 2 && !early.steps[0].came && !early.steps[0].went && early.steps[1].came && early.steps[1].went);
+    // One control inside the other: that step says nothing, and the ones before and after it are enough.
+    w = start();
+    w->plain = {3};
+    w->nodes[2].rect.bottom = w->nodes[3].rect.bottom + 2;
+    w->nodes[2].rect.left -= 2;
+    const Run inside = walk();
+    CHECK(!inside.r.steps[2].came && !inside.r.steps[2].went && inside.r.steps[3].went == 0 && inside.rep.count(Verdict::NoSign) == 1);
+    // Another window has other controls under the same numbers.
+    w = start();
+    HWND second = window("Second", {button, button, button});
+    second->plain = {2};
+    desk.onTab = [=] { if (desk.tabs == 5) { w->open = false; desk.front = second; } };
+    const Run other = walk();
+    CHECK(other.r.title == "Second" && other.rep.findings.size() == 1 && other.rep.findings[0].verdict == Verdict::NoSign && other.rep.findings[0].element == 2);
     // A text cursor is a sign, and what cannot be seen says nothing.
     for (int kind : {0, 1, 2}) {
         w = start();

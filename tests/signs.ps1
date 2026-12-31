@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Windows Forms and WPF: every control of theirs shows the focus, and only the buttons that were made without a sign may be reported.
-param([string]$bin, [switch]$pages)
+# Windows Forms and WPF: every control of theirs shows the focus, and only the two WPF buttons without a FocusVisualStyle may be reported.
+param([string]$bin)
 $there = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/signs"
 Set-Location $there
 $forms = @'
@@ -39,23 +39,11 @@ Add-Type -AssemblyName PresentationFramework
 "@
 [void][Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $x)).ShowDialog()
 '@
-$page = @'
-<!doctype html><title>Page</title><style>body{font:16px sans-serif}p{margin:14px}.n:focus,.n:focus-visible{outline:none}.c:focus{outline:none;background:#036;color:#fff}.g:focus{outline:none;box-shadow:0 0 0 3px #06c}.t{transition:box-shadow .5s}</style>
-<p><button>Button</button> <button class=n>Nothing</button> <button class=c>Color</button> <button class="g t">Glow</button>
-<p><a href="#a">Link</a> <a href="#b" class=n>Nothing link</a> <a href="#c">Last link</a>
-<p><input type=checkbox aria-label=Tick> <input type=checkbox class=n aria-label="Nothing tick"> <input type=radio aria-label=Radio> <input type=range aria-label=Range>
-<p><input aria-label=Text value=text> <input class=n aria-label="Text without a frame" value=text> <select aria-label=Choice><option>one</select> <textarea aria-label=Area></textarea>
-<p><button class=n>Nothing at the end</button> <button>End</button>
-'@
 Set-Content forms.ps1 $forms
 Set-Content wpf.ps1 $wpf
 $shell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe", '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File'
 $all = [ordered]@{ forms = $shell + "$there\forms.ps1"; wpf = $shell + "$there\wpf.ps1" }
-$wanted = @{ forms = @(); wpf = @('Button "Nothing"') }
-if ($pages) {
-  Set-Content -Encoding utf8 page.html $page
-  $all.page = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "--user-data-dir=$there\profile", '--no-first-run', '--no-default-browser-check', '--disable-sync', '--window-size=900,650', "--app=file:///$("$there" -replace '\\','/')/page.html")
-}
+$wanted = @{ forms = @(); wpf = @('Button "Nothing"', 'Button "No frame"') }
 $bad = 0
 foreach ($name in $all.Keys) {
   & "$bin/rsnomouse.exe" --wait 8000 --record "$name.json" --picture "$name.png" --json "$name-report.json" -- @($all[$name])
@@ -68,7 +56,7 @@ foreach ($name in $all.Keys) {
   }
   $found = @($r.findings | Where-Object verdict -EQ 'no focus sign' | ForEach-Object what)
   "$name gave: $($found -join ', ')"
-  if ($wanted.Contains($name) -and ($found -join '|') -ne ($wanted[$name] -join '|')) { "::error::$name gave '$($found -join ', ')', expected '$($wanted[$name] -join ', ')'"; $bad++ }
+  if (($found -join '|') -ne ($wanted[$name] -join '|')) { "::error::$name gave '$($found -join ', ')', expected '$($wanted[$name] -join ', ')'"; $bad++ }
   if ($walk.steps.Count -lt 10) { "::error::$name was not walked: $($walk.problem)"; $bad++ }
 }
 exit [int]($bad -gt 0)

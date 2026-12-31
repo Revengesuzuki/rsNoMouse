@@ -2334,6 +2334,17 @@ TEST("no picture shows any focus") {
     for (size_t i = 0; i < w.r.picture.busy.size(); i++) w.r.picture.busy[i] = w.r.picture.busy[i] && !at.touches({int(i) % 125 * 8, int(i) / 125 * 8, 8, 8});
     r = w.run();
     CHECK(r.count(Verdict::NoSign) == 1 && why(r, a) == "it got focus, but nothing is drawn in its place" && r.exitCode() == 1);
+    // Only the last cell under the control, then the first one behind it, in every direction.
+    const std::vector<bool> none(12500);
+    auto cell = [&](int x, int y) { w.r.picture.busy = none; w.r.picture.busy[size_t(y / 8 * 125 + x / 8)] = true; return why(w.run(), a) != "it got focus, but nothing is drawn in its place"; };
+    w[b].type = Type::Pane;
+    CHECK(cell(at.x, at.y) && cell(at.right() - 1, at.bottom() - 1));
+    CHECK(!cell(at.x / 8 * 8 - 1, at.y) && !cell(at.x, at.y / 8 * 8 - 1) && !cell((at.right() + 7) / 8 * 8, at.y) && !cell(at.x, (at.bottom() + 7) / 8 * 8));
+    // A control that hangs out of the picture on the left and at the top.
+    w[a].rect = {-50, -30, 60, 40};
+    CHECK(cell(0, 0) && cell(8, 8) && !cell(16, 0) && !cell(0, 16));
+    w[a].rect = at;
+    w[b].type = Type::Button;
     // A saved walk without a picture.
     w.r.picture = {};
     r = w.run();
