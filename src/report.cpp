@@ -132,8 +132,12 @@ std::string textReport(const Recording& r, const Report& rep) {
 }
 
 std::string orderList(const Recording& r, const Report& rep) {
-    if (rep.order.empty()) return "The order of Tab: there was no full round in both directions.\n";
-    std::string s = "The order of Tab:\n";
+    std::string s = "The order of Tab:";
+    if (rep.order.empty()) {
+        const bool round = rep.walk.forward.end == End::Round && rep.walk.back.end == End::Round;
+        return s + (!round ? " there was no full round in both directions.\n" : rep.complete ? " Shift+Tab did not go the same way back.\n" : " the window was not checked, see above.\n");
+    }
+    s += "\n";
     for (size_t k = 0; k < rep.order.size(); k++) {
         const std::string n = std::to_string(k + 1);
         s += std::string(n.size() < 5 ? 5 - n.size() : 1, ' ') + n + "  ";

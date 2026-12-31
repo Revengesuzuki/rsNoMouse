@@ -31,7 +31,7 @@ template <class Pixel> int signs(const std::vector<Pixel>& before, const std::ve
 Image drawFindings(const Recording& r, Report& rep);
 
 // The way of Tab through the window: a line from stop to stop, with the number of each. Where it leaves something out the line has another colour.
-// Empty when there was no full round, and without a window as above.
+// Empty without an order of Tab, and without a window as above.
 Image drawPath(const Recording& r, const Report& rep);
 
 // Marks the cells with something in them. A straight line counts as nothing: borders and dividers are no controls.

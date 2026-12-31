@@ -371,7 +371,7 @@ static int run(const std::vector<std::string>& args) {
         else if (own(option, to)) written(save(to, writePng(drawn)), to);
     };
     if (!picture.empty()) for (size_t i = 0; i < plan.size(); i++) draw("--picture", picture, i, drawFindings(walks[i], reps[i]), "window");
-    if (!way.empty()) for (size_t i = 0; i < plan.size(); i++) draw("--path", way, i, drawPath(walks[i], reps[i]), "full round of Tab");
+    if (!way.empty()) for (size_t i = 0; i < plan.size(); i++) draw("--path", way, i, drawPath(walks[i], reps[i]), reps[i].order.empty() ? "order of Tab" : "window");
     std::string text, notes, data;
     std::vector<std::string> names;
     for (size_t i = 0; i < plan.size(); i++) {

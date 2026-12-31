@@ -26,7 +26,7 @@ struct Canvas {
                 im.pixels[size_t(y - im.y) * size_t(im.w) + size_t(x - im.x)] = c;
             }
     }
-    // From the middle of one control to that of the next, with a dot at the end. Both ends lie in the picture.
+    // From the middle of one control to that of the next. Both ends lie in the picture.
     void line(int x, int y, int toX, int toY, int width, Colour c, bool gaps) {
         const int n = std::max({std::abs(toX - x), std::abs(toY - y), 1});
         for (int i = 0; i <= n; i++) if (!gaps || i / 8 % 2 == 0) fill({x + (toX - x) * i / n - width / 2, y + (toY - y) * i / n - width / 2, width, width}, c);
