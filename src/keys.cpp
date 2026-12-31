@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 namespace nomouse {
 namespace {
@@ -59,22 +60,26 @@ int chord(std::string_view text) {
 
 std::string shortcutIn(std::string_view text) {
     // In brackets, anywhere: "Play (Space)", "Undo [Ctrl+Z]". A list such as "(Ctrl+S, F2)" counts too.
-    bool open[2] = {};                                               // no other half of this kind is left
+    // Both kinds are followed on their own, so one inside the other or without its other half hides nothing.
+    constexpr size_t none = std::string_view::npos;
+    size_t first[2] = {none, none}, before[2] = {none, none}, last[2] = {none, none};     // the first one and the last two that opened since this kind was closed
     for (size_t i = 0; i < text.size(); i++) {
-        if (text[i] != '(' && text[i] != '[') continue;
-        const bool square = text[i] == '[';
-        if (open[square]) continue;
-        size_t end = text.find(square ? ']' : ')', i + 1);
-        // "Interval [0, 1) (Alt+I)": the other kind may still come.
-        if (end == std::string_view::npos) { open[square] = true; continue; }
-        std::string_view in = text.substr(i + 1, end - i - 1);
-        std::string_view first = in.substr(0, in.find(", "));
-        // "File(s)" is a plural, not a key.
-        bool apart = i > 0 && (text[i - 1] == ' ' || text[i - 1] == '\n');
-        if (int sure = chord(first); sure == 2 || (sure == 1 && apart)) return std::string(trim(in));
-        // "Bold (the marked text (Ctrl+B))": the innermost pair is looked at as well, and only that one, or a long row of brackets would take minutes.
-        const size_t inner = text.rfind(text[i], end - 1);
-        i = inner > i ? inner - 1 : end;
+        const char c = text[i];
+        const bool square = c == '[' || c == ']';
+        if (c == '(' || c == '[') {
+            if (first[square] == none) first[square] = last[square] = i;
+            before[square] = std::exchange(last[square], i);
+        }
+        if ((c != ')' && c != ']') || first[square] == none) continue;
+        // "Bold (the marked text (Ctrl+B))": the innermost pair is looked at as well. Looking at all of them would take minutes for a long row of brackets.
+        // The one before it is for "(Ctrl+()", where the last bracket is the key.
+        for (const size_t from : {first[square], before[square], last[square]}) {
+            const std::string_view in = text.substr(from + 1, i - from - 1);
+            // "File(s)" is a plural, not a key.
+            const bool apart = from > 0 && (text[from - 1] == ' ' || text[from - 1] == '\n');
+            if (const int sure = chord(in.substr(0, in.find(", "))); sure == 2 || (sure == 1 && apart)) return std::string(trim(in));
+        }
+        first[square] = none;
     }
     // Without brackets a modifier is required, and the key ends its line: "Save\tCtrl+S", "Save - Ctrl+S".
     while (!text.empty()) {
