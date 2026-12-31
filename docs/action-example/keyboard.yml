@@ -13,25 +13,25 @@ jobs:
       - run: cmake -S . -B build && cmake --build build --config Release
       - id: good
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v3.0.1
+        uses: Revengesuzuki/rsNoMouse@v0.4.5
         with:
           program: build\Release\MyApp.exe
       - id: faults
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v3.0.1
+        uses: Revengesuzuki/rsNoMouse@v0.4.5
         with:
           program: build\Release\MyApp.exe
           arguments: faults
       - id: accepted
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v3.0.1
+        uses: Revengesuzuki/rsNoMouse@v0.4.5
         with:
           program: build\Release\MyApp.exe
           arguments: faults
           accept: accepted.json
       - id: missing
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v3.0.1
+        uses: Revengesuzuki/rsNoMouse@v0.4.5
         with:
           program: build\Release\Missing.exe
           unchecked: warn
