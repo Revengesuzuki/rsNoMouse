@@ -42,6 +42,7 @@ struct IUIAutomationElement : IUnknown {
     virtual HRESULT get_CachedAcceleratorKey(BSTR* s) = 0;
     virtual HRESULT get_CachedHelpText(BSTR* s) = 0;
     virtual HRESULT get_CachedControlType(CONTROLTYPEID* t) = 0;
+    virtual HRESULT get_CurrentBoundingRectangle(RECT* r) = 0;
     virtual HRESULT get_CachedBoundingRectangle(RECT* r) = 0;
     virtual HRESULT get_CachedIsEnabled(BOOL* b) = 0;
     virtual HRESULT get_CachedIsOffscreen(BOOL* b) = 0;
