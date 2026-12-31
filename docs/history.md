@@ -853,3 +853,5 @@ The run on Windows found a third one, in the code from an hour before: Windows m
 What was not tried: the new rules on a real program.
 
 `3197061` passed all ten tests on Linux, `options` among them, and all 35 on Windows, with the trial of the Action and the package on a second machine. Of the two runs on Windows before it one was red, for the link above and for a mistake in the new test.
+
+**0.4.4 and 3.0.0.** 0.4.4 was merged and released the same day, with the advice to update for everybody on Windows. The Action was then tried from [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example), a public repository made for it, by its name and version. All four steps gave what was expected at the first try. 3.0.0 followed, the same code with another number. Its tests passed on Linux and on Windows, and its package was tried on a second machine.
