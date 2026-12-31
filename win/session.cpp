@@ -29,12 +29,15 @@ std::wstring toWide(const std::string& s) {
     if (n > 1) MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), n);
     return out;
 }
-void prepareConsole() {
+unsigned prepareConsole() {
     // Libraries come from Windows only. Otherwise one with a borrowed name next to rsNoMouse would do, in the folder for downloads for example.
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
-    SetConsoleOutputCP(CP_UTF8);
     SetProcessDPIAware();            // or the rectangles of the program would be scaled
+    const UINT before = GetConsoleOutputCP();
+    SetConsoleOutputCP(CP_UTF8);
+    return before;
 }
+void leaveConsole(unsigned before) { if (before) SetConsoleOutputCP(before); }
 
 namespace {
 

@@ -20,6 +20,7 @@ Recording recordProgram(const std::vector<std::string>& command, const Options& 
 
 std::string toUtf8(const wchar_t* s);
 std::wstring toWide(const std::string& s);
-void prepareConsole();
+unsigned prepareConsole();         // gives the code page from before
+void leaveConsole(unsigned before);   // the console belongs to the user, and other programs print to it as well
 
 }
