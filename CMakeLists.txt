@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(rsNoMouse VERSION 2.0.1 LANGUAGES CXX)
+project(rsNoMouse VERSION 3.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,7 +21,7 @@ else()
   endif()
 endif()
 
-add_library(core STATIC src/json.cpp src/recording.cpp src/walk.cpp src/keys.cpp src/judge.cpp src/report.cpp src/accept.cpp src/picture.cpp src/plan.cpp)
+add_library(core STATIC src/json.cpp src/recording.cpp src/walk.cpp src/keys.cpp src/judge.cpp src/report.cpp src/accept.cpp src/picture.cpp src/plan.cpp src/order.cpp)
 
 add_executable(rsnomouse src/main.cpp)
 target_compile_definitions(rsnomouse PRIVATE RSNOMOUSE_VERSION="${PROJECT_VERSION}")
@@ -37,7 +37,7 @@ if(WIN32)
 endif()
 
 enable_testing()
-add_executable(tests tests/main.cpp tests/judge_test.cpp tests/rest_test.cpp tests/plan_test.cpp)
+add_executable(tests tests/main.cpp tests/judge_test.cpp tests/rest_test.cpp tests/plan_test.cpp tests/order_test.cpp)
 target_link_libraries(tests PRIVATE core)
 add_test(NAME core COMMAND tests)
 if(NOT WIN32)
@@ -110,7 +110,7 @@ if(WIN32)
   endif()
   add_test(NAME search COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DPLANTED=$<TARGET_FILE:planted> -DIMPOSTOR=$<TARGET_FILE:impostor> -P ${CMAKE_SOURCE_DIR}/tests/search.cmake)
   set_tests_properties(search PROPERTIES RUN_SERIAL TRUE)
-  foreach(mode good faults page trap editor held canvas painting hang greeting menu commands welcome loading visitor asleep keeper described locked proxy minimizer letters clock closing palette couple signs styled blind)
+  foreach(mode good faults page trap editor held canvas painting hang greeting menu commands welcome loading visitor asleep keeper described locked proxy minimizer letters clock closing palette couple signs styled blind orderly late)
     add_test(NAME planted-${mode} COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DPLANTED=$<TARGET_FILE:planted>
       -DMODE=${mode} -P ${CMAKE_SOURCE_DIR}/tests/planted.cmake)
     # The window needs the keyboard for itself.
