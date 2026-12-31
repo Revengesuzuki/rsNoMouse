@@ -197,7 +197,11 @@ TEST("one stop explains several jumps") {
     t.box("B", 20, 50);
     t.box("C", 20, 80);
     CHECK(t.odd() == "B, C");
-    // More than five share a line.
+    // Five get a line each, more than five share one.
+    Boxes five;
+    for (int k = 0; k < 12; k += 2) five.box("E" + std::to_string(k), 20, 20 + 30 * k);
+    for (int k = 1; k < 11; k += 2) five.box("E" + std::to_string(k), 20, 20 + 30 * k);
+    CHECK(five.odd() == "E1, E3, E5, E7, E9");
     Boxes u;
     for (int k = 0; k < 14; k += 2) u.box("E" + std::to_string(k), 20, 20 + 30 * k);
     for (int k = 1; k < 13; k += 2) u.box("E" + std::to_string(k), 20, 20 + 30 * k);
@@ -228,6 +232,20 @@ TEST("a group that Tab leaves and comes back to") {
     // A stop from outside in the middle of the group.
     w.order = {1, 3, 4, 5, 7, 8, 9, 6};
     CHECK(w.odd() == "Size" && w.why("Size") == "Tab comes here from the middle of Group \"Colors\" and then goes back into that group");
+    // The report counts them, however many they are, and one group stays one line.
+    auto count = [](Boxes& b) { b.now = -1; const Report rep = b.run(); return rep.count(Verdict::OutOfOrder) == 1 ? rep.findings[0].count : -1; };
+    w.box("Kind", 550, 80);
+    w.box("Grey", 170, 140, Type::CheckBox);
+    w.order = {1, 3, 4, 7, 5, 10, 8, 9, 11, 6};
+    CHECK(count(w) == 2 && w.why("Size") == "Tab comes here from the middle of Group \"Colors\" and then goes back into that group. 1 more comes right after it");
+    Boxes m;
+    m.box("Name", 20, 20);
+    m.group("Colors", {10, 60, 320, 400});
+    for (int k = 0; k < 7; k++) m.box("Front" + std::to_string(k), 20, 80 + 30 * k, Type::CheckBox);
+    for (int k = 0; k < 7; k++) m.box("Size" + std::to_string(k), 400, 80 + 30 * k);
+    for (int k = 0; k < 6; k++) m.box("Back" + std::to_string(k), 170, 80 + 30 * k, Type::CheckBox);
+    m.box("OK", 400, 500, Type::Button);
+    CHECK(count(m) == 6 && m.why("Back0").ends_with("comes back later. 5 more come right after it"));
     // Half of it stands outside of the group, so it is not in it. Eight pixels do not matter.
     Boxes h;
     h.group("Colors", {10, 60, 320, 100});
@@ -273,6 +291,12 @@ TEST("where the order says nothing") {
     CHECK(late([](Boxes& w) { w.jumpBack[4] = 2; }).empty());
     CHECK(late([](Boxes& w) { w[3].late = true; }).empty());
     CHECK(late([](Boxes& w) { w.swallows = {4}; }).empty());
+    CHECK(late([](Boxes& w) { w.strangeAt = 2; }).empty());
+    CHECK(late([](Boxes& w) { w.win32Says[4] = 1; }).empty());
+    // One stop on a web page is enough.
+    CHECK(late([](Boxes& w) { w[4].framework = "Chrome"; }).empty());
+    // Tab also goes to something that is only known as the window itself.
+    CHECK(late([](Boxes& w) { const int i = w.box("Own", 500, 20, Type::Pane); w.silentUia = {i}; w.win32Says[i] = 0; }).empty());
     Boxes w;
     const int pane = w.dead(Type::Pane, "");
     for (int y : {20, 50, 110}) w.box("Y" + std::to_string(y), 20, y);
@@ -316,6 +340,7 @@ TEST("very many stops in the worst order") {
     for (int k = 0; k < 300; k++) w.group("G" + std::to_string(k), {0, 20 + 30 * k, 500, 3000});
     const Report rep = w.run();
     CHECK(rep.count(Verdict::OutOfOrder) == 1 && rep.order.size() == 298);
+    CHECK(orderList(w.r, rep).find("\n   99  Edit \"E\"\n  100  Edit \"E\"\n") != std::string::npos);
     w.r.window = {0, 0, 7000, 8500};
     CHECK(!drawPath(w.r, rep).pixels.empty());
 }
@@ -342,5 +367,80 @@ TEST("the picture of the way of Tab, and the list") {
     w[3].rect = {900, 700, 3000000, 3000000};
     CHECK(drawPath(w.r, rep).pixels.size() == im.pixels.size());
     rep.order.clear();
-    CHECK(drawPath(w.r, rep).pixels.empty() && orderList(w.r, rep) == "The order of Tab: there was no full round in both directions.\n");
+    CHECK(drawPath(w.r, rep).pixels.empty());
+}
+
+TEST("the way of Tab, pixel by pixel") {
+    static constexpr std::uint32_t grey = 0x808080, white = 0xFFFFFF, blue = 0x0B57D0, orange = 0xB35900;
+    auto paint = [](Boxes& w) {
+        w.now = -1;
+        const Report rep = w.run();
+        w.r.shot = {0, 0, 1000, 800, std::vector<std::uint32_t>(800000, grey)};
+        return drawPath(w.r, rep);
+    };
+    Boxes w;
+    w.box("A", 20, 20);                                              // the middle is 80,32
+    w.box("B", 220, 20);
+    w.box("C", 220, 220);
+    w.box("OK", 420, 320, Type::Button);
+    w.box("D", 220, 120);                                            // late, between B and C
+    w.box("E", 620, 420);
+    Image im = paint(w);
+    auto at = [&](int x, int y) { return im.pixels[size_t(y) * size_t(im.w) + size_t(x)]; };
+    // The number 1 in its box, 18 by 20 with a white edge of one pixel.
+    CHECK(at(70, 21) == white && at(69, 21) == grey && at(70, 20) == grey && at(89, 42) == white && at(89, 43) == grey);
+    CHECK(at(71, 22) == blue && at(88, 41) == blue && at(78, 25) == blue && at(79, 24) == blue && at(79, 25) == white && at(80, 26) == white);
+    // The next digit is no 1: two of its corners are drawn.
+    CHECK(at(275, 25) == blue && at(277, 25) == white && at(275, 37) == white && at(284, 38) == white);
+    // Across and down: two pixels of colour in five of white.
+    for (int k = 0; k < 7; k++) CHECK(at(180, 29 + k) == (k == 0 || k == 6 ? grey : k == 2 || k == 3 ? blue : white) && at(277 + k, 80) == (k == 0 || k == 6 ? grey : k == 2 || k == 3 ? blue : white));
+    // No gaps on the way from C to OK. From there to D and on to E there are, eight steps long, and white below them.
+    CHECK(at(308, 246) == blue && at(316, 250) == blue);
+    CHECK(at(447, 299) == orange && at(444, 296) == orange && at(452, 304) == white);
+    CHECK(at(316, 159) == orange && at(308, 153) == white);
+    CHECK(at(271, 122) == orange && at(471, 322) == blue && at(671, 422) == blue);
+    // The number stays in the picture, and two stops in one place are no reason to fall over.
+    w[6].rect = {960, 780, 80, 40};
+    w[2].rect = w[1].rect;
+    im = paint(w);
+    CHECK(at(999, 799) == blue && at(982, 799) == blue && at(999, 780) == blue);
+    // Two digits need more room.
+    Boxes ten;
+    for (int k = 0; k < 10; k++) ten.box("T" + std::to_string(k), 20, 20 + 40 * k);
+    im = paint(ten);
+    CHECK(at(63, 390) == grey && at(64, 390) == white && at(65, 390) == blue && at(94, 390) == blue && at(95, 390) == white && at(96, 390) == grey);
+    // Everything that comes late has the other colour, also what shares a line in the report.
+    Boxes g;
+    g.box("Name", 20, 20);
+    g.group("Colors", {10, 60, 320, 200});
+    for (int k = 0; k < 3; k++) g.box("Front" + std::to_string(k), 20, 80 + 40 * k, Type::CheckBox);
+    for (int k = 0; k < 2; k++) g.box("Size" + std::to_string(k), 400, 80 + 40 * k);
+    for (int k = 0; k < 2; k++) g.box("Back" + std::to_string(k), 170, 100 + 60 * k, Type::CheckBox);
+    g.box("OK", 400, 400, Type::Button);
+    im = paint(g);
+    CHECK(at(221, 102) == orange && at(221, 162) == orange && at(451, 82) == blue && at(71, 82) == blue);
+}
+
+TEST("why there is no list of the stops") {
+    Boxes w;
+    for (int y : {20, 50, 80, 110}) w.box("Y" + std::to_string(y), 20, y);
+    // The report says "came round" twice above the list, so the list must not say that there was no round.
+    w.jumpBack[4] = 2;
+    CHECK(orderList(w.r, w.run()) == "The order of Tab: Shift+Tab did not go the same way back.\n");
+    w.jumpBack.clear();
+    w.now = -1;
+    Report rep = w.run();
+    CHECK(rep.order.size() == 4);
+    w[2].name = "a\x1b[2J\nb";
+    CHECK(orderList(w.r, rep).find("\n    2  Edit \"a [2J b\"\n") != std::string::npos);
+    rep.order.clear();                                               // what checkPlace does with the wrong window
+    rep.complete = false;
+    CHECK(orderList(w.r, rep) == "The order of Tab: the window was not checked, see above.\n");
+    for (Pass Walk::* way : {&Walk::forward, &Walk::back}) {
+        Report half = rep;
+        (half.walk.*way).end = End::Stuck;
+        CHECK(orderList(w.r, half) == "The order of Tab: there was no full round in both directions.\n");
+    }
+    w.swallows = {4};
+    CHECK(orderList(w.r, w.run()) == "The order of Tab: there was no full round in both directions.\n");
 }

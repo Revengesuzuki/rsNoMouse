@@ -79,7 +79,7 @@ Start-Sleep 25
 $alone | Stop-Process
 Start-Sleep 1
 $before = Look
-$log = Watched watch '--picture window.png --json found.json --record walk.json --accept-new list.json -- planted.exe faults'
+$log = Watched watch '--picture window.png --path way.png --json found.json --record walk.json --accept-new list.json -- planted.exe faults'
 $after = Look
 if ($log[-1] -ne 'exit 0') { Fault "the run ended with $($log[-1])" }
 foreach ($place in 'project', 'home', 'temp', 'settings') {
@@ -88,8 +88,8 @@ foreach ($place in 'project', 'home', 'temp', 'settings') {
   $rest = @($new | Where-Object { $_.Substring(9) -notin $noise })
   "$place`: $($before[$place].Count) entries, $($new.Count) differ after the run, $($rest.Count) of them did not change without it"
   if ($place -eq 'project') {
-    $wanted = 'found.json', 'list.json', 'walk.json', 'window.png' | ForEach-Object { "new      $room\$_" }
-    if (Compare-Object $wanted $rest) { Fault 'other files of the project than the four named ones changed'; $rest }
+    $wanted = 'found.json', 'list.json', 'walk.json', 'way.png', 'window.png' | ForEach-Object { "new      $room\$_" }
+    if (Compare-Object $wanted $rest) { Fault 'other files of the project than the five named ones changed'; $rest }
   } else {
     $rest | Select-Object -First 40
     # The temporary folder may lie in the home folder, and the project in neither.
@@ -118,7 +118,7 @@ if (Left) { Fault 'a program was left running' }
 
 "--- several windows in one run"
 Copy-Item "$PSScriptRoot\windows.json" windows.json
-$log = Watched watch '--windows windows.json --json several.json -- planted.exe'
+$log = Watched watch '--windows windows.json --path plan.png --json several.json -- planted.exe'
 $downs = @($log | Where-Object { $_ -match '^key \d+ down' })
 "$($downs.Count) keys went down, $($log[-1])"
 if ($log[-1] -ne 'exit 1' -or $downs.Count -lt 30) { Fault 'the run with several windows went wrong' }
@@ -127,7 +127,8 @@ if ($downs -notmatch 'down planted\.exe$') { Fault 'a key went down while anothe
 if (@($log -match '^key ') -notmatch '^key (9|16|17|160|161|162|163|69|119) ') { Fault 'a key that the plan does not name' }
 if ($log -match '^held|^net') { Fault 'a key stayed down, or it used the network' }
 if (Left) { Fault 'a program was left running' }
-if (@(Get-ChildItem -File).Count -ne 9) { Fault "other files than the named ones: $((Get-ChildItem -File).Name)" }
+# Three of the four windows have a way of Tab. The keys for the fourth do nothing.
+if (@(Get-ChildItem -File).Count -ne 13 -or @(Get-ChildItem plan-*.png).Count -ne 3) { Fault "other files than the named ones: $((Get-ChildItem -File).Name)" }
 
 "--- somebody else takes the front"
 $log = Watched stand '-- planted.exe good'
@@ -156,6 +157,8 @@ function Try-It([int]$wanted, [string[]]$with) {
 $mine = (Get-FileHash locked.txt).Hash
 Try-It 3 '--json', 'locked.txt'
 Try-It 3 '--picture', 'locked.txt'
+Try-It 3 '--path', 'locked.txt'
+Try-It 3 '--path', 'src'
 Try-It 3 '--json', 'src'
 Try-It 3 '--json', 'no such folder\found.json'
 if ((Get-FileHash locked.txt).Hash -ne $mine -or -not (Get-ItemProperty locked.txt).IsReadOnly) { Fault 'a file that is read-only was changed' }
