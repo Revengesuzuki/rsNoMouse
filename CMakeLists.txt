@@ -31,6 +31,8 @@ if(WIN32)
   target_link_libraries(rsnomouse PRIVATE ole32 oleaut32 user32 gdi32 advapi32 uuid)
   if(MINGW)
     target_link_options(rsnomouse PRIVATE -municode -static)
+  else()
+    target_link_options(rsnomouse PRIVATE /DEPENDENTLOADFLAG:0x800)     # the libraries it starts with come from Windows as well
   endif()
 endif()
 
