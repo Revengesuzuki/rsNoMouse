@@ -2,6 +2,15 @@
 
 The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
+## 3.0.1, 31 December 2026
+
+Fixes only, no new options.
+
+- The Action builds rsNoMouse in a folder of its own from the start, no longer in the folder of your project. If you use the Action, take `v3.0.1`.
+- A run that was stopped with Ctrl+C, or a job that was called off, could leave Tab, Shift or Ctrl pressed, and the console kept the code page of rsNoMouse. The keys come up now, and the console gets its own page back.
+- The README says what happens to a file that is already there, to one behind a link, and to work that is not saved.
+- New tests on Windows compare files and settings before and after a run, and watch every key, library, program and connection.
+
 ## 3.0.0, 31 December 2026
 
 The program is the one of 0.4.4, apart from the number it prints. The number was chosen to bring 20 projects of the same author to one version. Nothing breaks: options, exit codes and files are those of 0.4.4.

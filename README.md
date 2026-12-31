@@ -6,7 +6,7 @@ rsNoMouse does that round for you. It starts the program, presses Tab until it i
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Your program starts. Tab is pressed until it is back where it began. Buttons that never got the focus are listed."></picture>
 
-> **State:** 3.0.0, the code of 0.4.4 under a new number. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
+> **State:** 3.0.1, fixes only. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
@@ -95,7 +95,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build && cmake --build build --config Release
-      - uses: Revengesuzuki/rsNoMouse@v3.0.0
+      - uses: Revengesuzuki/rsNoMouse@v3.0.1
         with:
           program: build\Release\MyApp.exe
 ```
@@ -129,14 +129,16 @@ Fill in the reason and use `--accept accepted.json` from then on. An entry cover
 
 ## Is it safe to run?
 
-Use test data. Moving the focus can have effects: it can select a radio button, and an editor gets a few tabs typed into it.
+Use test data, and do not try it on a window with work that is not saved. Moving the focus can have effects: it can select a radio button, and an editor gets a few tabs typed into it. At the end the program is closed without a question. Leave the keyboard and the mouse alone during the walk.
 
 - The walk presses Tab, Shift+Tab and, where Tab gets stuck, Ctrl+Tab. It never sends Enter, Space, Esc or F6 on its own, and `--open` and `--leave` take letters, digits, the comma, arrow keys and F1 to F24, with Ctrl, Alt and Shift. They refuse everything else, Enter, Space, Esc, Delete and Backspace among it, and Alt+F4.
 - It presses no button, except the ones you name with `--dismiss`.
 - It looks at the front window before every key and sends nothing if that is another one. It then goes back to your window and starts again, once.
-- The program and everything it started are closed at the end, without saving.
+- If a window comes up in the very moment between that look and the key, it gets this one key.
+- The program and everything it started are closed at the end, without saving. That goes for a run that you stop with Ctrl+C too, and no key stays down then. If somebody ends rsNoMouse in the Task Manager while it holds a key, for 60 milliseconds each time, Windows can take that key for pressed until you press it once yourself.
 - A program that you name without its folder is taken from the current folder, from the folders of Windows or from `PATH`. If there is one here and another one elsewhere, nothing starts and the message names the other. `.\MyApp.exe` is always the one here.
-- It writes only the files you name. If one of them is the program itself or a file that you pass to it, it stops with exit code 3 and writes nothing.
+- It writes only the files you name. If one of them is the program itself or a file that you pass to it, it stops with exit code 3 and writes nothing. Any other file with that name is replaced, and a link is followed to the file behind it. A file that is read-only stays as it is, with exit code 3.
+- It does not use the network, changes no settings of Windows and starts nothing but your program.
 - The picture shows whatever the window shows. Look at it before you pass it on.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
