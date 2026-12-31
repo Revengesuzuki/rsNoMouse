@@ -1,6 +1,12 @@
 # Changelog
 
-All versions so far are early versions. The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
+The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
+
+## 3.0.0, 31 December 2026
+
+The program is the one of 0.4.4, apart from the number it prints. The number was chosen to bring 20 projects of the same author to one version. Nothing breaks: options, exit codes and files are those of 0.4.4.
+
+- The Action has been tried from another repository, [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example).
 
 ## 0.4.4, 31 December 2026
 
