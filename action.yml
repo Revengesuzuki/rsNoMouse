@@ -28,6 +28,9 @@ inputs:
   unchecked:
     description: What to do when a window could not be checked, fail or warn
     default: fail
+  strict:
+    description: With true a control that does not show the focus fails the step, otherwise it is a warning
+    default: 'false'
 outputs:
   result:
     description: 0 no new fault, 1 fault found, 2 something could not be checked, 3 wrong input or a file that cannot be read or written
@@ -72,6 +75,7 @@ runs:
         WAIT: ${{ inputs.wait }}
         ACCEPT: ${{ inputs.accept }}
         UNCHECKED: ${{ inputs.unchecked }}
+        STRICT: ${{ inputs.strict }}
       run: |
         [Console]::OutputEncoding = [Text.Encoding]::UTF8
         $name = "$env:RUNNER_TEMP\rsnomouse-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
@@ -82,6 +86,8 @@ runs:
         if ($env:WINDOWS) { $all += '--windows', $env:WINDOWS }
         if ($env:KEYS) { $all += '--open', $env:KEYS }
         if ($env:LEAVE) { $all += '--leave', $env:LEAVE }
+        if ($env:STRICT -eq 'true') { $all += '--strict' }
+        elseif ($env:STRICT -ne 'false') { $all += "--strict=$env:STRICT" }     # no such option, so a typing error fails the step
         foreach ($button in $env:DISMISS -split '\r?\n' | Where-Object { $_ }) { $all += '--dismiss', $button }
         $all += '--', $program
         $all += @($env:ARGUMENTS -split '\r?\n' | Where-Object { $_ })

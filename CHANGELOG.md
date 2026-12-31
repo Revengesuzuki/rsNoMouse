@@ -2,6 +2,15 @@
 
 The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
+## 2.0.1, 31 December 2026
+
+**A button without a focus sign no longer fails a build by itself.** 2.0.0 made `no focus sign` a fault. How often it is wrong was only counted in windows made for the tests, where it was right every time, and in no real program. That is too little to stop somebody's build.
+
+- `no focus sign` stands in the report and in the picture as before, but the exit code stays 0. In GitHub Actions it is a warning.
+- `--strict`, or `strict: true` for the Action, makes it a fault with exit code 1 again, as in 2.0.0.
+- Lists of accepted findings work as before, and `--accept-new` writes these findings into the list too.
+- The summary lines say how many there are, also if the window has no fault.
+
 ## 2.0.0, 31 December 2026
 
 **Buttons that get the focus without showing it.** Until now such a button counted as fine, because Tab gets there. But somebody without a mouse cannot see where he is, and Enter presses something he did not choose.

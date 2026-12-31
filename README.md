@@ -6,7 +6,7 @@ rsNoMouse does that round for you. It starts the program, presses Tab until it i
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Your program starts. Tab is pressed until it is back where it began. Buttons that never got the focus are listed."></picture>
 
-> **State:** 2.0.0, which also finds buttons that do not show the focus. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December 2026. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
+> **State:** 2.0.1, where a button that does not show the focus is a warning and fails nothing without `--strict`. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 31 December 2026. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
@@ -101,7 +101,7 @@ In the menu, but not in this plan. Three dots mostly mean a window:
 | `unreachable` | Tab and Shift+Tab went all the way round without stopping there, and the control itself says that it is no Tab stop or cannot take the focus | 1 |
 | `trap` | the focus gets in, and Tab, Shift+Tab and Ctrl+Tab do not get it out | 1 |
 | `no name` | it gets the focus, but a screen reader has nothing to say | 1 |
-| `no focus sign` | it gets the focus with Tab and with Shift+Tab, and not one pixel of the window changes when it comes or goes | 1 |
+| `no focus sign` | it gets the focus with Tab and with Shift+Tab, and not one pixel of the window changes when it comes or goes | 0, or 1 with `--strict` |
 | `not checked` | the walk could not be finished, the report says why | 2 |
 | `unsure` | only half of the evidence is there | 0, or 2 if Tab stays in that control, because the walk ends there |
 | `other key` | Tab does not stop there, but an access key, a shortcut or a menu entry does the same. Also an editor that keeps Tab and lets it go after your `--leave` keys | 0 |
@@ -122,6 +122,8 @@ rsNoMouse takes a picture of the window before and after each key and compares t
 
 One pixel is enough for rsNoMouse to say nothing. A sign that is there but too weak to see is not found, and neither is a missing one if something else in the window changes at the same moment. If no control in the window shows the focus, the pictures may be at fault, and all of them share one `unsure`.
 
+`no focus sign` is a warning, because nobody knows yet [how often it is wrong](#how-often-is-it-wrong). Look at what it names in your program. If that is right, `--strict` makes it a fault with exit code 1 from then on.
+
 The other keys are not pressed. rsNoMouse reads what the controls, the dialog and the menu bar declare, without opening a menu.
 
 Exit code 0 means that no new fault was found. It does not mean that the window is accessible.
@@ -139,14 +141,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build && cmake --build build --config Release
-      - uses: Revengesuzuki/rsNoMouse@v2.0.0
+      - uses: Revengesuzuki/rsNoMouse@v2.0.1
         with:
           program: build\Release\MyApp.exe
 ```
 
 The Action builds rsNoMouse from its source first, so the runner needs CMake and a C++ compiler. `windows-latest` has both.
 
-The step fails when a fault is found or the window could not be checked. `unchecked: warn` lets the second case pass. A wrong input always fails. Each fault becomes an error annotation, an unfinished walk a warning and a doubt a notice. GitHub shows ten of each kind per step, the report on the summary page has all faults.
+The step fails when a fault is found or the window could not be checked. `unchecked: warn` lets the second case pass. A wrong input always fails. `strict: true` does what `--strict` does. Each fault becomes an error annotation, a button without a focus sign or an unfinished walk a warning, and a doubt a notice. GitHub shows ten of each kind per step, the report on the summary page has all faults.
 
 The inputs `windows`, `open`, `dismiss`, `leave`, `wait`, `accept` and `arguments` do what the options do; `dismiss` and `arguments` take one entry per line. The outputs are `result` (the exit code), `report` (the path of a JSON file) and `picture` (the path of the PNG, or one path per line with `windows`). A path is empty if there is no such file.
 
@@ -213,7 +215,7 @@ Four are too few for a rate. In 43 windows that were not picked this way, `unrea
 
 To see more cases, 31 dialogs were taken from the source code of other programs and shown on their own, most of them chosen because a control there has no Tab stop. `unreachable` came up 70 times: 55 right, 8 wrong and 7 not looked up. The wrong ones have a key that the program handles by itself, a media key for example.
 
-`no focus sign` came with 2.0.0 and has not been tried on a real program yet, so nobody knows how often it is wrong. In the test windows it named the six buttons that were made without a sign and none of more than 40 controls of Win32, Windows Forms and WPF that have one.
+`no focus sign` came with 2.0.0 and has not been tried on a real program yet, so nobody knows how often it is wrong. That is why it is only a warning since 2.0.1. In the test windows it named the six buttons that were made without a sign and none of more than 40 controls of Win32, Windows Forms and WPF that have one.
 
 Many walks do not get to the end. In the last random draw, 29 programs gave 9 clean windows, 6 with faults, 12 `not checked` and 2 that did not start. Most of the 12 draw everything themselves or start in an editor that keeps Tab.
 
