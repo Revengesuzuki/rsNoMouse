@@ -1312,7 +1312,7 @@ TEST("what is wrong with a list of accepted findings") {
     CHECK(why("{}") == "accepted findings: the file needs \"format\": 1 and a list named \"accepted\"");
     CHECK(why(start + R"({"verdict":"trap","what":"a","were":"b"}]})") == "accepted findings: entry 2: \"were\" is unknown or has the wrong kind of value");
     CHECK(why(start + R"({"verdict":"trap","what":"a","where":"b","count":"2"}]})") == "accepted findings: entry 2: \"count\" is unknown or has the wrong kind of value");
-    CHECK(why(start + R"({"verdict":"unsure","what":"a","where":"b"}]})") == "accepted findings: entry 2: \"verdict\" must be unreachable, trap or no name");
+    CHECK(why(start + R"({"verdict":"unsure","what":"a","where":"b"}]})") == "accepted findings: entry 2: \"verdict\" must be unreachable, trap, no name or no focus sign");
     CHECK(why(start + R"({"verdict":"trap","what":"a","where":"b","reason":")" + std::string(10000, 'r') + "\"}]}").empty());
     CHECK(why(start + R"({"verdict":"trap","what":"a","where":"b","reason":")" + std::string(10001, 'r') + "\"}]}") == "accepted findings: entry 2: \"reason\" is longer than 10000 bytes");
     CHECK(why(start + R"({"verdict":"trap","what":"a"}]})") == "accepted findings: entry 2: \"what\" and \"where\" are needed, * stands for any text");
@@ -1462,4 +1462,58 @@ TEST("no text of a walk is a command for the machines of GitHub") {
     CHECK(quoteJson("##[a][") == "\"##\\u005ba][\"" && parseJson(quoteJson("##[a][")).text == "##[a][");
     r.title = "##[group]";
     CHECK(textReport(r, Report{}).starts_with("window \"## [group]\"\n"));
+}
+
+TEST("a missing focus sign can be accepted") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    int b = w.stop(Type::Button, "Reset");
+    w.stop(Type::Button, "Cancel");
+    w.paint();
+    w.plain = {b};
+    Report r = w.run();
+    std::vector<Accepted> list;
+    CHECK(addAccepted(r, list) == 1);
+    const std::string file = writeAccepted(list);
+    CHECK(file.find("\"verdict\": \"no focus sign\"") != std::string::npos);
+    accept(w.r, r, readAccepted(file));
+    CHECK(r.exitCode() == 0 && r.count(Verdict::Accepted) == 1 && r.idle.empty());
+}
+
+TEST("which pixels speak for a control") {
+    // Two controls of 10 x 10 in a picture of 100 x 40, with 20 pixels between them.
+    const std::vector<std::uint32_t> before(4000, 0x808080);
+    const Rect a{10, 10, 10, 10}, b{40, 10, 10, 10};
+    auto one = [&](int x, int y, std::uint32_t c = 0) { auto after = before; after[size_t(y * 100 + x)] = c; return std::pair{signs(before, after, 100, a, b), signs(before, after, 100, b, a)}; };
+    using P = std::pair<int, int>;
+    CHECK(signs(before, before, 100, a, b) == 0);
+    CHECK(one(12, 12) == P(1, 0) && one(45, 12) == P(0, 1));
+    CHECK(one(75, 30) == P(1, 1) && one(0, 0) == P(1, 1));               // somewhere else, that may be a sign for either
+    CHECK(one(12, 12, 0x808081) == P(1, 0) && one(12, 12, 0xFF808080) == P(0, 0));
+    // The frame around the other one is explained up to six pixels.
+    CHECK(one(55, 12) == P(0, 1) && one(56, 12) == P(1, 1) && one(34, 12) == P(0, 1) && one(33, 12) == P(1, 1));
+    CHECK(one(45, 4) == P(0, 1) && one(45, 3) == P(1, 1) && one(45, 25) == P(0, 1) && one(45, 26) == P(1, 1));
+    // Close together: what lies up to four pixels from a control is its own as well.
+    const Rect c{22, 10, 10, 10};
+    auto close = [&](int x) { auto after = before; after[size_t(12 * 100 + x)] = 0; return std::pair{signs(before, after, 100, a, c), signs(before, after, 100, c, a)}; };
+    CHECK(close(17) == P(1, 0) && close(18) == P(1, 1) && close(23) == P(1, 1) && close(24) == P(0, 1));
+    // Pictures of two sizes: only what both have.
+    CHECK(signs(before, std::vector<std::uint32_t>(10, 0), 100, a, b) == 10 && signs(std::vector<std::uint32_t>{}, before, 100, a, b) == 0);
+}
+
+TEST("what the focus changed survives a saved walk") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Reset");
+    w.run();
+    w.r.steps[0].came = 0;
+    w.r.steps[1].went = 30000000;
+    w.r.steps[2].came = -5;
+    const Recording r = readRecording(writeRecording(w.r));
+    CHECK(r.steps[0].came == 0 && !r.steps[0].went && r.steps[1].went == 1000000 && !r.steps[1].came && r.steps[2].came == 0);
+    for (const char* bad : {R"("came":true)", R"("went":"1")", R"("came":1000001)", R"("went":[])"}) {
+        bool refused = false;
+        try { readRecording(std::string(R"({"format":1,"program":"x","window":[0,0,9,9],"elements":[{}],"steps":[{"key":"Tab",)") + bad + "}]}"); } catch (const std::runtime_error&) { refused = true; }
+        CHECK(refused);
+    }
 }

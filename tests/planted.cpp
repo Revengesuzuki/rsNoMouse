@@ -26,6 +26,7 @@
 // "planted opener" has a second window that Ctrl+E opens, with a button that Tab leaves out.
 // "planted couple" has two controls. The walk starts on the first, and the second never lets go.
 // "planted signs" has controls of Windows that show the focus, and some that draw themselves. "Nothing" and "Nothing too" do not show it.
+// "planted styled" is the same with the controls that Windows has had since XP.
 // "planted blind" has three buttons, and none of them shows it.
 #ifndef UNICODE
 #define UNICODE
@@ -284,7 +285,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     auto add = [&](const wchar_t* kind, const wchar_t* text, DWORD style, int x, int y, int w = 140, int h = 26) {
         return CreateWindowW(kind, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, top, nullptr, app, nullptr);
     };
-    const bool signs = wcsstr(args, L"signs");
+    const bool styled = wcsstr(args, L"styled"), signs = styled || wcsstr(args, L"signs");
     if (signs || wcsstr(args, L"blind")) {
         SetWindowPos(top, nullptr, 40, 20, 800, 640, SWP_NOZORDER);
         HFONT font = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
@@ -301,7 +302,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
             own(L"Three", L'N', 20, 140);
         } else {
             INITCOMMONCONTROLSEX all{sizeof all, ICC_WIN95_CLASSES | ICC_DATE_CLASSES | ICC_LINK_CLASS | ICC_STANDARD_CLASSES};
-            if (wcsstr(args, L"styled")) {
+            if (styled) {
                 // The controls as nearly every program has them today. Windows' own shell carries the text that asks for them.
                 wchar_t shell[MAX_PATH];
                 GetSystemDirectoryW(shell, MAX_PATH - 20);
@@ -322,8 +323,8 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
             add(L"BUTTON", L"Radio", WS_TABSTOP | WS_GROUP | BS_AUTORADIOBUTTON, 20, 100);
             add(L"BUTTON", L"Flat", WS_TABSTOP | WS_GROUP | BS_FLAT, 20, 140);
             add(L"BUTTON", L"Like a button", WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX | BS_PUSHLIKE, 20, 180);
-            add(L"BUTTON", L"Command", WS_TABSTOP | WS_GROUP | 0x0EL, 20, 220, 200, 50);
-            add(L"BUTTON", L"Split", WS_TABSTOP | WS_GROUP | 0x0CL, 20, 290);
+            if (styled) add(L"BUTTON", L"Command", WS_TABSTOP | WS_GROUP | 0x0EL, 20, 220, 200, 50);
+            if (styled) add(L"BUTTON", L"Split", WS_TABSTOP | WS_GROUP | 0x0CL, 20, 290);
             add(L"EDIT", L"text", WS_TABSTOP | WS_BORDER | WS_GROUP, 20, 340);
             HWND list = add(L"LISTBOX", L"", WS_TABSTOP | WS_BORDER | WS_GROUP, 20, 380, 140, 60);
             HWND combo = add(L"COMBOBOX", L"", WS_TABSTOP | WS_GROUP | CBS_DROPDOWNLIST, 20, 460, 140, 200);

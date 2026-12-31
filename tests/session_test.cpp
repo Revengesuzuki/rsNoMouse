@@ -39,6 +39,11 @@ struct HWND__ {
     size_t spot = 200;                  // so many pixels change
     ULONGLONG restless = 0;             // changes by itself until then
     int drawn = 0, length = 5;
+    std::vector<int> plain;             // controls that do not show that they have the focus
+    ULONGLONG fade = 0;                 // and the others show it only so long after it came
+    ULONGLONG since = 0;
+    bool caret = false;                 // a text cursor blinks in every control
+    bool covered = false;               // another window lies over the controls
 };
 
 namespace {
@@ -88,8 +93,8 @@ HWND window(std::string title, std::vector<CONTROLTYPEID> types) {
         n.focusable = true;
         n.tabStop = true;
         n.window = &desk.windows.emplace_back();
-        const LONG y = LONG(i) * 30;
-        n.rect = {10, y, 100, y + 20};
+        const LONG x = LONG(i) / 9 * 110, y = LONG(i) % 9 * 30;
+        n.rect = {x + 10, y, x + 100, y + 20};
         w->nodes.push_back(n);
         w->order.push_back(int(i) + 1);
     }
@@ -159,6 +164,7 @@ BOOL GetGUIThreadInfo(DWORD thread, GUITHREADINFO* g) {
     if (!thread || !desk.read) return 0;
     const int f = desk.read->focus;
     if (desk.menu) g->flags = GUI_INMENUMODE;
+    g->hwndCaret = desk.read->caret ? desk.read : nullptr;
     g->hwndFocus = f > 0 ? desk.read->nodes[size_t(f)].window : nullptr;
     return 1;
 }
@@ -215,13 +221,21 @@ bool leaveAndReturn(HWND w) { desk.left++; w->sleeps = false; Sleep(600); return
 Shot shoot(HWND w) {
     Sleep(20);
     if (!IsWindow(w)) return {};
-    Shot s{3, 5, 40, 30, std::vector<DWORD>(1200, 0)};
+    const int across = 110 * (int(w->nodes.size()) / 9 + 1);
+    Shot s{3, 5, across, 280, std::vector<DWORD>(size_t(across) * 280, 0)};
+    // Each control has something in it, and the one with the focus has more.
+    for (size_t i = 1; i < w->nodes.size(); i++) {
+        const RECT& r = w->nodes[i].rect;
+        const size_t at = size_t(r.bottom - 5 - 8) * size_t(across) + size_t(r.left - 3 + 12);
+        const bool shows = int(i) == w->focus && std::find(w->plain.begin(), w->plain.end(), w->focus) == w->plain.end() && desk.now >= w->since + w->fade;
+        if (at + 8 + size_t(across) * 3 < s.pixels.size()) for (size_t k : {size_t(0), size_t(across) + 2, size_t(across) * 2 + 1}) { s.pixels[at + k] = 0xFFFFFF; if (shows) s.pixels[at + k + 4] = 0xFFFFFF; }
+    }
     const DWORD seen = desk.now < w->restless ? DWORD(desk.now / 20 * 40 % 256) : DWORD(w->drawn * 64 % 256);
     std::fill(s.pixels.begin(), s.pixels.begin() + std::ptrdiff_t(w->spot), seen);
     s.pixels.back() = 0xFF123456;       // Windows leaves something in the byte that is no color
     return s;
 }
-bool inSight(HWND, const RECT&) { return true; }
+bool inSight(HWND w, const RECT&) { return !w->covered; }
 int differences(const Shot& a, const Shot& b) {
     if (a.w != b.w || a.pixels.empty()) return -1;
     int n = 0;
@@ -358,6 +372,68 @@ TEST("a window that closes before its rights are read") {
     CHECK(run.r.problem.empty() && run.r.title == "Second" && run.rep.exitCode() == 0);
 }
 
+TEST("a control that does not show the focus") {
+    HWND w = start();
+    w->plain = {3};
+    const Run run = walk();
+    CHECK(run.rep.findings.size() == 1 && run.rep.findings[0].verdict == Verdict::NoSign && run.rep.findings[0].element == 3 && run.rep.exitCode() == 1);
+    // It is measured four times: Tab comes and goes, and so does Shift+Tab.
+    int zero = 0;
+    for (const Step& s : run.r.steps) zero += (s.came && !*s.came) + (s.went && !*s.went);
+    CHECK(zero == 4 && !run.r.steps[0].came && !run.r.steps[0].went && desk.astray == 0 && desk.longest < 5000);
+    // A text cursor is a sign, and what cannot be seen says nothing.
+    for (int kind : {0, 1, 2}) {
+        w = start();
+        w->plain = {1, 2, 3, 4};
+        w->caret = kind == 0;
+        w->covered = kind == 1;
+        if (kind == 2) w->restless = 1000000000;                     // nor does a window that moves
+        CHECK(walk().rep.findings.empty());
+    }
+}
+
+TEST("a focus that shows only after a moment") {
+    HWND w = start();
+    w->fade = 1000;
+    desk.onTab = [=] { w->since = desk.now; };
+    CHECK(walk().rep.findings.empty());
+    w = start();
+    w->fade = 1000;
+    w->plain = {3};
+    desk.onTab = [=] { w->since = desk.now; };
+    const Run run = walk();
+    CHECK(run.rep.findings.size() == 1 && run.rep.count(Verdict::NoSign) == 1);
+}
+
+TEST("no control shows the focus") {
+    // The pictures may be at fault, so that is a doubt and one line.
+    HWND w = start();
+    w->plain = {1, 2, 3, 4};
+    const Run run = walk();
+    CHECK(run.rep.findings.size() == 1 && says(run, Verdict::Unsure, "the pictures may be at fault") && run.rep.findings[0].count == 3 && run.rep.exitCode() == 0);
+}
+
+TEST("another window comes up during a look") {
+    HWND w = start();
+    w->plain = {3};
+    HWND other = window("Other", {});
+    other->ours = false;
+    desk.onTab = [=] { if (desk.tabs == 2) { desk.in(700, [=] { desk.front = other; }); desk.in(1500, [=] { desk.front = w; }); } };
+    const Run run = walk();
+    CHECK(run.r.notes.size() == 1 && noted(run, "(\"Other\")") && run.rep.findings.size() == 1 && run.rep.count(Verdict::NoSign) == 1 && desk.astray == 0);
+}
+
+TEST("very many controls that do not show the focus") {
+    start();
+    HWND w = desk.front = window("Main", std::vector<CONTROLTYPEID>(100, button));
+    desk.windows.front().open = false;
+    for (int i = 2; i <= 100; i++) w->plain.push_back(i);
+    const ULONGLONG begin = desk.now;
+    const Run run = walk();
+    CHECK(run.r.cut.empty() && run.rep.complete && noted(run, "Only the first of them were looked at") && run.r.notes.size() == 1);
+    CHECK(run.rep.count(Verdict::NoSign) > 15 && run.rep.count(Verdict::NoSign) < 40 && desk.now - begin < 160000 && desk.longest < 5000);
+}
+
 TEST("only Win32 knows the focus") {
     HWND w = start();
     w->silent = true;
@@ -440,7 +516,7 @@ TEST("a walk that takes too long") {
     const Run run = walk();
     CHECK(run.r.title == "Main" && w->focus > 0);
     // Some six seconds of it go into finding and reading the window, and a key takes 0.8.
-    CHECK(desk.now - begin > 95500 && desk.now - begin < 97000);
+    CHECK(desk.now - begin > 95500 && desk.now - begin < 102000);
     CHECK(run.r.cut == "the walk took longer than 90 seconds" && run.rep.exitCode() == 2);
     CHECK(says(run, Verdict::NotChecked, "90 seconds") && run.rep.count(Verdict::Unreachable) == 0 && desk.longest < 5000);
 }
@@ -707,7 +783,7 @@ TEST("everything Windows says about a control arrives") {
     CHECK(a.rect.x == -1000000 && a.rect.y == 5 && a.rect.w == 1000000 && a.rect.h == 1000000 && b.rect.x == 10 && b.rect.w == 90 && b.rect.h == 20);
     CHECK(r.title == "Main" && r.className == "Made up" && r.window.w == 400 && r.window.h == 300);
     CHECK(r.menu.size() == 1 && r.menu[0].path == "File > Open" && r.menu[0].name == "Open" && r.menu[0].keys == "Alt+F O" && r.menu[0].shortcut == "Ctrl+O" && r.menu[0].id == 8);
-    CHECK(r.shot.x == 3 && r.shot.y == 5 && r.shot.w == 40 && r.shot.h == 30 && r.picture.x == 3 && r.picture.y == 5 && r.picture.cols == 5 && r.picture.rows == 3);
+    CHECK(r.shot.x == 3 && r.shot.y == 5 && r.shot.w == 110 && r.shot.h == 280 && r.picture.x == 3 && r.picture.y == 5 && r.picture.cols == 13 && r.picture.rows == 35);
 }
 
 TEST("what a key did to the text and to the picture") {

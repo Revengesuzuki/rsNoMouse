@@ -927,3 +927,32 @@ TEST("the helper of the field run presses only letters that a menu has") {
     for (const INPUT& i : desk.keys) if (!(i.ki.dwFlags & KEYEVENTF_KEYUP)) down.push_back(i.ki.wVk);
     CHECK((down == std::vector<WORD>{VK_MENU, 'D', VK_MENU}));
 }
+
+TEST("where the focus is now") {
+    HWND main = start();
+    Thing* t = thing(button, L"moves", main->thing);
+    t->rect = {10, 20, 60, 40};
+    Reader r(main);
+    desk.focus = nullptr;
+    CHECK(!r.tree.focusedRect());
+    desk.focus = t;
+    t->rect = {10, 50, 60, 70};
+    const auto now = r.tree.focusedRect();
+    CHECK(now && now->top == 50 && now->right == 60);
+    for (RECT none : {RECT{10, 20, 10, 40}, RECT{10, 20, 60, 20}, RECT{60, 20, 10, 40}}) { t->rect = none; CHECK(!r.tree.focusedRect()); }
+}
+
+TEST("a control that can be seen") {
+    HWND main = start();
+    main->rect = {100, 100, 300, 200};
+    CHECK(screen::inSight(main, {100, 100, 300, 200}) && screen::inSight(main, {150, 120, 153, 123}));
+    for (RECT r : {RECT{99, 120, 140, 140}, RECT{120, 99, 140, 140}, RECT{120, 120, 301, 140}, RECT{120, 120, 140, 201}, RECT{120, 120, 122, 140}, RECT{120, 120, 140, 122}}) CHECK(!screen::inSight(main, r));
+    // A child window belongs to it, and a window on top hides a control if it covers the middle or a corner.
+    HWND other = window(L"Other", nullptr);
+    desk.top = {other, main};
+    for (RECT r : {RECT{110, 110, 130, 130}, RECT{190, 110, 230, 130}, RECT{110, 150, 130, 190}, RECT{190, 150, 230, 190}, RECT{150, 135, 170, 155}}) { other->rect = r; CHECK(!screen::inSight(main, {120, 120, 200, 170})); }
+    other->rect = {210, 120, 230, 170};
+    CHECK(screen::inSight(main, {120, 120, 200, 170}));
+    main->open = false;
+    CHECK(!screen::inSight(main, {120, 120, 200, 170}));
+}

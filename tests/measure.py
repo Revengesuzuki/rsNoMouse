@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 COLUMNS = ["walk", "line", "verdict", "what", "where", "why", "answer", "proof"]
-FAULTS = ["unreachable", "trap", "no name"]
+FAULTS = ["unreachable", "trap", "no name", "no focus sign"]
 ANSWERS = ["right", "wrong", "open"]
 
 
@@ -119,11 +119,11 @@ def count(reports, rows, programs):
     print(f"with a fault (exit 1)    {ends.count(1)}")
     print(f"\nwindows with a wrong fault: {len(bad)} of {judged}, 95% upper bound {upper_bound(len(bad), judged) * 100:.1f}%")
     print(f"of these with nothing right in them: {len(all_bad)}")
-    print("\nverdict      faults  right  wrong  open  programs")
+    print("\nverdict       faults  right  wrong  open  programs")
     for verdict in FAULTS:
         mine = [row for row in rows if row["verdict"] == verdict]
         n = [sum(row["answer"] == a for row in mine) for a in ANSWERS]
-        print(f"{verdict:<12} {len(mine):>6} {n[0]:>6} {n[1]:>6} {n[2]:>5} {len({row['walk'] for row in mine}):>9}")
+        print(f"{verdict:<13} {len(mine):>6} {n[0]:>6} {n[1]:>6} {n[2]:>5} {len({row['walk'] for row in mine}):>9}")
     print(f"\n{outcome(len(bad), judged)}")
 
 

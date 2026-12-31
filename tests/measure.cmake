@@ -31,7 +31,7 @@ string(REGEX REPLACE "(P02-1,2,[^\n]*),,\n" "\\1,right,seen in the source\n" for
 file(WRITE "${here}/full.csv" "${form}")
 measure(0 "no walk was saved        2\nnot checked .exit 2.     1\nno fault .exit 0.        0\nwith a fault .exit 1.    2\n" count "${TOOL}" walks full.csv 5)
 measure(0 "windows with a wrong fault: 1 of 2, 95% upper bound 97.5%\nof these with nothing right in them: 0\n" count "${TOOL}" walks full.csv 5)
-measure(0 "unreachable       2      1      1     0         2\ntrap              0      0      0     0         0\nno name           2      2      0     0         2\n\ngoal missed" count "${TOOL}" walks full.csv 5)
+measure(0 "unreachable        2      1      1     0         2\ntrap               0      0      0     0         0\nno name            2      2      0     0         2\nno focus sign      0      0      0     0         0\n\ngoal missed" count "${TOOL}" walks full.csv 5)
 measure(1 "only 2 programs were drawn" count "${TOOL}" walks full.csv 2)
 file(REMOVE "${here}/walks/P02-1.json")
 measure(1 "not in the walks: P02-1 line 1" count "${TOOL}" walks full.csv 5)

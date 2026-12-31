@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Most cases here are wrong alarms that the first trial on real programs produced.
+#include "../src/picture.h"
 #include "../src/report.h"
 #include "check.h"
 #include "window.h"
@@ -2258,4 +2259,83 @@ TEST("things that can be clicked in one another") {
     k[esc].shortcut = "Esc";
     k[ok].shortcut = "Enter";
     CHECK(has(why(k.run(), esc), "in a Windows dialog Esc presses it") && has(why(k.run(), ok), "in a Windows dialog Enter presses it"));
+}
+
+TEST("a control that does not show the focus") {
+    for (Type t : {Type::Button, Type::CheckBox, Type::RadioButton, Type::Hyperlink, Type::SplitButton, Type::Slider, Type::ComboBox}) {
+        FakeWindow w;
+        w.stop(Type::Edit, "Name");
+        int b = w.stop(t, "Reset");
+        w.stop(Type::Button, "OK");
+        w.paint();
+        CHECK(w.run().findings.empty());
+        w.plain = {b};
+        Report r = w.run();
+        CHECK(r.findings.size() == 1 && is(r, b, Verdict::NoSign) && r.exitCode() == 1 && r.faults() == 1 && r.complete);
+        CHECK(why(r, b) == "it got focus with Tab and with Shift+Tab, and nothing in the window changed when it came and when it went");
+        CHECK(textReport(w.r, r).find("0 unreachable, 0 trap, 0 without a name, 1 without a focus sign; 0 unsure") != std::string::npos);
+        CHECK(jsonReport(w.r, r).find("\"verdict\":\"no focus sign\",\"what\":\"" + std::string(typeName(t)) + " ") != std::string::npos);
+        CHECK(githubReport(w.r, r).find("::error title=rsNoMouse%3A no focus sign::") == 0);
+        CHECK(!drawFindings(w.r, r).pixels.empty() && r.findings[0].mark == 1);
+    }
+    // An empty list of Windows shows nothing, and a tab strip or a box is no button.
+    for (Type t : {Type::List, Type::Tree, Type::DataGrid, Type::Tab, Type::TabItem, Type::Edit, Type::Document, Type::Custom, Type::Pane, Type::Spinner}) {
+        FakeWindow w;
+        w.stop(Type::Button, "Name");
+        w.plain = {w.stop(t, "Reset")};
+        w.stop(Type::Button, "OK");
+        w.paint();
+        CHECK(!w.run().count(Verdict::NoSign) && w.r.steps[2].went == 0);
+    }
+}
+
+TEST("half of the evidence for a missing focus sign") {
+    // One change on one of the four ways is enough, and so is one way that nobody could see.
+    FakeWindow w;
+    w.stop(Type::Edit, "Name");
+    int b = w.stop(Type::Button, "Reset");
+    w.stop(Type::Button, "OK");
+    w.paint();
+    w.plain = {b};
+    w.run();
+    std::vector<std::optional<int>*> ways;
+    for (size_t i = 1; i < w.r.steps.size(); i++) {
+        if (w.r.steps[i].came == 0) ways.push_back(&w.r.steps[i].came);
+        if (w.r.steps[i].went == 0) ways.push_back(&w.r.steps[i].went);
+    }
+    CHECK(ways.size() == 4 && judge(w.r).count(Verdict::NoSign) == 1);
+    for (auto* way : ways) for (int changed : {1, 1000000}) { *way = changed; CHECK(judge(w.r).findings.empty()); *way = 0; }
+    // Without the way there, without the way back, only coming, only going.
+    for (int skip : {3, 12, 5, 10}) {
+        for (int k = 0; k < 4; k++) if (skip >> k & 1) ways[size_t(k)]->reset();
+        CHECK(judge(w.r).count(Verdict::NoSign) == 0);
+        for (auto* way : ways) *way = 0;
+    }
+    // One of the two ways each is what it needs at least.
+    ways[1]->reset();
+    ways[2]->reset();
+    CHECK(judge(w.r).count(Verdict::NoSign) == 1);
+}
+
+TEST("no picture shows any focus") {
+    FakeWindow w;
+    int a = w.stop(Type::Button, "One"), b = w.stop(Type::Button, "Two"), c = w.stop(Type::Button, "Three");
+    w.paint();
+    w.plain = {a, b, c};
+    Report r = w.run();
+    CHECK(r.findings.size() == 1 && is(r, a, Verdict::Unsure) && r.findings[0].count == 3 && r.findings[0].also.size() == 2 && r.exitCode() == 0);
+    CHECK(why(r, a).find("this and 2 more got focus and nothing in the window showed it. No other control showed it either") == 0);
+    // One that shows it proves the pictures.
+    w.plain = {a, b};
+    r = w.run();
+    CHECK(r.count(Verdict::NoSign) == 2 && r.count(Verdict::Unsure) == 0);
+    // Nothing is drawn where the first one is. The cells next to it do not count.
+    const Rect at = w[a].rect;
+    for (size_t i = 0; i < w.r.picture.busy.size(); i++) w.r.picture.busy[i] = w.r.picture.busy[i] && !at.touches({int(i) % 125 * 8, int(i) / 125 * 8, 8, 8});
+    r = w.run();
+    CHECK(r.count(Verdict::NoSign) == 1 && why(r, a) == "it got focus, but nothing is drawn in its place" && r.exitCode() == 1);
+    // A saved walk without a picture.
+    w.r.picture = {};
+    r = w.run();
+    CHECK(r.count(Verdict::NoSign) == 0 && r.findings.size() == 1 && r.findings[0].count == 2);
 }
