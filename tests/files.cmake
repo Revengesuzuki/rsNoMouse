@@ -384,6 +384,13 @@ has("damaged.json: recording: there is no control of the type  [31mButton" err)
 # Neither has to be there yet.
 run(3 --replay "${example}" --picture later --json folder/../later)
 has("--picture and --json name the same file" err)
+if(WIN32)
+  # The findings took the place of the new list there, because a small letter makes no other file.
+  run(3 --replay "${example}" --accept-new Fresh.json --json fresh.json)
+  has("--accept-new and --json name the same file" err)
+else()
+  run(0 --replay "${example}" --accept-new Fresh.json --json fresh.json)
+endif()
 foreach(name "${here}/both.json|${SOURCE}/tests/accepted.json" "${here}/saved.json|${example}")
   string(REPLACE "|" ";" name "${name}")
   list(GET name 0 kept)

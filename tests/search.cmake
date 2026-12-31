@@ -59,6 +59,13 @@ if(EXISTS "${here}/open/bad.txt")
   message(SEND_ERROR "an argument was run as a command")
 endif()
 
+# The console keeps its code page. Whatever runs in it after rsNoMouse would print other letters.
+file(WRITE "${here}/plain/page.bat" "@chcp 850 >nul\r\n@\"${here}/tool/rsnomouse.exe\" --version\r\n@chcp\r\n")
+execute_process(COMMAND "$ENV{SystemRoot}/System32/cmd.exe" /d /c page.bat WORKING_DIRECTORY "${here}/plain" OUTPUT_VARIABLE out ERROR_VARIABLE out)
+if(NOT out MATCHES "rsnomouse .*850")
+  message(SEND_ERROR "the code page is another one afterwards:\n${out}")
+endif()
+
 # Libraries of Windows with a borrowed name in the folder of rsNoMouse. The files here are no libraries at all, so whatever loads one fails.
 file(GLOB names RELATIVE "$ENV{SystemRoot}/System32" "$ENV{SystemRoot}/System32/*.dll")
 list(LENGTH names count)
