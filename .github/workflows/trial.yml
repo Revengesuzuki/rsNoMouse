@@ -1,0 +1,26 @@
+name: trial
+on:
+  push:
+    branches: [draft-3.0.0]
+    paths: ['tests/trial_*', '.github/workflows/trial.yml']
+permissions:
+  contents: read
+jobs:
+  order:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build && cmake --build build --config Release -j --target rsnomouse planted core
+      - run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /std:c++20 /EHsc /utf-8 /O2 /MT tests\trial_jumps.cpp src\order.cpp build\Release\core.lib /Fe:build\Release\jumps.exe"
+        shell: pwsh
+      - run: ./tests/trial_windows.ps1 (Resolve-Path build/Release).Path
+        shell: pwsh
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: trial
+          path: ${{ runner.temp }}/order/out
+          retention-days: 1
