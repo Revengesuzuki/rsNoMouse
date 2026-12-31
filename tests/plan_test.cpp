@@ -34,7 +34,8 @@ TEST("a plan is read, and a wrong one says where") {
     CHECK(p.size() == 2 && p[0].name == "main" && p[0].open.empty() && !p[0].wait && p[1].open == "ctrl+f" && p[1].leave == "ctrl+m" && p[1].dismiss.size() == 2 && p[1].arguments.size() == 2 && p[1].title == "Find*" && p[1].wait == 5);
     for (const char* bad : {"", "[]", "{}", R"({"windows":[{"name":"a"}]})", R"({"format":2,"windows":[{"name":"a"}]})", R"({"format":1,"windows":{}})", R"({"format":1,"windows":[]})", R"({"format":1,"windows":[{"name":"a"}],"more":1})"}) CHECK(!refused(bad).empty());
     for (const char* bad : {"{}", R"({"name":""})", R"({"name":" a"})", R"({"name":"a "})", R"({"name":"a/b"})", R"({"name":"..\\x"})", R"({"name":"a.b"})", R"({"name":"a:b"})", R"({"name":"a\nb"})", R"({"name":"\u00e4"})", R"({"name":5})", R"({"name":"a","open":""})", R"({"name":"a","keys":"b"})",
-                            R"({"name":"a","wait":-1})", R"({"name":"a","wait":1000000})", R"({"name":"a","dismiss":"x"})", R"({"name":"a","dismiss":[""]})", R"({"name":"a","arguments":[1]})"}) CHECK(refused(one(bad)).find("window 1") != std::string::npos);
+                            R"({"name":"a","wait":-1})", R"({"name":"a","wait":1000000})", R"({"name":"a","dismiss":"x"})", R"({"name":"a","dismiss":[""]})", R"({"name":"a","arguments":[1]})",
+                            R"({"name":"a","open":"f5\u0000"})", R"({"name":"a","dismiss":["Skip\u0000 all"]})", R"({"name":"a","arguments":["a\u0000b"]})"}) CHECK(refused(one(bad)).find("window 1") != std::string::npos);
     CHECK(refused(one("{\"name\":\"" + std::string(41, 'a') + "\"}")) != "" && refused(one("{\"name\":\"" + std::string(40, 'a') + "\"}")) == "");
     CHECK(refused(one(R"({"name":"a"},{"name":"A"})")).find("another one") != std::string::npos);
     std::string many = "{\"name\":\"w0\"}";
@@ -82,6 +83,28 @@ TEST("keys that did nothing do not count as a second window") {
     CHECK(seen().findings[0].why.find("it did not start") != std::string::npos);
 }
 
+TEST("two keys that lead to the same place count once") {
+    // Nobody put the window from the start into the file.
+    std::vector<PlanWindow> plan(2);
+    plan[0].name = "find"; plan[0].open = "ctrl+f"; plan[1].name = "replace"; plan[1].open = "ctrl+h";
+    std::vector<Recording> all{made("Main", 2, {1, 2}), made("Main", 2, {1, 2})};
+    all[0].sameWindow = all[1].sameWindow = true;
+    auto seen = [&](size_t i) { Report rep = judge(all[i]); checkPlace(plan, all, i, rep); return rep; };
+    CHECK(seen(0).exitCode() == 0 && seen(1).exitCode() == 2 && seen(1).findings[0].why == "the keys ctrl+h brought up the same as \"find\", this is that window once more");
+    all[0].sameWindow = false;
+    CHECK(seen(1).exitCode() == 0);
+}
+
+TEST("keys that opened a menu did not change nothing") {
+    std::vector<PlanWindow> plan(2);
+    plan[0].name = "main"; plan[1].name = "options"; plan[1].open = "alt+t";
+    std::vector<Recording> all{made("Main", 2, {1, 2}), made("Main", 2, {1, 2})};
+    all[1].sameWindow = all[1].start.menu = true;
+    Report rep = judge(all[1]);
+    checkPlace(plan, all, 1, rep);
+    CHECK(rep.exitCode() == 2 && rep.findings[0].why.find("opened a menu and picked nothing") != std::string::npos);
+}
+
 TEST("menu entries with three dots that no window of the plan opens") {
     std::vector<PlanWindow> plan(2);
     plan[1].open = "ctrl+f";
@@ -92,6 +115,14 @@ TEST("menu entries with three dots that no window of the plan opens") {
     CHECK(notInPlan(plan, all) == wanted);
     plan[1].open = "ALT+E F";
     CHECK(notInPlan(plan, all) == wanted);
+    for (const char* same : {"ctrl+f", "alt+e  f"}) { plan[1].open = same; CHECK(notInPlan(plan, all) == wanted); }
+    all[0].menu[0].keys.clear();
+    all[0].menu[0].shortcut = "Ctrl+Shift+F";
+    all[1].menu.clear();
+    plan[1].open = "shift+ctrl+f";
+    CHECK(notInPlan(plan, all) == wanted);
+    // The machines of GitHub take :: for a command, behind blanks as well.
+    CHECK(planSummary({"main"}, std::vector<Report>(1), {"::error::x > Open..."}).find("    : :error::x > Open...\n") != std::string::npos);
     const std::string s = planSummary({"main", "find"}, std::vector<Report>(2), std::vector<std::string>(21, "a\nb"));
     CHECK(s.find("2 windows\n    main  not checked\n    find  not checked\n") == 0 && s.find("    a b\n") != std::string::npos && s.find("and 1 more") != std::string::npos);
 }
@@ -104,4 +135,18 @@ TEST("one list for several windows") {
     const auto reps = run({{Verdict::Unreachable, "Button \"Button 3\"", "Window \"Main\"", "", 1}, {Verdict::Trap, "x", "Window \"Main\"", "", 1}});
     CHECK(exitCode(reps) == 0 && reps[0].idle.size() == 1 && reps[1].idle.empty());
     CHECK(exitCode({}) == 0);
+    // The walk that needs the entry was not finished, so nobody knows whether it is idle.
+    std::vector<Report> half{judge(all[1]), judge(all[1])};
+    half[1].complete = false;
+    acceptAll({all[1], all[1]}, half, {{Verdict::Trap, "x", "Window \"Main\"", "", 1}});
+    CHECK(half[0].idle.empty());
+    // One that hangs has no title, and it may have been this one.
+    half = {judge(all[1]), Report{}};
+    acceptAll({all[1], Recording{}}, half, {{Verdict::Trap, "x", "Window \"Main\"", "", 1}});
+    CHECK(half[0].idle.empty());
+    const Recording other = made("Other", 2, {1, 2});
+    half = {judge(all[1]), judge(other)};
+    half[1].complete = false;
+    acceptAll({all[1], other}, half, {{Verdict::Trap, "x", "Window \"Main\"", "", 1}});
+    CHECK(half[0].idle.size() == 1);
 }

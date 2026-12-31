@@ -832,8 +832,16 @@ TEST("the program, its windows and its rights") {
         CHECK(p.mainWindow() == far);
         far->open = false;
         CHECK(p.mainWindow() == nullptr && !desk.killed);
+        // Ending takes a moment, and the next start of the same program is not to meet the last one.
+        desk.dying = 3;
         p.stop();
-        CHECK(desk.killed);
+        CHECK(desk.killed && desk.dying == 0);
+        // One that Windows cannot end is not waited for without an end.
+        desk.dying = 1000000;
+        const ULONGLONG from = desk.now;
+        p.stop();
+        CHECK(desk.now - from >= 4000 && desk.now - from <= 6000);
+        desk.dying = 0;
         desk.killed = false;
     }
     CHECK(desk.killed && clean());
