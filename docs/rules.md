@@ -66,6 +66,10 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | 54 | `judge`: `wanted` | `tests`: "nothing to stop at" |
 | 55 | `judge`: `names`, `textInside` | `tests`: "where the text of a nameless control comes from", "many controls with one doubt" |
 | 56 | `screen`: `walk`, `read`; `walk`: `follow`; `session`: `go`, `recordProgram` | `screen`: "a window with too much in it"; `tests`: "walks that end in some other way"; `session`: "a walk that takes too long", "a program that hangs" |
+| 57 | `picture.h`: `signs`; `session`: `go`, `compare` | `tests`: "which pixels speak for a control"; `session`: "a control that does not show the focus" |
+| 58 | `session`: `compare`, `spot`; `screen`: `focusedRect`, `inSight` | `session`: "a focus that shows only after a moment", "a control that does not show the focus", "another window comes up during a look"; `screen`: "where the focus is now", "a control that can be seen" |
+| 59 | `judge`: `signs`, `painted` | `tests`: "half of the evidence for a missing focus sign", "no picture shows any focus"; `session`: "no control shows the focus" |
+| 60 | `session`: `compare` | `session`: "very many controls that do not show the focus" |
 
 ## Verdicts and safety
 
@@ -76,6 +80,7 @@ Each rule was taken out of a copy of the code or bent, in 136 places, and a test
 | unreachable | `judge`: `cannotFocus`, `one`; `walk`: `follow` | `tests`: "a control that says it can take focus is only unsure", "a window where Tab reaches everything", "Shift+Tab does not come round" |
 | trap | `walk`: `follow`; `judge`: `stuck` | `tests`: "Ctrl+Tab gets out of an editor", "an editor that types a tab is not called a trap" |
 | no name | `judge`: `names` | `tests`: "names", "a nameless link around a text" |
+| no focus sign | `judge`: `signs` | `tests`: "a control that does not show the focus", "a missing focus sign can be accepted"; `whole`: "a button that does not show the focus"; on Windows `planted-signs`, `planted-styled`, `planted-blind` and `tests/signs.ps1` |
 | arrow keys | `judge`: `judgeMissed` | `tests`: "a toolbar is one line", "radio buttons", "two radio groups right in one dialog" |
 | accepted | `accept`: `accept` | `tests`: "accepted findings" |
 | not checked | `judge`: `run`; `session`: `go` | `tests`: "an interrupted walk never blames a control", "Tab does nothing", "walks that end in some other way"; `whole`: "a program with higher rights"; `session`: "a list of controls that cannot be read" |
