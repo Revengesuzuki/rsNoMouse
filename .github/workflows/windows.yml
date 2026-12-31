@@ -30,9 +30,11 @@ jobs:
             build/*.json
           retention-days: 1
       - if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        timeout-minutes: 8
         run: ./tests/harmless.ps1 (Resolve-Path build/Release).Path
         shell: pwsh
       - if: ${{ !cancelled() && inputs.action && steps.tests.outcome != 'skipped' }}
+        timeout-minutes: 8
         run: ./tests/calling.ps1 build/Release/impostor.exe build/Release/impostor_library.dll
         shell: pwsh
       - run: Copy-Item build/Release/rsnomouse.exe, LICENSE, NOTICE (New-Item -ItemType Directory out)
