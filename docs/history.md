@@ -878,3 +878,38 @@ The owner asked for one last test a run must not break anybody's project or comp
 This was a check of the changed code and of the questions above. The full check of everything was not repeated a fifteenth time.
 
 The same code was out as 3.0.0 and 3.0.1 for a few hours. The owner decided against that: a new main number stands for a large new feature from now on. So it is 0.4.5, and the two other releases are withdrawn.
+
+## All windows in one run. 1.0.0, 31 December, afternoon
+
+The owner set new rules: 1.0.0, 2.0.0 and 3.0.0 come in this order, and each brings one large feature that somebody notices.
+
+**Why this feature.** Faults sit in dialogs at least as often as in the main window: of 31 dialogs taken from the source code of other programs, `unreachable` came up 70 times, 55 of them right, while 43 main windows that were not picked for it gave none. But one run walked one window. Whoever wanted the settings as well wrote a command for each, put exit codes and files together by hand, and saw nowhere which windows nobody had looked at.
+
+**Decisions on the way:**
+
+- The program starts anew for each window. That takes longer, but closing a window would need Esc or Enter, and rsNoMouse sends neither.
+- The plan is written by hand. The menu is only read to name what is missing in it. To try out the entries would be dangerous, because one of them may delete or send something.
+- Keys that changed nothing give `not checked`. Otherwise the main window would be checked twice, and the report would look as if the settings were fine.
+- After a program that cannot be left even by ending it, no further window is walked. The walk that still waits could come back and press keys in the wrong window.
+
+**The check of the finished code** read all of it as if for the first time and found eleven faults. A test that failed before the correction was written for nine of them, 4 and 11 have none:
+
+1. A menu entry that begins with `::error::` or another command of GitHub reached the log of the Action as a command, through the list of what is not in the plan.
+2. The next start of the program did not wait until the last one had ended. A program that looks for a first copy of itself could have found the old one.
+3. An argument that a batch file does not get was refused only when its window came up. The walks before it were lost.
+4. So was every walk before it if something went wrong with a later window, for example a program that was replaced in the meantime.
+5. An entry in the list of accepted findings was called not needed although the window that may need it had not been checked to the end.
+6. Two keys that both did nothing gave two clean windows if the main window was not in the file.
+7. Keys that opened a menu and picked nothing were said to have changed nothing.
+8. `shift+ctrl+f` in the plan and `Ctrl+Shift+F` in the menu counted as different keys.
+9. A text in the plan with a zero byte in it was cut there by Windows, so another button or argument than the written one could have been used. It is refused now.
+10. A window that was left out after a hang named the program with its folder, the others without.
+11. The list of missing menu entries took a time that grows with the square of its length. Now 30 made-up walks with 3000 entries each take 1.2 seconds.
+
+After that, 40000 random plans whose results were known beforehand gave no wrong exit code, 3000 damaged plans no crash with the address checks, and cppcheck said nothing about `src` and `win/session.cpp`. The code was built with GCC and Clang on Linux, with MinGW for Windows, and with Visual Studio by GitHub.
+
+Run 52 on Windows passed all 37 tests with this code, `tests/harmless.ps1` and `tests/calling.ps1`, the Action with several windows, and the package with several windows on a second machine.
+
+**The harm test** found four new files, the named ones, and no change in the home and the temporary folder. In four windows 57 keys went down, all of them in the walked program, and none stayed down. Of 1579544 entries in the registry 20 differed after a run, and 17 of these had not changed in the minutes before without rsNoMouse. They belong to Windows Defender, its entries in the task list and Storage Sense. In run 51 it was 40, some of them of Windows Update. The test cannot say who wrote them, it only looks for the names of rsNoMouse and the planted program. But `rsnomouse.exe` takes no function from Windows that reads or writes the registry.
+
+**What was not tried:** `--windows` with a real program, with a program that allows only one copy of itself, and a program on Windows that cannot be left even by ending it.
