@@ -2,7 +2,7 @@
 
 All versions so far are early versions. The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
-## 0.4.4, 26 December 2026
+## 0.4.4, not released yet
 
 Fixes only, no new options.
 
@@ -29,6 +29,9 @@ Fixes only, no new options.
 - A saved walk with long names or tooltips takes up to half the memory, and so does a list of accepted findings with a long text.
 - A text with very many characters from U+0080 to U+009F held up the report. A million of them took 23 seconds, now it is no time at all.
 - `--accept-new` put a file in the place of a link to a list, and the list behind the link stayed as it was. The link stays now, and the list gets the new entries.
+- `--json MyApp.exe -- MyApp.exe` would have written the findings over the program. An output that names the program, or a file that is passed to it, is refused with exit code 3 now.
+- If `list.json.new` was a link to nothing, `--accept-new list.json` built the list behind it, and `list.json` became that link. Another name is taken now.
+- A name with `##[` in it, or a note that began with `::`, was a command for the machines of GitHub, because they read the report too. A space stands in between now, and in JSON `##\u005b` stands for the same letters.
 - The message about a damaged file could pass control characters from the file on to the terminal. They are left out now, and the message ends after 300 bytes.
 - `--json -` ends with exit code 3 if the output cannot be written, on a full disk for example.
 - Control characters in the texts of a program no longer get into the annotations, and U+0080 to U+009F not into the report either.

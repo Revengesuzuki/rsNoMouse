@@ -133,6 +133,7 @@ Use test data. Moving the focus can have effects: it can select a radio button, 
 - It presses no button, except the ones you name with `--dismiss`.
 - It looks at the front window before every key and sends nothing if that is another one. It then goes back to your window and starts again, once.
 - The program and everything it started are closed at the end, without saving.
+- It writes only the files you name. If one of them is the program itself or a file that you pass to it, it stops with exit code 3 and writes nothing.
 - The picture shows whatever the window shows. Look at it before you pass it on.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
@@ -176,6 +177,7 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 - Some programs give the focus to parts that Windows only knows as the window itself, WPF programs most of all. Tab goes on from there, but the report cannot say what the part is.
 - If a program throws controls away and makes them again somewhere else while Tab goes round, for example in a list that scrolls, rsNoMouse knows them by what stands around them. If that has changed too, they count as missing from the list. The window is `not checked` then, and a button that Tab leaves out is only named there. The same goes for a list that shows Windows nothing but the rows on the screen.
 - A control that keeps Tab is not reported if the walk starts right in front of it and there is only one other control, or if Shift+Tab leads from it to all the others. The window can count as clean then. This is a known fault of rsNoMouse and not corrected yet.
+- If the window itself says that it is a web page of Chrome or Firefox, it can count as clean although most of it is unknown. This was seen with a made-up window. It is a known fault as well and not corrected yet.
 - Focus that gets lost after a button was pressed is not found.
 - A dialog that is open next to the window is named, but not walked.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.
