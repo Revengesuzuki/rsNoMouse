@@ -626,19 +626,35 @@ struct Judge {
             if (gotFocus(g)) add(Verdict::ArrowKeys, g, "Tab enters this group; the arrow keys were not tried for " + n + " inside", int(list.size()));
             else closedGroup(g, list);
         }
+        std::map<int, int> folded;
         for (auto& [p, list] : radios) {
-            bool any = false;
-            for (size_t j = 0; j < all.size(); j++) any |= all[j].parent == p && all[j].type == Type::RadioButton && w.reached[j];
-            // In a radio group Tab stops at one button and the arrows do the rest.
-            if (any) { out.focused += int(list.size()); continue; }
-            single.push_back(list.front());
+            bool any = false, arrows = true;
+            for (size_t j = 0; j < all.size(); j++) if (all[j].parent == p && all[j].type == Type::RadioButton && w.reached[j]) { any = true; arrows &= all[j].down > 0 || all[j].up > 0; }
+            // In a radio group Tab stops at one button and the arrows do the rest. A dialog can hold several groups,
+            // and if it is known where the arrows lead, they tell which buttons belong to the one with the stop.
+            if (any && arrows) out.focused += int(std::erase_if(list, [&](int i) { return arrowsFrom[size_t(i)] > 0; }));
+            else if (any) { out.focused += int(list.size()); continue; }
+            // One line for each group that is left, the arrows would do the rest there too.
+            while (!list.empty()) {
+                std::vector<int> open{list.front()}, group;
+                if (!any) group = list;
+                while (!open.empty()) {
+                    const int i = open.back();
+                    open.pop_back();
+                    if (i <= 0 || std::find(group.begin(), group.end(), i) != group.end()) continue;
+                    group.push_back(i);
+                    open.insert(open.end(), {all[size_t(i)].down, all[size_t(i)].up});
+                }
+                const int first = list.front();
+                single.push_back(first);
+                folded[first] = int(std::erase_if(list, [&](int i) { return std::find(group.begin(), group.end(), i) != group.end(); })) - 1;
+            }
         }
         std::sort(single.begin(), single.end());
         numberPads(single);
         docks(single);
 
         std::vector<int> kept;
-        std::map<int, int> folded;
         for (int i : single) {
             // Icons and nameless pieces belong to the clickable thing around them.
             int owner = above(i, [&](const Element& e) { return e.clickable || e.type == Type::Button; });
@@ -705,6 +721,7 @@ struct Judge {
         // Boxes to tick and to fill in are seldom repeated in a menu, commands often are.
         if (const int by = e.type == Type::Button || e.type == Type::SplitButton || e.type == Type::Hyperlink ? menuButton() : -1; by > 0)
             return say(Verdict::Unsure, "Tab did not stop here, but it does at " + describe(all[size_t(by)]) + (all[size_t(by)].framework == "Qt" ? ", which may open a menu" : ", which opens a menu") + " with the same command. Its entries could not be read");
+        if (w.back.end != End::Round && w.back.stuckOn != w.forward.stuckOn) return say(Verdict::Unsure, "Tab made a full round without stopping here, but Shift+Tab did not get past " + describe(all[size_t(w.back.stuckOn)]));
         if (w.unseen) return say(Verdict::Unsure, "Tab did not stop here, but it also went to something that Windows only knows as the window itself, and that may be this");
         say(Verdict::Unreachable, walkText() + " without stopping here, and " + self);
     }

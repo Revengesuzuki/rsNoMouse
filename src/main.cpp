@@ -89,6 +89,9 @@ static bool print(const std::string& text) {
 // Makes an empty file, but only if nothing has that name.
 static bool claim(const std::string& path) {
 #ifdef _WIN32
+    // Windows would go through a link to nothing and make the file behind it.
+    std::error_code e;
+    if (std::filesystem::symlink_status(place(path), e).type() != std::filesystem::file_type::not_found) return false;
     int f = -1;
     if (_wsopen_s(&f, place(path).c_str(), _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _SH_DENYNO, _S_IREAD | _S_IWRITE)) return false;
     _close(f);
