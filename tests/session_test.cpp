@@ -55,7 +55,7 @@ struct Desk {
     bool menu = false;                  // a menu is open
     bool foreign = false;               // and one of another program
     bool starts = true, exists = true;  // the program
-    std::wstring line;                  // what the program was started with
+    std::wstring file, line;                  // what the program was started with
     std::vector<std::vector<WORD>> sent;
     std::vector<screen::Entry> entries;
     std::function<void()> onRead, onText, onTab, onKey, onRights, onLook; // the last one after a look at the front window, once
@@ -182,7 +182,13 @@ void alive() {
 ULONGLONG quietFor() { return silence ? 20000 : 0; }
 
 Program::~Program() = default;
-bool Program::start(const std::wstring& line, std::string& error) {
+std::wstring systemFolder() { return L"S:\\sys tem"; }
+std::wstring findProgram(const std::wstring& name, std::wstring& other) {
+    if (name == L"two.exe") other = L"C:\\elsewhere\\two.exe";
+    return name == L"two.exe" || name == L"none.exe" ? L"" : L"X:\\" + name;
+}
+bool Program::start(const std::wstring& file, const std::wstring& line, std::string& error) {
+    desk.file = file;
     desk.line = line;
     missing_ = !desk.exists;
     if (!desk.starts) error = "the program did not start";
@@ -656,6 +662,20 @@ TEST("the command line and the keys as Windows gets them") {
     walk(o);
     desk.sent.resize(std::min(desk.sent.size(), size_t(12)));
     CHECK(desk.sent == std::vector<std::vector<WORD>>({{VK_CONTROL, 'A'}, {VK_MENU, 'Z'}, {VK_SHIFT, VK_LEFT}, {VK_RIGHT}, {VK_UP}, {VK_DOWN}, {VK_CONTROL, VK_OEM_COMMA}, {VK_F1}, {VK_MENU, VK_SHIFT, WORD(VK_F1 + 11)}, {'0'}, {'9'}, {VK_TAB}}));
+}
+
+TEST("only the file that was found is started") {
+    const auto said = [](std::vector<std::string> command) { start(); try { recordProgram(command, {}); } catch (const std::exception& e) { return std::string(e.what()); } return std::string(); };
+    CHECK(said({"a.exe", "b&c"}) == "" && desk.file == L"X:\\a.exe" && desk.line == L"a.exe b&c");
+    CHECK(said({"none.exe"}) == "cannot find the program none.exe" && desk.line.empty());
+    CHECK(said({"two.exe"}) == "there is a program named two.exe in this folder and another one, C:\\elsewhere\\two.exe. Say which one with its folder, .\\two.exe is the one here" && desk.line.empty());
+    for (const char* name : {"go.bat", "go.CMD"}) {
+        CHECK(said({name, "a", "b c", ""}) == "" && desk.file == L"S:\\sys tem\\cmd.exe");
+        CHECK(desk.line == L"\"S:\\sys tem\\cmd.exe\" /d /s /c \"\"X:\\" + toWide(name) + L"\" a \"b c\" \"\"\"");
+    }
+    for (const char* odd : {"a\"b", "%PATH%", "a&b", "a|b", "a<b", "a>b", "a^b", "a\rb", "a\nb"})
+        CHECK(said({"go.bat", "x", odd}) == std::string("a batch file does not get \"") + odd + "\", because Windows could run a part of it as a command" && desk.line.empty());
+    CHECK(said({"a%b.bat"}).starts_with("a batch file does not get ") && said({"a&b.bat"}) == "");
 }
 
 TEST("everything Windows says about a control arrives") {

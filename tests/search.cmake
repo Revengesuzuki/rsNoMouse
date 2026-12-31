@@ -43,7 +43,7 @@ run(plain 0 -- ./mine good)
 run(plain 3 -- .)
 has("cannot find the program .")
 
-# Windows runs a batch file with cmd.exe, and that name can be borrowed as well.
+# A batch file runs in cmd.exe, and that name can be borrowed as well.
 foreach(folder open tool)
   file(COPY_FILE "${IMPOSTOR}" "${here}/${folder}/cmd.exe")
 endforeach()
@@ -58,3 +58,14 @@ endforeach()
 if(EXISTS "${here}/open/bad.txt")
   message(SEND_ERROR "an argument was run as a command")
 endif()
+
+# Libraries of Windows with a borrowed name in the folder of rsNoMouse. The files here are no libraries at all, so whatever loads one fails.
+file(GLOB names RELATIVE "$ENV{SystemRoot}/System32" "$ENV{SystemRoot}/System32/*.dll")
+list(LENGTH names count)
+if(count LESS 500)
+  message(SEND_ERROR "only ${count} libraries found")
+endif()
+foreach(name IN LISTS names)
+  file(WRITE "${here}/tool/${name}" "no library")
+endforeach()
+run(plain 0 --picture window.png -- ./mine good)

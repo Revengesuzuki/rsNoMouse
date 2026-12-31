@@ -37,7 +37,8 @@ int wmain(int argc, wchar_t** argv) {
     screen::Program program;
     screen::Tree tree;
     std::string error;
-    if (!program.start(line, error) || !tree.open(error)) { std::printf("# %s\n", error.c_str()); return 1; }
+    std::wstring elsewhere;
+    if (!program.start(screen::findProgram(argv[2], elsewhere), line, error) || !tree.open(error)) { std::printf("# %s\n", error.c_str()); return 1; }
     Sleep(DWORD(_wtoi(argv[1])));
     HWND main = program.mainWindow();
     if (!main || !screen::bringToFront(main)) { std::puts("# no window in front"); return 1; }

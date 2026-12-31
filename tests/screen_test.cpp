@@ -746,12 +746,34 @@ TEST("keys go down in order and come up the other way round") {
     for (WORD k : {VK_RIGHT, VK_UP, VK_DOWN}) { desk.keys.clear(); screen::press({k}); CHECK(desk.keys.size() == 2 && desk.keys[0].ki.dwFlags == 1 && desk.keys[1].ki.dwFlags == 3); }
 }
 
+TEST("which file a name stands for") {
+    start();
+    desk.files = {L"C:\\here\\mine.exe", L"C:\\here\\both.exe", L"C:\\here\\bin\\deep.exe", L"C:\\here\\go.bat", L"C:\\here\\bare", L"C:\\here\\my.tool.exe", L"C:\\here\\on.exe",
+                  L"C:\\windows\\system32\\both.exe", L"C:\\windows\\system32\\sys.exe", L"C:\\windows\\win.exe", L"D:\\one\\tool.exe", L"D:\\two\\tool.exe", L"D:\\two\\last.exe", L"\\\\server\\share\\far.exe", L"C:\\windows\\system32\\on"};
+    desk.folders = {L"C:\\here\\bin", L"C:\\here\\folder.exe", L"C:\\here"};
+    desk.path = L".;;bin;\"D:\\one\";D:/two;\\\\server\\share";
+    std::wstring other;
+    const auto at = [&](const wchar_t* name) { const std::wstring f = screen::findProgram(name, other); return f + (other.empty() ? L"" : L"?" + other); };
+    CHECK(at(L"mine") == L"C:\\here\\mine.exe" && at(L"mine.exe") == L"C:\\here\\mine.exe" && at(L"go.bat") == L"C:\\here\\go.bat" && at(L"my.tool") == L"C:\\here\\my.tool.exe" && at(L"bare") == L"C:\\here\\bare");
+    // Two with one name. Nobody but the user knows which is meant.
+    CHECK(at(L"both") == L"?C:\\Windows\\system32\\both.exe" && at(L"BOTH.EXE") == L"?C:\\Windows\\system32\\BOTH.EXE" && at(L"on") == L"?C:\\Windows\\system32\\on");
+    CHECK(at(L".\\both.exe") == L"C:\\here\\both.exe" && at(L"./both") == L"C:\\here\\both.exe" && at(L"bin\\deep") == L"C:\\here\\bin\\deep.exe" && at(L"C:\\Windows\\win.exe") == L"C:\\Windows\\win.exe");
+    CHECK(at(L"sys") == L"C:\\Windows\\system32\\sys.exe" && at(L"win") == L"C:\\Windows\\win.exe" && at(L"tool") == L"D:\\one\\tool.exe" && at(L"last") == L"D:/two\\last.exe");
+    // "." and "bin" in PATH are no places of their own.
+    CHECK(at(L"deep") == L"" && at(L"folder") == L"" && at(L"folder.exe") == L"" && at(L"") == L"" && at(L"bin") == L"" && at(L"none") == L"" && at(L"C:\\none.exe") == L"");
+    // The current folder may stand in PATH as well, that is one program and not two.
+    desk.path = L"c:\\HERE;D:\\one";
+    CHECK(at(L"mine") == L"C:\\here\\mine.exe");
+    desk.path = L"";
+    CHECK(at(L"tool") == L"" && at(L"sys") == L"C:\\Windows\\system32\\sys.exe");
+}
+
 TEST("the program, its windows and its rights") {
     HWND main = start();
     {
         screen::Program p;
         std::string error;
-        CHECK(p.start(L"a.exe \"b c\"", error) && error.empty() && desk.line == L"a.exe \"b c\"" && desk.resumed && !p.missing());
+        CHECK(p.start(L"C:\\a.exe", L"a.exe \"b c\"", error) && error.empty() && desk.line == L"a.exe \"b c\"" && desk.file == L"C:\\a.exe" && desk.resumed && !p.missing());
         HWND big = window(L"Big", nullptr), other = window(L"Other", nullptr), far = window(L"Far", nullptr);
         big->rect = {0, 0, 401, 300};
         far->rect = {3000, 2000, 3300, 2300};
@@ -782,7 +804,7 @@ TEST("the program, its windows and its rights") {
         desk.job = job;
         desk.joins = joins;
         std::string why;
-        { screen::Program p; CHECK(!p.start(L"x", why)); why += p.missing() ? ", missing" : ""; p.stop(); }
+        { screen::Program p; CHECK(!p.start(L"C:\\x", L"x", why)); why += p.missing() ? ", missing" : ""; p.stop(); }
         CHECK(clean() && !desk.resumed);
         return why;
     };
