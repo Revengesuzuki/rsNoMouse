@@ -1,0 +1,21 @@
+name: trial
+on:
+  push:
+    branches: [draft-2.0.0]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build
+      - run: cmake --build build --config Release -j --target rsnomouse planted
+      - run: ./tests/trial.ps1 (Resolve-Path build/Release).Path
+        shell: pwsh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: trial
+          path: trial-out
+          retention-days: 1
