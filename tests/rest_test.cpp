@@ -8,6 +8,7 @@
 #include "check.h"
 #include "window.h"
 
+#include <chrono>
 #include <random>
 #include <stdexcept>
 #include <tuple>
@@ -1416,4 +1417,34 @@ TEST("which findings get a frame") {
     CHECK(framed(im, 1) && framed(im, 5) && framed(im, 6) && !framed(im, 2));
     CHECK(im.pixels[50 * 400 + 23] == 0xFFFFFF);
     CHECK(rep.findings[3].mark == 1 && rep.findings[4].mark == 2 && !rep.findings[0].mark && !rep.findings[2].mark);
+}
+
+TEST("a long text full of control characters takes no time") {
+    // Each of them moved everything behind it, and a million took 23 seconds.
+    Recording r;
+    std::string odd;
+    for (int k = 0; k < 1000000; k++) odd += "\xC2\x85";
+    r.notes = {odd};
+    const auto start = std::chrono::steady_clock::now();
+    const std::string s = textReport(r, Report{});
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+    CHECK(s.find("\n" + std::string(1000000, ' ') + "\n") != std::string::npos);
+}
+
+TEST("what a message repeats from a file") {
+    CHECK(printable("a\x1B[31m\xC2\x9B" "b\n") == "a [31m b " && printable("").empty());
+    const std::string a(298, 'a');
+    CHECK(printable(a + "bc") == a + "bc" && printable(a + "bcd") == a + "bc...");
+    // No half letter at the end.
+    CHECK(printable(a + "b\xC3\xBC") == a + "b..." && printable(a + "\xC3\xBC") == a + "\xC3\xBC" && printable(a + "\xC3\xBC" "b") == a + "\xC3\xBC...");
+}
+
+TEST("JSON behind what is there already") {
+    std::string s = "a";
+    addJson(s, "b\"\n");
+    CHECK(s == "a\"b\\\"\\n\"");
+    // Room for a long text is made once, with some left for what comes after it.
+    const std::string text(1 << 20, 'x');
+    addJson(s, text);
+    CHECK(s.size() == text.size() + 10 && s.capacity() < text.size() * 5 / 4 && s.capacity() > text.size() * 21 / 20);
 }
