@@ -5,7 +5,7 @@ What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). T
 ## State, 31 December 2026
 
 - This repository has been public since 31 December. GitHub Actions is on. A push that touches the code starts the tests on Linux, unless its message has `[skip ci]`. The tests on Windows are started by hand.
-- 3.0.0 is the last release. It has the code of 0.4.4 with another number, which brings 20 projects to one version. 0.4.4 came out a few hours before it, because 0.4.3 can start a program of the same name from the folder of rsNoMouse or the current one.
+- 3.0.1 is the last release, fixes only. 3.0.0 has the code of 0.4.4 with another number, which brings 20 projects to one version. 0.4.4 came out a few hours before it, because 0.4.3 can start a program of the same name from the folder of rsNoMouse or the current one.
 - The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the eight verdicts, one that gets it and one that does not.
 - 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs. On 27 December none was at hand, and GitHub has none left. Since then only `main.cpp`, `json.cpp`, `json.h`, `recording.cpp`, `accept.cpp`, `report.cpp` and `report.h` have changed in `src`. They judge nothing. On 31 December `judge.cpp` changed as well, and nothing could be judged again, because no walk is at hand. A saved walk with a name or an id of more than 4000 bytes is read with a shorter one since 0.4.4.
 - [docs/rules.md](docs/rules.md) names the code and a test for each rule. Whoever changes a rule changes that line too.
@@ -29,7 +29,7 @@ One thing was added to the list after his answer and stays a known limit: a made
 
 ## Tried on Windows on 31 December
 
-The tests ran seventeen times on `windows-latest`, without other programs, the last four times with the Action. The last run, on `main` with the number 3.0.0, passed all 35 and the trial of the Action. 26 of the 35 tests use a planted window and one the window of `docs/action-example`. Eight runs were red, one on purpose, two for a fault that they found, five for mistakes in a test. That covers:
+The tests ran twenty times on `windows-latest`, without other programs, the last seven times with the Action. The last run, on `503f442`, the code of 3.0.1, passed all 35, the two new scripts and the trial of the Action. 26 of the 35 tests use a planted window and one the window of `docs/action-example`. Nine runs were red, one on purpose, two for a fault that they found, and six for mistakes in a test. One more was stopped, because a new test took too long. That covers:
 
 - a second `--leave` key after another window came up (`minimizer`)
 - the four newest windows: `letters`, `clock`, `closing` and `palette`
@@ -37,7 +37,9 @@ The tests ran seventeen times on `windows-latest`, without other programs, the l
 - a missing program as exit code 3, and the new list in the place of the old one, through `files`
 - which program starts when only its name is given, batch files, and libraries with a borrowed name, through `search`
 - a control that keeps Tab after the only other one had the focus (`couple`), a radio group that Tab leaves out next to one that it enters (`faults`), and several runs that add to one list at the same moment
-- the Action from inside this repository: four calls with the results 1, 0, 0 and 3, its picture, its report and the empty output
+- what a run leaves behind (`tests/harmless.ps1`): files, settings, keys, libraries, programs and connections, also when another window takes the front and when the run is ended while a key is down
+- the build step of the Action next to 667 programs and 3432 libraries with borrowed names (`tests/calling.ps1`)
+- the Action from inside this repository: five calls with the results 1, 0, 0, 3 and 0, the last with arguments that PowerShell could take for commands, its picture, its report and the empty output
 - the build with Visual Studio, and `options.cmake`, `files.cmake`, `action.cmake` and `measure.cmake`
 - the package on a second machine that has no source and no build of it, with the commands of the README: the picture, the list, a saved walk, `--dismiss`, `--leave`, `--open`, `--wait` and the wrong inputs
 
@@ -49,7 +51,7 @@ The tests ran seventeen times on `windows-latest`, without other programs, the l
 
 ## Next
 
-1. No new features, only fixes, until 7 January. After a fault in the code two more full checks come before the next release.
+1. Nothing is planned. The work on this project ended with 3.0.1. If a fault turns up later: a failing test first, then the fix, then the tests on both systems.
 2. After a change in how `src` judges, the saved walks have to be judged again, if they turn up. 257 of them were handed to the owner as a file on 26 December.
 3. If the owner agrees: the small run, the measurement, and the six walks that rules 44, 45, 47 and 49 are for. After the measurement the rule for boxes with a unit in their name, chosen in the history under "A key in brackets, or a unit".
 4. Runs on Windows take less than ten minutes. The standard machines of GitHub [cost nothing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) in a public repository, larger ones do, so only `windows-latest` and `ubuntu-latest` are used.
