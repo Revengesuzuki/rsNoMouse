@@ -31,7 +31,9 @@ One thing was added to the list after his answer and stays a known limit: a made
 
 ## Tried on Windows on 31 December
 
-Run 56 of `windows`, on `e4ea2a4`, the draft of 3.0.0 after the first full check, passed all 42 tests, `tests/harmless.ps1` with `--path` in it, `tests/signs.ps1`, `tests/calling.ps1`, the Action and the package. The same code passed on Linux.
+Run 57 of `windows`, on `92d5b9b`, the draft of 3.0.0 with the correction in `src/keys.cpp`, passed all 42 tests, the same three scripts as run 56, the Action and the package. The same code passed on Linux.
+
+Run 56, on `e4ea2a4`, the draft of 3.0.0 after the first full check, passed all 42 tests, `tests/harmless.ps1` with `--path` in it, `tests/signs.ps1`, `tests/calling.ps1`, the Action and the package. The same code passed on Linux.
 
 Run 55, on `73b8d0c`, the draft of 3.0.0, passed all 42 tests, the same three scripts, the Action and the package. `tests/harmless.ps1` did not use `--path` yet.
 
@@ -78,9 +80,8 @@ It works in the draft `draft-3.0.0`: the result `out of order`, `--path` with th
 What is left before the release:
 
 1. A trial with walks of real programs. The rule has only seen the dialog files of Windows, nine dialogs that were walked, and planted windows. The saved walks of programs are kept outside this repository, 257 of the 371 could be saved, and they were not at hand on 31 December. With them it needs no Windows: judge each with `--replay` and `--path`, look at every `out of order`, and put the count of right and wrong ones into the README, without a name. Without that there is no 3.0.0.
-2. Two full checks in a row that find nothing. The second one found a fault in `src/keys.cpp`, see the history, so the count stands at zero.
-3. A run on Windows with the corrected code.
-4. The date in the changelog, the merge, the package with its SHA-256, the release, and the example repository with `docs/action-example`.
+2. Two full checks in a row that find nothing. The second one found a fault in `src/keys.cpp`, see the history, so the count stands at zero. `judge`, `order`, `walk`, `plan`, `picture`, `report` and `main` have been read since then with nothing found. For the first of the two checks `recording`, `json`, `keys`, `accept`, the headers, both files in `win`, `action.yml`, the workflows, the scripts, the README, the changelog and the documents are left.
+3. The date in the changelog, the merge, the package with its SHA-256, the release, and the example repository with `docs/action-example`.
 
 40000 made-up windows with random rows, columns and groups went through `findJumps` as well, some with one or two stops moved. No row by row or column by column order got a finding, every finding fits what the README says about it, and a window that is moved as a whole gives the same.
 
