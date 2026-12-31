@@ -261,6 +261,11 @@ TEST("a group that Tab leaves and comes back to") {
     CHECK(h.odd() == "Shade");
     h[5].rect.x = 1;
     CHECK(h.odd().empty());
+    // The frame of a group that belongs to another page and is hidden here. Nobody sees that Tab leaves it.
+    w.order = {1, 3, 4, 5, 6, 7};
+    CHECK(w.odd() == "Green");
+    w[2].offscreen = true;
+    CHECK(w.odd().empty());
     // Two pieces of the same size: nobody can say which one is wrong.
     Boxes v;
     v.group("Colors", {10, 60, 320, 100});
