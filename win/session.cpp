@@ -268,7 +268,9 @@ private:
         GUITHREADINFO g{};
         g.cbSize = sizeof g;
         if (const DWORD thread = GetWindowThreadProcessId(window_, nullptr); thread && GetGUIThreadInfo(thread, &g) && g.hwndCaret) shown_.insert(here);
-        const bool one = !shown_.count(here), other = !shown_.count(there);
+        // On the way back only those that showed nothing on the way there.
+        const bool back = s.key == Key::ShiftTab;
+        const bool one = !shown_.count(here) && (!back || plain_.count(here)), other = !shown_.count(there) && (!back || plain_.count(there));
         if (!one && !other) return 0;
         const auto to = spot(s);
         if (!to || to->holds(from) || from.holds(*to)) return 0;
@@ -277,7 +279,11 @@ private:
         int came = 0, went = 0;
         // A frame may fade in, and a cursor that the program draws by itself blinks. So nothing is believed only after a while.
         for (DWORD wait : {0, 200, 400, 600}) {
-            if (wait && spent_ + (GetTickCount64() - begin) > 40000) return GetTickCount64() - begin;
+            if (wait && spent_[back] + (GetTickCount64() - begin) > 30000) {
+                if (!hurried_) r_.notes.push_back("Many controls here do not show that they have the focus. Only the first of them were looked at.");
+                hurried_ = true;
+                return GetTickCount64() - begin;
+            }
             screen::alive();
             if (wait) Sleep(wait);
             const screen::Shot now = screen::shoot(window_);
@@ -288,10 +294,11 @@ private:
         }
         if (one) s.came = came;
         if (other) s.went = went;
-        if (came) shown_.insert(here);
-        if (went) shown_.insert(there);
-        spent_ += GetTickCount64() - begin;
-        return GetTickCount64() - begin;
+        if (one) (came ? shown_ : plain_).insert(here);
+        if (other) (went ? shown_ : plain_).insert(there);
+        const ULONGLONG took = GetTickCount64() - begin;
+        spent_[back] += took;
+        return took;
     }
 
     static void send(const Chord& c) {
@@ -304,6 +311,7 @@ private:
     std::string restart(bool other = false) {
         r_.steps.clear();
         shown_.clear();
+        plain_.clear();
         std::string e = readTree();
         if (!IsWindow(window_)) return gone;
         if (!e.empty()) return e;
@@ -506,8 +514,9 @@ private:
     screen::Tree tree_;
     std::vector<screen::Node> nodes_;
     HWND window_ = nullptr;
-    std::set<int> shown_;            // controls that have shown the focus already
-    ULONGLONG spent_ = 0;            // on extra looks at those that did not
+    std::set<int> shown_, plain_;    // controls that have shown the focus already, and those that had it and did not
+    ULONGLONG spent_[2] = {};        // on looks at them, with Tab and with Shift+Tab
+    bool hurried_ = false;           // there was no time for all of them
     bool quiet_ = false; // the window does not change by itself
 };
 
