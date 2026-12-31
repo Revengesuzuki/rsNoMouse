@@ -88,7 +88,7 @@ In the menu, but not in this plan. Three dots mostly mean a window:
 ```
 
 - `open`, `dismiss`, `leave` and `wait` do what the options do. `arguments` is a list that comes behind the arguments of the command line, for example to open another file.
-- `title` is what the title has to be, and `*` stands for any text. With another title the window is `not checked`. If the keys changed nothing and you would get the main window a second time, that is `not checked` too.
+- `title` is what the title has to be, and `*` stands for any text. With another title the window is `not checked`. If the keys changed nothing and you would get the main window a second time, that is `not checked` too. For that the main window has to be in the file, as in the first line above.
 - The list of menu entries needs a menu bar of Windows itself, like the other keys that rsNoMouse reads. No entry is tried out.
 - The exit code is 1 if any window has a fault, and 2 if there is none but a window was not checked. One list of accepted findings serves all windows.
 - `--record walk.json` saves one walk for each window, and `--windows windows.json --replay walk.json` judges them again.
@@ -221,7 +221,7 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 - Focus that gets lost after a button was pressed is not found.
 - A dialog that is open next to the window is named, but not walked.
 - A window that only a click or Enter opens cannot stand in a file for `--windows`, because rsNoMouse sends neither. Its walk needs a key, a menu entry with a letter, or an argument of the program.
-- If a program hangs so badly that it cannot be left after 30 seconds, the windows behind it in the file are `not checked`.
+- If a program hangs so badly that it cannot be left after 35 seconds, the windows behind it in the file are `not checked`.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.
 - A saved walk that somebody made up can keep `--replay` busy for minutes. One of 24 MB, with 6000 controls whose names all have 4000 bytes, took 150 seconds. No program with such names is known.
 - Not tried: Windows 10, Windows on ARM, high contrast, several screens, right-to-left windows.
