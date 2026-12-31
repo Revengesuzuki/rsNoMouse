@@ -14,6 +14,7 @@ run(1 "::error title=rsNoMouse%3A unreachable::Button \"Forgotten\"" -- "${WINDO
 if(NOT EXISTS "${here}/window.png")
   message(SEND_ERROR "no picture")
 endif()
+run(1 "::error title=rsNoMouse%3A no focus sign::Button \"Export\"" -- "${WINDOW}" plain)
 run(0 "no new fault, 1 accepted" --accept "${SOURCE}/docs/action-example/accepted.json" -- "${WINDOW}" faults)
 run(3 "cannot find the program" -- Missing.exe)
 run(1 "    main    no fault found\n    faults  1 fault\n" --windows "${SOURCE}/docs/action-example/windows.json" -- "${WINDOW}")

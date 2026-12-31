@@ -116,8 +116,7 @@ std::string textReport(const Recording& r, const Report& rep) {
         quiet = true;
     }
     s += "\n";
-    int faults = rep.count(Verdict::Unreachable) + rep.count(Verdict::Trap) + rep.count(Verdict::NoName);
-    if (faults) s += std::to_string(rep.count(Verdict::Unreachable)) + " unreachable, " + std::to_string(rep.count(Verdict::Trap)) + " trap, " + std::to_string(rep.count(Verdict::NoName)) + " without a name";
+    if (rep.faults()) s += std::to_string(rep.count(Verdict::Unreachable)) + " unreachable, " + std::to_string(rep.count(Verdict::Trap)) + " trap, " + std::to_string(rep.count(Verdict::NoName)) + " without a name" + (rep.count(Verdict::NoSign) ? ", " + std::to_string(rep.count(Verdict::NoSign)) + " without a focus sign" : "");
     else s += rep.exitCode() == 2 ? "could not check everything" : rep.count(Verdict::Accepted) ? "no new fault" : "no fault found";
     if (int n = rep.count(Verdict::Accepted)) s += ", " + std::to_string(n) + " accepted";
     s += "; " + std::to_string(rep.count(Verdict::Unsure)) + " unsure. ";
@@ -182,7 +181,7 @@ std::string planSummary(const std::vector<std::string>& names, const std::vector
     size_t wide = 0;
     for (const std::string& n : names) wide = std::max(wide, n.size());
     for (size_t i = 0; i < reps.size(); i++) {
-        const int faults = reps[i].count(Verdict::Unreachable) + reps[i].count(Verdict::Trap) + reps[i].count(Verdict::NoName);
+        const int faults = reps[i].faults();
         s += "    " + names[i] + std::string(wide - names[i].size() + 2, ' ');
         if (faults) s += std::to_string(faults) + (faults == 1 ? " fault" : " faults");
         s += reps[i].exitCode() == 0 ? reps[i].count(Verdict::Accepted) ? "no new fault" : "no fault found" : !reps[i].complete || reps[i].count(Verdict::NotChecked) ? faults ? ", not checked to the end" : "not checked" : "";

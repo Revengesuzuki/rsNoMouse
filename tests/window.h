@@ -18,6 +18,8 @@ struct FakeWindow {
     std::set<int> silentUia;                      // UI Automation says nothing about the focus here
     std::map<int, int> win32Says;                 // Win32 names another control
     std::map<int, int> jump, jumpBack;            // Tab or Shift+Tab goes here instead
+    bool watched = false;                         // the pictures before and after each key were compared
+    std::set<int> plain;                          // nothing shows the focus here
     int now = -1, menuAt = -1, awayAt = -1, strangeAt = -1;
 
     explicit FakeWindow(std::string title = "Settings") {
@@ -45,6 +47,12 @@ struct FakeWindow {
     int dead(nomouse::Type t, std::string name, int parent = 0) { int i = add(t, std::move(name), parent); r.elements[i].focusable = false; return i; }
     nomouse::Element& operator[](int i) { return r.elements[size_t(i)]; }
 
+    // Something is drawn on every control, and the pictures before and after each key are compared.
+    void paint() {
+        r.picture = {0, 0, 125, 100, std::vector<bool>(12500)};
+        for (size_t i = 0; i < r.picture.busy.size(); i++) for (size_t k = 1; k < r.elements.size(); k++) if (r.elements[k].rect.touches({int(i) % 125 * 8, int(i) / 125 * 8, 8, 8})) r.picture.busy[i] = true;
+        watched = true;
+    }
     nomouse::Step see(nomouse::Key k) const {
         nomouse::Step s;
         s.key = k;
@@ -84,6 +92,10 @@ struct FakeWindow {
             if (now == before && now >= 0) s.typed = types.count(now) && k == Key::Tab ? 1 : 0;
             if (now == before && moves) s.drawn = true;
             int count = int(r.steps.size());
+            if (watched && count > 0 && now != before && now > 0 && before > 0) {
+                s.came = plain.count(now) ? 0 : 9;
+                s.went = plain.count(before) ? 0 : 9;
+            }
             s.menu = count == menuAt;
             s.away = count == awayAt;
             s.strange = count == strangeAt;

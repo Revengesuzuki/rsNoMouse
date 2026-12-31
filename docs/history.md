@@ -915,3 +915,34 @@ Run 52 on Windows passed all 37 tests with this code, `tests/harmless.ps1` and `
 **What was not tried:** `--windows` with a real program, with a program that allows only one copy of itself, and a program on Windows that cannot be left even by ending it.
 
 **1.0.0** was merged and released the same afternoon. The package is the one that run 52 had built. The Action was then tried from [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example) by its name and version, with a new step for two windows. All five steps gave what was expected at the first try.
+
+## A focus that nobody sees. 2.0.0, 31 December, evening
+
+**Why this feature.** Tab reaching a button is half of what somebody without a mouse needs. The other half is to see where he is, and until now rsNoMouse called a window fine in which nobody can.
+
+**First the pictures.** Before any rule was written, a trial on `windows-latest` counted in three runs how many pixels change when the focus comes and when it goes:
+
+| Window | Controls that show the focus | Made without a sign |
+|---|---|---|
+| Win32 without styles, 12 controls that show it | 37 to 4494 pixels | 0, all four |
+| Win32 with styles, 15 | 31 to 4494 | 0, all four |
+| Windows Forms, 9 | 59 to 659 | none in it |
+| a web page in two browsers | 140 and more | 0 on the way there for one of four, never on both ways |
+
+The three runs agreed. An empty list of Windows gave 0 as well, so lists are left out. WPF did not start in this trial because of a mistake in its script. In the second one it gave 69 to 844 pixels for seven controls and 0 for two: a button with a template of its own, and an ordinary button whose `FocusVisualStyle` was set to nothing. The second one was not expected, and the picture shows that it is right.
+
+On web pages the browser shows the address of a link in a corner. That is a change for the link and for whatever comes next to it, so nothing is found there. The README says so.
+
+**Decisions on the way:**
+
+- One changed pixel anywhere is a sign. That misses weak ones, but a wrong alarm would cost more.
+- The place of the other control is left out with six pixels around it, because its frame comes or goes at the same moment. What is that far from one control and close to the other counts for both.
+- If nothing in a window ever changes, the pictures may be at fault. That is one doubt and no fault.
+- On the way back only the controls are looked at again that showed nothing on the way there. The looks end after 30 seconds in each direction, or a window with a hundred such buttons would take five minutes.
+- It is a fault by default. A build that passed can fail with 2.0.0, and that is what a new main number is for.
+
+**The check of the finished code.** 37 changes were made to it, one at a time. The tests did not notice ten. Four were real gaps: the first key, a control inside another one, a second look at controls that had shown the focus, and another window with controls under the same numbers. They have tests now. The others change nothing that a report says, except that a Ctrl+Tab would count as Tab. A made-up walk with a picture of 16 million empty cells and 300 buttons as large as the window takes seven seconds. Before the correction every button read all cells, wherever it was. 3000 damaged walks with random numbers in the new fields gave no crash with the address checks.
+
+**Run 53 on Windows** passed all 40 tests, the harm test, Windows Forms and WPF, the Action and the package on a second machine. In the harm test the four named files were new, nothing in the home and the temporary folder changed, and five of 1579853 entries in the registry did, all five without rsNoMouse as well.
+
+**What was not tried:** a real program, Qt, GTK, Delphi, WinUI, high contrast, and windows that are drawn by the graphics card.

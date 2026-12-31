@@ -8,6 +8,7 @@
 #include "fake/desk.h"
 
 #include <memory>
+#include <set>
 #include <thread>
 
 using namespace nomouse;
@@ -33,6 +34,7 @@ struct Page {
     HWND window = nullptr;
     Thing* keeps = nullptr;             // does not let Tab go
     int tabs = 0;
+    std::set<std::wstring> plain;       // names of controls that do not show the focus
     std::function<void()> after;        // what the program does when the focus has moved
 };
 Page page;
@@ -60,7 +62,12 @@ Thing* put(CONTROLTYPEID type, std::wstring name, Thing* parent, LONG x, LONG y,
 Thing* open(bool faulty) {
     page = {};
     page.window = start();
-    desk.pixel = [](int, int) { return DWORD(0); };
+    // The control with the focus has a frame.
+    desk.pixel = [](int x, int y) {
+        if (!desk.focus || page.plain.count(desk.focus->name)) return DWORD(0);
+        const RECT& f = desk.focus->rect;
+        return DWORD(x >= f.left && x < f.right && y >= f.top && y < f.bottom && (x == f.left || y == f.top || x == f.right - 1 || y == f.bottom - 1) ? 0xFFFFFF : 0);
+    };
     desk.onInput = [](const INPUT* in, UINT n) {
         const auto has = [&](WORD k) { return std::any_of(in, in + n, [&](const INPUT& i) { return i.ki.wVk == k && !(i.ki.dwFlags & KEYEVENTF_KEYUP); }); };
         if (has(VK_TAB) && !has(VK_CONTROL)) tab(has(VK_SHIFT));
@@ -316,5 +323,20 @@ TEST("a program with higher rights") {
         const Run run = walk();
         CHECK(says(run, faulty ? 2 : 0, faulty ? "not checked Program program.exe\n" : "") && desk.keys.empty() == faulty);
         CHECK(!faulty || run.r.problem.find("higher rights") != std::string::npos);
+    }
+}
+
+TEST("a button that does not show the focus") {
+    for (bool faulty : {false, true}) {
+        Thing* top = open(false);
+        put(button, L"Reset", top, 10, 60);
+        put(button, L"Last", top, 10, 270);
+        // Something is drawn on every button.
+        desk.pixel = [frame = desk.pixel](int x, int y) {
+            for (Thing* k : page.window->thing->kids) if (y == k->rect.top + 10 && x > k->rect.left + 10 && x < k->rect.left + 30 && x % 3) return DWORD(0xFFFFFF);
+            return frame(x, y);
+        };
+        if (faulty) page.plain = {L"Reset"};
+        CHECK(says(walk(), faulty, faulty ? "no focus sign Button \"Reset\"\n" : ""));
     }
 }

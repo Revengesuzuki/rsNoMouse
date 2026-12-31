@@ -9,6 +9,7 @@ rsNoMouse opens a window of a Windows program, walks it with Tab and Shift+Tab, 
 | unreachable | Tab and Shift+Tab finished a full round and never got there, and the control says it is no Tab stop or cannot take focus. If Shift+Tab gets stuck on its way round, the control is "unsure" | 1 |
 | trap | Tab, Shift+Tab and Ctrl+Tab all leave focus in place while other controls wait, Tab typed nothing, and the place is a known kind of control | 1 |
 | no name | got focus, but has an empty name and no help text or text inside | 1 |
+| no focus sign | a button, check box, radio button, link, slider or combo box had the focus, and nothing in the window changed when it came and when it went, with Tab and with Shift+Tab | 1 |
 | unsure | only one piece of evidence, or a likely other way | 0, listed. 2 if Tab stays in that control, because the walk ends there |
 | other key | not reached by Tab, but an access key or shortcut is declared, a menu entry sends the same command, or Enter or Esc does it in a dialog; the key was not tried. Also an editor that keeps Tab and lets it go after the keys of `--leave`, and those were pressed | 0, listed |
 | arrow keys | member of a toolbar, tab strip, list or dialog group; arrows were not tried. If Tab stops at one button of a radio group, the others count as reached and are not listed. Where the arrow keys of a dialog are known (rule 19), they tell its groups apart, otherwise everything with the same parent is one group. A group without a stop gets one line | 0, listed |
@@ -77,6 +78,10 @@ A run with any "not checked" window never prints that it passed. If a run has bo
 54. WPF gives the focus to the entries of a list and not to the list, so an empty one is no control. The arrow of a narrow Qt toolbar is none either.
 55. The text in a combo box is its value and no name. A box with nothing but a value stays "unsure", and if it has a help text, the report names that instead.
 56. There are limits, and behind each of them the window is "not checked": 5000 elements, 1000 children of one element, 60 levels, 15 seconds for reading the list, 600 keys, 90 seconds for the walk, 20 seconds in which the program answers nothing.
+57. The picture before a key and the one after it are compared pixel by pixel. For the control that got the focus everything counts that changed, apart from the place of the control before it and six pixels around that. For the one that lost it, the other way round. What lies up to four pixels from a control always counts for it. The first key is left out, because Windows shows its frames only from then on.
+58. If nothing changed, three more looks follow within 1.2 seconds. A text cursor of Windows is a sign by itself. Nothing is measured in a window that moves, for a control that is covered or not fully in the window, and for two controls of which one lies in the other.
+59. "No focus sign" needs a zero from coming and one from going, one with Tab and one with Shift+Tab, and no change at any time. If nothing is drawn in the place of the control, or if no control in the window ever showed a change, it is "unsure".
+60. After 30 seconds of such looks in one direction the rest of the controls is not measured, and a note says so. The 90 seconds of rule 56 grow by the time of the looks.
 
 ## Safety
 

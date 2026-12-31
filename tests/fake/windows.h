@@ -15,7 +15,7 @@ using HANDLE = void*;
 struct HWND__;
 using HWND = HWND__*;
 struct RECT { LONG left, top, right, bottom; };
-struct GUITHREADINFO { DWORD cbSize, flags; HWND hwndFocus; };
+struct GUITHREADINFO { DWORD cbSize, flags; HWND hwndCaret = nullptr, hwndFocus; };
 
 enum : DWORD { GUI_INMENUMODE = 4, GUI_POPUPMENUMODE = 16, COINIT_MULTITHREADED = 0 };
 enum : UINT { CP_UTF8 = 65001 };

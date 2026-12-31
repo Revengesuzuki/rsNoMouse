@@ -190,6 +190,7 @@ struct Element final : Counted<IUIAutomationElement> {
     HRESULT get_CachedAcceleratorKey(BSTR* s) override { return give(UIA_AcceleratorKeyPropertyId, s, t->shortcut); }
     HRESULT get_CachedHelpText(BSTR* s) override { return give(UIA_HelpTextPropertyId, s, t->help); }
     HRESULT get_CachedControlType(CONTROLTYPEID* x) override { return give(UIA_ControlTypePropertyId, x, t->type); }
+    HRESULT get_CurrentBoundingRectangle(RECT* r) override { return give(UIA_BoundingRectanglePropertyId, r, t->rect); }
     HRESULT get_CachedBoundingRectangle(RECT* r) override { return give(UIA_BoundingRectanglePropertyId, r, t->rect); }
     HRESULT get_CachedIsEnabled(BOOL* b) override { return give(UIA_IsEnabledPropertyId, b, t->enabled); }
     HRESULT get_CachedIsOffscreen(BOOL* b) override { return give(UIA_IsOffscreenPropertyId, b, t->offscreen); }

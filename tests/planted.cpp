@@ -25,6 +25,9 @@
 // "planted palette" has a small window that belongs to it and one that does not. If somebody asks the second one for its keys, the title changes.
 // "planted opener" has a second window that Ctrl+E opens, with a button that Tab leaves out.
 // "planted couple" has two controls. The walk starts on the first, and the second never lets go.
+// "planted signs" has controls of Windows that show the focus, and some that draw themselves. "Nothing" and "Nothing too" do not show it.
+// "planted styled" is the same with the controls that Windows has had since XP.
+// "planted blind" has three buttons, and none of them shows it.
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -34,6 +37,7 @@
 #include <oleacc.h>
 #include <uiautomation.h>
 #include <cwchar>
+#include <initializer_list>
 
 static WNDPROC edit;
 static LRESULT CALLBACK swallow(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -206,8 +210,41 @@ static bool drawnWindow(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& answer) {
     }
     return false;
 }
+// Buttons that draw themselves. The first letter says how they show the focus.
+static WNDPROC button;
+static bool late = false;
+static LRESULT CALLBACK sign(HWND h, UINT m, WPARAM w, LPARAM l) {
+    const wchar_t kind = wchar_t(GetWindowLongPtrW(h, GWLP_USERDATA));
+    if (m == WM_SETFOCUS && kind == L'S') SetTimer(h, 9, 500, nullptr);
+    if (m == WM_TIMER && w == 9) { KillTimer(h, 9); late = GetFocus() == h; InvalidateRect(h, nullptr, FALSE); return 0; }
+    if (m == WM_KILLFOCUS && kind == L'S') { late = false; InvalidateRect(h, nullptr, FALSE); }
+    if ((m == WM_SETFOCUS || m == WM_KILLFOCUS) && kind == L'O') {
+        RECT r;
+        GetWindowRect(h, &r);
+        MapWindowPoints(nullptr, GetParent(h), reinterpret_cast<POINT*>(&r), 2);
+        InflateRect(&r, 3, 3);
+        if (m == WM_KILLFOCUS) InvalidateRect(GetParent(h), &r, TRUE);
+        else { HDC d = GetDC(GetParent(h)); FrameRect(d, &r, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH))); ReleaseDC(GetParent(h), d); }
+    }
+    return CallWindowProcW(button, h, m, w, l);
+}
+static void drawButton(const DRAWITEMSTRUCT& i) {
+    const wchar_t kind = wchar_t(GetWindowLongPtrW(i.hwndItem, GWLP_USERDATA));
+    const bool on = (i.itemState & ODS_FOCUS) != 0;
+    RECT r = i.rcItem;
+    HBRUSH back = CreateSolidBrush(kind == L'C' && on ? RGB(0, 90, 200) : kind == L'W' && on ? RGB(200, 210, 221) : RGB(200, 210, 220));
+    FillRect(i.hDC, &r, back);
+    DeleteObject(back);
+    wchar_t text[40];
+    GetWindowTextW(i.hwndItem, text, 40);
+    SetBkMode(i.hDC, TRANSPARENT);
+    DrawTextW(i.hDC, text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    InflateRect(&r, -3, -3);
+    if ((kind == L'F' && on) || (kind == L'S' && late)) DrawFocusRect(i.hDC, &r);
+}
 static LRESULT CALLBACK window(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (LRESULT answer; proxied && drawnWindow(h, m, w, l, answer)) return answer;
+    if (m == WM_DRAWITEM) { drawButton(*reinterpret_cast<const DRAWITEMSTRUCT*>(l)); return TRUE; }
     if (m == WM_TIMER) Sleep(INFINITE);
     if (m == WM_ACTIVATE && asleep && tabs > 0 && LOWORD(w) != WA_INACTIVE) { asleep = false; SetFocus(firstControl); return 0; }
     if (m == WM_DESTROY && !(GetWindowLongPtrW(h, GWL_STYLE) & WS_CHILD)) { PostQuitMessage(0); return 0; }
@@ -248,6 +285,82 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR args, int) {
     auto add = [&](const wchar_t* kind, const wchar_t* text, DWORD style, int x, int y, int w = 140, int h = 26) {
         return CreateWindowW(kind, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, top, nullptr, app, nullptr);
     };
+    const bool styled = wcsstr(args, L"styled"), signs = styled || wcsstr(args, L"signs");
+    if (signs || wcsstr(args, L"blind")) {
+        SetWindowPos(top, nullptr, 40, 20, 800, 640, SWP_NOZORDER);
+        HFONT font = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+        auto own = [&](const wchar_t* text, wchar_t kind, int x, int y) {
+            HWND b = add(L"BUTTON", text, WS_TABSTOP | WS_GROUP | BS_OWNERDRAW, x, y, 150, 30);
+            SetWindowLongPtrW(b, GWLP_USERDATA, kind);
+            button = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(b, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(sign)));
+            return b;
+        };
+        HWND start = nullptr;
+        if (!signs) {
+            start = own(L"One", L'N', 20, 20);
+            own(L"Two", L'N', 20, 80);
+            own(L"Three", L'N', 20, 140);
+        } else {
+            INITCOMMONCONTROLSEX all{sizeof all, ICC_WIN95_CLASSES | ICC_DATE_CLASSES | ICC_LINK_CLASS | ICC_STANDARD_CLASSES};
+            if (styled) {
+                // The controls as nearly every program has them today. Windows' own shell carries the text that asks for them.
+                wchar_t shell[MAX_PATH];
+                GetSystemDirectoryW(shell, MAX_PATH - 20);
+                wcscat(shell, L"\\shell32.dll");
+                ACTCTXW a{};
+                a.cbSize = sizeof a;
+                a.dwFlags = ACTCTX_FLAG_RESOURCE_NAME_VALID;
+                a.lpSource = shell;
+                a.lpResourceName = MAKEINTRESOURCEW(124);
+                ULONG_PTR cookie = 0;
+                const HANDLE context = CreateActCtxW(&a);
+                if (context == INVALID_HANDLE_VALUE || !ActivateActCtx(context, &cookie)) return 1;
+                const HMODULE library = LoadLibraryW(L"comctl32.dll");
+                reinterpret_cast<decltype(&InitCommonControlsEx)>(reinterpret_cast<void*>(GetProcAddress(library, "InitCommonControlsEx")))(&all);
+            } else InitCommonControlsEx(&all);
+            start = add(L"BUTTON", L"Push", WS_TABSTOP | WS_GROUP, 20, 20);
+            add(L"BUTTON", L"Tick", WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX, 20, 60);
+            add(L"BUTTON", L"Radio", WS_TABSTOP | WS_GROUP | BS_AUTORADIOBUTTON, 20, 100);
+            add(L"BUTTON", L"Flat", WS_TABSTOP | WS_GROUP | BS_FLAT, 20, 140);
+            add(L"BUTTON", L"Like a button", WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX | BS_PUSHLIKE, 20, 180);
+            if (styled) add(L"BUTTON", L"Command", WS_TABSTOP | WS_GROUP | 0x0EL, 20, 220, 200, 50);
+            if (styled) add(L"BUTTON", L"Split", WS_TABSTOP | WS_GROUP | 0x0CL, 20, 290);
+            add(L"EDIT", L"text", WS_TABSTOP | WS_BORDER | WS_GROUP, 20, 340);
+            HWND list = add(L"LISTBOX", L"", WS_TABSTOP | WS_BORDER | WS_GROUP, 20, 380, 140, 60);
+            HWND combo = add(L"COMBOBOX", L"", WS_TABSTOP | WS_GROUP | CBS_DROPDOWNLIST, 20, 460, 140, 200);
+            for (const wchar_t* t : {L"one", L"two"}) { SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(t)); SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(t)); }
+            SendMessageW(combo, CB_SETCURSEL, 0, 0);
+            add(WC_LINK, L"<a>Link</a>", WS_TABSTOP | WS_GROUP, 260, 20);
+            add(TRACKBAR_CLASSW, L"", WS_TABSTOP | WS_GROUP, 260, 60, 160, 30);
+            HWND tab = add(WC_TABCONTROLW, L"", WS_TABSTOP | WS_GROUP, 260, 110, 200, 60);
+            HWND rows = add(WC_LISTVIEWW, L"", WS_TABSTOP | WS_GROUP | WS_BORDER | LVS_LIST, 260, 190, 200, 60);
+            HWND tree = add(WC_TREEVIEWW, L"", WS_TABSTOP | WS_GROUP | WS_BORDER, 260, 270, 200, 60);
+            for (int i = 0; i < 2; i++) {
+                wchar_t t[] = L"item 1";
+                t[5] = wchar_t(L'1' + i);
+                TCITEMW a{}; a.mask = TCIF_TEXT; a.pszText = t; SendMessageW(tab, TCM_INSERTITEMW, WPARAM(i), reinterpret_cast<LPARAM>(&a));
+                LVITEMW b{}; b.mask = LVIF_TEXT; b.iItem = i; b.pszText = t; SendMessageW(rows, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&b));
+                TVINSERTSTRUCTW v{}; v.hInsertAfter = TVI_LAST; v.item.mask = TVIF_TEXT; v.item.pszText = t; SendMessageW(tree, TVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&v));
+            }
+            add(DATETIMEPICK_CLASSW, L"", WS_TABSTOP | WS_GROUP, 260, 350, 160, 26);
+            add(WC_LISTVIEWW, L"", WS_TABSTOP | WS_GROUP | WS_BORDER | LVS_LIST, 260, 400, 200, 40);
+            add(L"LISTBOX", L"", WS_TABSTOP | WS_GROUP | WS_BORDER, 260, 460, 200, 40);
+            own(L"Frame", L'F', 520, 20);
+            own(L"Nothing", L'N', 520, 80);
+            own(L"Color", L'C', 520, 140);
+            own(L"Nothing too", L'N', 520, 200);
+            own(L"Outside", L'O', 520, 260);
+            own(L"Slow", L'S', 520, 320);
+            own(L"Weak", L'W', 520, 380);
+            own(L"Nothing again", L'N', 520, 440);
+            own(L"Close by", L'N', 520, 474);
+        }
+        for (HWND h = GetWindow(top, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT)) SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+        SetFocus(start);
+        MSG m;
+        while (GetMessageW(&m, nullptr, 0, 0) > 0) if (!IsDialogMessageW(top, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
+        return 0;
+    }
     const bool commands = wcsstr(args, L"commands");
     if (commands) {
         HMENU bar = CreateMenu(), menu = CreatePopupMenu(), more = CreatePopupMenu();

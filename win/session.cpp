@@ -12,6 +12,7 @@
 #include <chrono>
 #include <future>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -174,7 +175,7 @@ public:
 
         r_.leave = o_.leaveText;
         bool again = false, recalled = false, woken = false;
-        const ULONGLONG end = GetTickCount64() + 90000;
+        ULONGLONG end = GetTickCount64() + 90000;
         screen::Shot before = screen::shoot(window_);
         quiet_ = holdsStill(before);
         fillPicture(before);
@@ -205,15 +206,18 @@ public:
             }
             if (GetTickCount64() > end) { r_.cut = "the walk took longer than 90 seconds"; return ""; }
             // Reading the text and the picture can take a while, so the front window is looked at before and after it.
+            const Step last = r_.steps.empty() ? r_.start : r_.steps.back();
             std::optional<int> length;
+            std::optional<Rect> from;
             if (GetForegroundWindow() == window_) {
                 length = tree_.focusedTextLength();
                 if (quiet_) before = screen::shoot(window_);
+                // Windows shows its frames only after the first key, so that one says nothing about a single control.
+                if (quiet_ && !r_.steps.empty() && (k == Key::Tab || k == Key::ShiftTab) && focusOf(r_, last) > 0) from = spot(last);
             }
             // The only place where a walk key is sent, right after making sure who gets it.
             if (GetForegroundWindow() != window_) { Step s; s.key = k; s.away = true; r_.steps.push_back(s); continue; }
             const ULONGLONG sent = GetTickCount64();
-            const Step last = r_.steps.empty() ? r_.start : r_.steps.back();
             // The first of several keys may already bring up another window.
             if (k == Key::Leave) for (const Chord& c : o_.leave) { if (GetForegroundWindow() != window_) break; send(c); Sleep(100); }
             else screen::press(codes(k));
@@ -223,6 +227,7 @@ public:
             const bool stayed = !s.away && s.uia == last.uia && focusOf(r_, s) == focusOf(r_, last);
             if (stayed && length) if (auto after = tree_.focusedTextLength()) s.typed = *after - *length;
             if (stayed && quiet_) if (int d = screen::differences(before, screen::shoot(window_)); d >= 0) s.drawn = d >= enough;
+            if (from && !s.away && !s.menu && !s.strange && focusOf(r_, s) > 0 && focusOf(r_, s) != focusOf(r_, last)) end += compare(s, last, before, *from);
             r_.steps.push_back(s);
             // Some pages are filled in only when they are used. Read again and start over, once.
             if (!again && r_.elements.back().late) {
@@ -243,6 +248,58 @@ private:
         return moving >= 0 && moving < enough;
     }
 
+    // Where the control with the focus is now. Empty when it cannot be seen.
+    std::optional<Rect> spot(const Step& s) {
+        RECT r{};
+        if (s.uia > 0) {
+            const auto now = tree_.focusedRect();
+            if (!now) return {};
+            r = *now;
+        } else if (!GetWindowRect(nodes_[size_t(s.win32)].window, &r)) return {};
+        if (!screen::inSight(window_, r)) return {};
+        return box(r);
+    }
+
+    // Does anything show that the focus went from one control to the other? Returns the time that the extra looks took.
+    ULONGLONG compare(Step& s, const Step& last, const screen::Shot& before, const Rect& from) {
+        const int here = focusOf(r_, s), there = focusOf(r_, last);
+        // The text cursor blinks and is a sign.
+        GUITHREADINFO g{};
+        g.cbSize = sizeof g;
+        if (const DWORD thread = GetWindowThreadProcessId(window_, nullptr); thread && GetGUIThreadInfo(thread, &g) && g.hwndCaret) shown_.insert(here);
+        // On the way back only those that showed nothing on the way there.
+        const bool back = s.key == Key::ShiftTab;
+        const bool one = !shown_.count(here) && (!back || plain_.count(here)), other = !shown_.count(there) && (!back || plain_.count(there));
+        if (!one && !other) return 0;
+        const auto to = spot(s);
+        if (!to || to->holds(from) || from.holds(*to)) return 0;
+        const Rect a{from.x - before.x, from.y - before.y, from.w, from.h}, b{to->x - before.x, to->y - before.y, to->w, to->h};
+        const ULONGLONG begin = GetTickCount64();
+        int came = 0, went = 0;
+        // A frame may fade in, and a cursor that the program draws by itself blinks. So nothing is believed only after a while.
+        for (DWORD wait : {0, 200, 400, 600}) {
+            if (wait && spent_[back] + (GetTickCount64() - begin) > 30000) {
+                if (!hurried_) r_.notes.push_back("Many controls here do not show that they have the focus. Only the first of them were looked at.");
+                hurried_ = true;
+                return GetTickCount64() - begin;
+            }
+            screen::alive();
+            if (wait) Sleep(wait);
+            const screen::Shot now = screen::shoot(window_);
+            if (GetForegroundWindow() != window_ || now.x != before.x || now.y != before.y || now.w != before.w || now.h != before.h || now.pixels.empty()) return GetTickCount64() - begin;
+            came = std::max(came, signs(before.pixels, now.pixels, now.w, b, a));
+            went = std::max(went, signs(before.pixels, now.pixels, now.w, a, b));
+            if ((came || !one) && (went || !other)) break;
+        }
+        if (one) s.came = came;
+        if (other) s.went = went;
+        if (one) (came ? shown_ : plain_).insert(here);
+        if (other) (went ? shown_ : plain_).insert(there);
+        const ULONGLONG took = GetTickCount64() - begin;
+        spent_[back] += took;
+        return took;
+    }
+
     static void send(const Chord& c) {
         screen::alive(); // each key takes a while, and many of them are no hanging program
         std::vector<WORD> v;
@@ -252,6 +309,8 @@ private:
 
     std::string restart(bool other = false) {
         r_.steps.clear();
+        shown_.clear();
+        plain_.clear();
         std::string e = readTree();
         if (!IsWindow(window_)) return gone;
         if (!e.empty()) return e;
@@ -454,6 +513,9 @@ private:
     screen::Tree tree_;
     std::vector<screen::Node> nodes_;
     HWND window_ = nullptr;
+    std::set<int> shown_, plain_;    // controls that have shown the focus already, and those that had it and did not
+    ULONGLONG spent_[2] = {};        // on looks at them, with Tab and with Shift+Tab
+    bool hurried_ = false;           // there was no time for all of them
     bool quiet_ = false; // the window does not change by itself
 };
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(rsNoMouse VERSION 1.0.0 LANGUAGES CXX)
+project(rsNoMouse VERSION 2.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -110,7 +110,7 @@ if(WIN32)
   endif()
   add_test(NAME search COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DPLANTED=$<TARGET_FILE:planted> -DIMPOSTOR=$<TARGET_FILE:impostor> -P ${CMAKE_SOURCE_DIR}/tests/search.cmake)
   set_tests_properties(search PROPERTIES RUN_SERIAL TRUE)
-  foreach(mode good faults page trap editor held canvas painting hang greeting menu commands welcome loading visitor asleep keeper described locked proxy minimizer letters clock closing palette couple)
+  foreach(mode good faults page trap editor held canvas painting hang greeting menu commands welcome loading visitor asleep keeper described locked proxy minimizer letters clock closing palette couple signs styled blind)
     add_test(NAME planted-${mode} COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:rsnomouse> -DPLANTED=$<TARGET_FILE:planted>
       -DMODE=${mode} -P ${CMAKE_SOURCE_DIR}/tests/planted.cmake)
     # The window needs the keyboard for itself.

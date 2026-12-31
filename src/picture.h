@@ -12,6 +12,19 @@ template <class Pixel> void cover(std::vector<Pixel>& pixels, int w, int h, cons
         for (int x = std::max(part.x, 0); x < std::min(part.right(), w); x++) pixels[size_t(y) * size_t(w) + size_t(x)] = 0xF0F0F0;
 }
 
+// The pixels that say something about "own" when the focus moves between it and "other": all that changed, apart from the place of "other".
+// A frame can lie a little outside its control. Where the two are that close, a change counts for both.
+template <class Pixel> int signs(const std::vector<Pixel>& before, const std::vector<Pixel>& after, int w, const Rect& own, const Rect& other) {
+    auto around = [](const Rect& r, int x, int y, int d) { return x >= r.x - d && y >= r.y - d && x < r.right() + d && y < r.bottom() + d; };
+    int n = 0;
+    for (size_t i = 0; i < before.size() && i < after.size(); i++) {
+        if (((before[i] ^ after[i]) & 0xFFFFFF) == 0) continue;
+        const int x = int(i % size_t(w)), y = int(i / size_t(w));
+        n += around(own, x, y, 4) || !around(other, x, y, 6);
+    }
+    return n;
+}
+
 // Frames every fault, doubt and accepted finding and gives each a number, which goes into Finding::mark.
 // Without a picture of the window (a saved walk has none) the controls are drawn as plain boxes.
 // Empty when the window is missing or absurdly large.

@@ -288,6 +288,48 @@ struct Judge {
         together(hinted, "it got focus and has no name, only the help text " + (hints.empty() ? "" : hints[0]), "got focus and have no name, only a help text: " + few(hints) + ". A screen reader can read that, but it is no name");
     }
 
+    // Is anything drawn where this control is?
+    bool painted(const Rect& a) const {
+        const Picture& p = r.picture;
+        const int left = std::max(a.x - p.x, 0) / Picture::cell, top = std::max(a.y - p.y, 0) / Picture::cell;
+        for (int y = top; y < p.rows && p.y + y * Picture::cell < a.bottom(); y++)
+            for (int x = left; x < p.cols && p.x + x * Picture::cell < a.right(); x++) if (p.busy[size_t(y) * size_t(p.cols) + size_t(x)]) return true;
+        return false;
+    }
+    // Controls that had the focus while nothing in the window showed it, neither when it came nor when it went.
+    // Lists, tab strips and boxes for text are left out. An empty list of Windows itself shows nothing either.
+    void signs() {
+        struct Seen { bool came = false, went = false, forth = false, back = false, shown = false; };
+        std::vector<Seen> seen(all.size());
+        bool any = false;                                            // the pictures of this window can show a focus
+        int here = focusOf(r, r.start);
+        for (const Step& s : r.steps) {
+            const int to = focusOf(r, s);
+            auto look = [&](int i, const std::optional<int>& changed, bool Seen::* way) {
+                if (i <= 0 || !changed) return;
+                Seen& c = seen[size_t(i)];
+                c.*way = true;
+                (s.key == Key::ShiftTab ? c.back : c.forth) = true;
+                if (*changed) c.shown = any = true;
+            };
+            look(to, s.came, &Seen::came);
+            look(here, s.went, &Seen::went);
+            here = to;
+        }
+        std::vector<int> silent, hidden;
+        for (size_t i = 1; i < all.size(); i++) {
+            const Seen& c = seen[i];
+            const Type t = all[i].type;
+            if (c.shown || !c.came || !c.went || !c.forth || !c.back) continue;
+            if (t != Type::Button && t != Type::CheckBox && t != Type::RadioButton && t != Type::Hyperlink && t != Type::SplitButton && t != Type::Slider && t != Type::ComboBox) continue;
+            (painted(all[i].rect) ? silent : hidden).push_back(int(i));
+        }
+        together(hidden, "it got focus, but nothing is drawn in its place", "got focus, but nothing is drawn in their place");
+        // Some windows cannot be photographed, and then nothing ever changes.
+        if (!any) together(silent, "it got focus and nothing in the window showed it. No other control showed it either, so the pictures may be at fault", "got focus and nothing in the window showed it. No other control showed it either, so the pictures may be at fault");
+        else for (int i : silent) add(Verdict::NoSign, i, "it got focus with Tab and with Shift+Tab, and nothing in the window changed when it came and when it went");
+    }
+
     // True when Tab could not leave one control. Fills in the trap verdict.
     bool stuck() {
         const Walk& w = out.walk;
@@ -472,6 +514,7 @@ struct Judge {
             default: out.complete = true;
         }
         names();
+        signs();
         std::vector<int> freed;
         for (auto& [i, key] : w.leftWith) if (key == Key::Leave && std::find(freed.begin(), freed.end(), i) == freed.end()) {
             freed.push_back(i);
@@ -756,13 +799,18 @@ std::string describe(const Element& e) {
 }
 
 std::string_view verdictName(Verdict v) {
-    static constexpr std::string_view n[] = {"unreachable", "trap", "no name", "unsure", "other key", "arrow keys", "accepted", "not checked"};
+    static constexpr std::string_view n[] = {"unreachable", "trap", "no name", "no focus sign", "unsure", "other key", "arrow keys", "accepted", "not checked"};
     return n[size_t(v)];
 }
 
 int Report::count(Verdict v) const {
     int n = 0;
     for (const Finding& f : findings) n += f.verdict == v;
+    return n;
+}
+int Report::faults() const {
+    int n = 0;
+    for (const Finding& f : findings) n += isFault(f.verdict);
     return n;
 }
 int Report::exitCode() const {

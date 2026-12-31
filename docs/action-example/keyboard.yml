@@ -13,49 +13,58 @@ jobs:
       - run: cmake -S . -B build && cmake --build build --config Release
       - id: good
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v1.0.0
+        uses: Revengesuzuki/rsNoMouse@v2.0.0
         with:
           program: build\Release\MyApp.exe
       - id: faults
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v1.0.0
+        uses: Revengesuzuki/rsNoMouse@v2.0.0
         with:
           program: build\Release\MyApp.exe
           arguments: faults
+      - id: plain
+        continue-on-error: true
+        uses: Revengesuzuki/rsNoMouse@v2.0.0
+        with:
+          program: build\Release\MyApp.exe
+          arguments: plain
       - id: accepted
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v1.0.0
+        uses: Revengesuzuki/rsNoMouse@v2.0.0
         with:
           program: build\Release\MyApp.exe
           arguments: faults
           accept: accepted.json
       - id: missing
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v1.0.0
+        uses: Revengesuzuki/rsNoMouse@v2.0.0
         with:
           program: build\Release\Missing.exe
           unchecked: warn
       - id: several
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v1.0.0
+        uses: Revengesuzuki/rsNoMouse@v2.0.0
         with:
           program: build\Release\MyApp.exe
           windows: windows.json
-      # Two of the steps above have to fail and one has to refuse its input, so the results are compared here.
+      # Three of the steps above have to fail and one has to refuse its input, so the results are compared here.
       - env:
-          SEEN: good ${{ steps.good.outcome }} ${{ steps.good.outputs.result }}, faults ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }}, accepted ${{ steps.accepted.outcome }} ${{ steps.accepted.outputs.result }}, missing ${{ steps.missing.outcome }} ${{ steps.missing.outputs.result }}, several ${{ steps.several.outcome }} ${{ steps.several.outputs.result }}
+          SEEN: good ${{ steps.good.outcome }} ${{ steps.good.outputs.result }}, faults ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }}, plain ${{ steps.plain.outcome }} ${{ steps.plain.outputs.result }}, accepted ${{ steps.accepted.outcome }} ${{ steps.accepted.outputs.result }}, missing ${{ steps.missing.outcome }} ${{ steps.missing.outputs.result }}, several ${{ steps.several.outcome }} ${{ steps.several.outputs.result }}
           REPORT: ${{ steps.faults.outputs.report }}
+          PLAIN: ${{ steps.plain.outputs.report }}
           PICTURE: ${{ steps.faults.outputs.picture }}
           PICTURES: ${{ steps.several.outputs.picture }}
           BOTH: ${{ steps.several.outputs.report }}
           NOTHING: ${{ steps.missing.outputs.report }}
         run: |
           "$env:SEEN"
-          if ($env:SEEN -ne 'good success 0, faults failure 1, accepted success 0, missing failure 3, several failure 1') { '::error::the Action gave other results'; exit 1 }
+          if ($env:SEEN -ne 'good success 0, faults failure 1, plain failure 1, accepted success 0, missing failure 3, several failure 1') { '::error::the Action gave other results'; exit 1 }
           if (-not (Test-Path $env:PICTURE)) { '::error::there is no picture'; exit 1 }
           if ($env:NOTHING) { '::error::a report is named that nobody wrote'; exit 1 }
           $found = @((Get-Content -Raw $env:REPORT | ConvertFrom-Json).findings | Where-Object verdict -eq 'unreachable')
           if ($found.Count -ne 1 -or $found[0].what -ne 'Button "Forgotten"') { '::error::the report names something else'; exit 1 }
+          $found = @((Get-Content -Raw $env:PLAIN | ConvertFrom-Json).findings)
+          if ($found.Count -ne 1 -or $found[0].verdict -ne 'no focus sign' -or $found[0].what -ne 'Button "Export"') { '::error::the report on the button without a focus sign says something else'; exit 1 }
           if (@($env:PICTURES -split '\n' | Where-Object { Test-Path $_ }).Count -ne 2) { '::error::there are not two pictures for two windows'; exit 1 }
           if ("$((Get-Content -Raw $env:BOTH | ConvertFrom-Json).windows | ForEach-Object { $_.name, $_.exit })" -ne 'main 0 faults 1') { '::error::the report for two windows says something else'; exit 1 }
         shell: pwsh

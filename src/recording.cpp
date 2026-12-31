@@ -75,6 +75,8 @@ Step step(Json& j, int count) {
     s.strange = flag(j, "strange", false);
     if (j.find("typed")) s.typed = number(j, "typed", 0);
     if (j.find("drawn")) s.drawn = flag(j, "drawn", false);
+    if (j.find("came")) s.came = number(j, "came", 0);
+    if (j.find("went")) s.went = number(j, "went", 0);
     s.ms = number(j, "ms", 0);
     return s;
 }
@@ -99,6 +101,8 @@ std::string stepJson(const Step& s) {
     w.flag("strange", s.strange, false);
     if (s.typed) w.raw("typed", std::to_string(std::clamp(*s.typed, -1000000, 1000000)));     // reading takes no more
     if (s.drawn) w.raw("drawn", *s.drawn ? "true" : "false");
+    if (s.came) w.raw("came", std::to_string(std::clamp(*s.came, 0, 1000000)));
+    if (s.went) w.raw("went", std::to_string(std::clamp(*s.went, 0, 1000000)));
     w.number("ms", std::min(s.ms, 1000000), 0);
     return w.end();
 }

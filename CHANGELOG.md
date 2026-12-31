@@ -2,6 +2,17 @@
 
 The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
+## 2.0.0, 31 December 2026
+
+**Buttons that get the focus without showing it.** Until now such a button counted as fine, because Tab gets there. But somebody without a mouse cannot see where he is, and Enter presses something he did not choose.
+
+- The new result `no focus sign` is a fault with exit code 1, so a build that passed with 1.0.0 can fail with 2.0.0. It can stand in the list of accepted findings like the others.
+- rsNoMouse compares the picture of the window before and after each key. A button is named only if nothing in the window changed when it got the focus and when it lost it, with Tab and with Shift+Tab. It goes for buttons, check boxes, radio buttons, links, sliders and combo boxes.
+- If no control of a window shows the focus, the pictures may be at fault, and that is one `unsure`.
+- A saved walk has two new numbers per key, `came` and `went`: how many pixels changed for the control that got the focus and for the one that lost it. A walk that was saved by an older version is judged as before.
+- A window with such buttons takes longer, about 1.2 seconds more for each of them and each direction, a minute at most.
+- The summary line names the new faults only if there are any.
+
 ## 1.0.0, 31 December 2026
 
 **All windows of a program in one run.** Until now one run walked one window, and whoever wanted to check the settings and the search as well had to write a command for each and put the results together.

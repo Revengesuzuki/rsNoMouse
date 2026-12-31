@@ -39,7 +39,8 @@
 using namespace nomouse;
 
 static const char usage[] =
-R"(rsNoMouse walks a window with Tab and lists the controls that never get focus.
+R"(rsNoMouse walks a window with Tab and lists the controls that never get the focus
+or do not show it.
 
   rsnomouse [options] -- program.exe [arguments]    start a program and walk its window
   rsnomouse [options] --replay file                 judge a saved walk again

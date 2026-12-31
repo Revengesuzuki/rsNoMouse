@@ -14,7 +14,7 @@ permissions:
 jobs:
   screen:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build
@@ -32,6 +32,10 @@ jobs:
       - if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         timeout-minutes: 8
         run: ./tests/harmless.ps1 (Resolve-Path build/Release).Path
+        shell: pwsh
+      - if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        timeout-minutes: 6
+        run: ./tests/signs.ps1 (Resolve-Path build/Release).Path
         shell: pwsh
       - if: ${{ !cancelled() && inputs.action && steps.tests.outcome != 'skipped' }}
         timeout-minutes: 8
@@ -183,6 +187,7 @@ jobs:
           Try-It 1 'Button "Forgotten"' @('--replay', 'walk.json')
           Try-It 0 'Pressed "Got it"' @('--dismiss', 'Got it', '--', 'build\MyApp.exe', 'welcome')
           Try-It 0 'ctrl+m leads out' @('--leave', 'ctrl+m', '--', 'build\MyApp.exe', 'keeper')
+          Try-It 1 '4 without a focus sign' @('--', 'build\MyApp.exe', 'styled')
           Try-It 2 'opened a menu' @('--open', 'alt+f', '--', 'build\MyApp.exe', 'menu')
           Try-It 0 'no fault found' @('--wait', '8000', '--', 'build\MyApp.exe', 'good')
           Try-It 1 '4 windows' @('--windows', 'windows.json', '--wait', '1500', '--', 'build\MyApp.exe')
