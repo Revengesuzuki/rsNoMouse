@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <utility>
 
 namespace nomouse {
 namespace {
@@ -38,16 +39,17 @@ bool sameWindow(std::string_view where, std::string_view window) {
 std::vector<Accepted> readAccepted(std::string_view json) {
     auto wrong = [](const std::string& why) { return std::runtime_error("accepted findings: " + why); };
     Json j = parseJson(json);
-    const Json *format = j.find("format"), *entries = j.find("accepted");
-    if (!format || format->number != 1 || !entries || entries->kind != Json::Array) throw wrong("the file needs \"format\": 1 and a list named \"accepted\"");
+    const Json* format = j.find("format");
+    const auto entries = j.fields.find("accepted");
+    if (!format || format->number != 1 || entries == j.fields.end() || entries->second.kind != Json::Array) throw wrong("the file needs \"format\": 1 and a list named \"accepted\"");
     std::vector<Accepted> out;
-    for (const Json& e : entries->items) {
+    for (Json& e : entries->second.items) {
         const std::string at = "entry " + std::to_string(out.size() + 1);
         Accepted a;
         std::string verdict;
         for (auto& [key, value] : e.fields) {
             std::string* to = key == "verdict" ? &verdict : key == "what" ? &a.what : key == "where" ? &a.where : key == "reason" ? &a.reason : nullptr;
-            if (to && value.kind == Json::String) *to = value.text;
+            if (to && value.kind == Json::String) *to = std::move(value.text);
             else if (key == "count" && value.kind == Json::Number && value.number >= 1 && value.number <= 10000) a.count = int(value.number);
             else throw wrong(at + ": \"" + key + "\" is unknown or has the wrong kind of value");
         }
@@ -65,11 +67,17 @@ std::string writeAccepted(const std::vector<Accepted>& list) {
     std::string s = "{\"format\": 1, \"accepted\": [";
     for (size_t i = 0; i < list.size(); i++) {
         const Accepted& a = list[i];
-        s += std::string(i ? "," : "") + "\n  {\"verdict\": " + quoteJson(verdictName(a.verdict)) + ",\n   \"what\": " + quoteJson(a.what) + ",\n   \"where\": " + quoteJson(a.where);
+        s += std::string(i ? "," : "") + "\n  {\"verdict\": " + quoteJson(verdictName(a.verdict)) + ",\n   \"what\": ";
+        addJson(s, a.what);
+        s += ",\n   \"where\": ";
+        addJson(s, a.where);
         if (a.count != 1) s += ",\n   \"count\": " + std::to_string(a.count);
-        s += ",\n   \"reason\": " + quoteJson(a.reason) + "}";
+        s += ",\n   \"reason\": ";
+        addJson(s, a.reason);
+        s += "}";
     }
-    return s + "\n]}\n";
+    s += "\n]}\n";
+    return s;
 }
 
 void accept(const Recording& r, Report& rep, const std::vector<Accepted>& list) {

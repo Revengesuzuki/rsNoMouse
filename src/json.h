@@ -29,5 +29,7 @@ constexpr size_t maxJson = 64 << 20;
 
 Json parseJson(std::string_view text);            // throws std::runtime_error
 std::string quoteJson(std::string_view text);
+void addJson(std::string& out, std::string_view text);   // the same, behind what is there already
+void makeRoom(std::string& out, size_t more);            // before a long text is added
 
 }

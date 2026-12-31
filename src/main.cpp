@@ -68,8 +68,14 @@ static bool save(const std::string& path, const std::string& text) {
 }
 
 // Reasons in a list were written by hand. The old list goes only when the new one is on the disk.
-static bool replaceList(const std::string& path, const std::string& text) {
+static bool replaceList(std::string path, const std::string& text) {
     std::error_code e;
+    // A link stays one, and the list that it leads to is replaced.
+    if (std::filesystem::is_symlink(place(path), e)) {
+        const std::u8string real = std::filesystem::weakly_canonical(place(path), e).u8string();
+        if (e) return false;
+        path.assign(real.begin(), real.end());
+    }
     std::string fresh = path + ".new";
     while (std::filesystem::exists(place(fresh), e)) fresh += "_";
     bool done = save(fresh, text);
@@ -140,7 +146,7 @@ static int run(const std::vector<std::string>& args) {
         const auto text = load(path);
         if (!text) throw std::runtime_error("cannot read " + path);
         try { return reader(*text); }
-        catch (const std::exception& e) { throw std::runtime_error(path + ": " + e.what()); }
+        catch (const std::exception& e) { throw std::runtime_error(path + ": " + printable(e.what())); }
     };
     // Before the walk, so that a typing error in the file does not cost one.
     std::vector<Accepted> accepted;

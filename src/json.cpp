@@ -139,8 +139,14 @@ Json parseJson(std::string_view text) {
     return j;
 }
 
-std::string quoteJson(std::string_view text) {
-    std::string out = "\"";
+// Without this a string with one long text in it moves once more for the next letter, and is in memory twice for that.
+void makeRoom(std::string& out, size_t more) {
+    if (more > 65536) out.reserve(out.size() + more + more / 16);
+}
+
+void addJson(std::string& out, std::string_view text) {
+    makeRoom(out, text.size());
+    out += '"';
     for (char c : text) {
         if (c == '"' || c == '\\') { out += '\\'; out += c; }
         else if (c == '\n') out += "\\n";
@@ -148,7 +154,13 @@ std::string quoteJson(std::string_view text) {
         else if (static_cast<unsigned char>(c) < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); out += b; }
         else out += c;
     }
-    return out + '"';
+    out += '"';
+}
+
+std::string quoteJson(std::string_view text) {
+    std::string out;
+    addJson(out, text);
+    return out;
 }
 
 }
