@@ -635,9 +635,10 @@ struct Judge {
             if (any && arrows) out.focused += int(std::erase_if(list, [&](int i) { return arrowsFrom[size_t(i)] > 0; }));
             else if (any) { out.focused += int(list.size()); continue; }
             // One line for each group that is left, the arrows would do the rest there too.
+            const bool known = std::any_of(list.begin(), list.end(), [&](int i) { return all[size_t(i)].down > 0 || all[size_t(i)].up > 0; });
             while (!list.empty()) {
                 std::vector<int> open{list.front()}, group;
-                if (!any) group = list;
+                if (!any && !known) group = list;
                 while (!open.empty()) {
                     const int i = open.back();
                     open.pop_back();
