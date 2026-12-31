@@ -7,6 +7,7 @@ namespace nomouse {
 // For a message that repeats what stands in a damaged file: no control characters, and not more than 300 bytes.
 std::string printable(std::string_view text);
 std::string textReport(const Recording& r, const Report& rep);
+std::string orderList(const Recording& r, const Report& rep);      // every stop of Tab with its number, as in the picture of the way
 std::string jsonReport(const Recording& r, const Report& rep);
 std::string githubReport(const Recording& r, const Report& rep);   // workflow commands
 

@@ -109,6 +109,7 @@ void checkPlace(const std::vector<PlanWindow>& plan, const std::vector<Recording
     f.element = r.elements.empty() ? -1 : 0;
     rep.findings = {f};
     rep.idle.clear();
+    rep.order.clear();
     rep.complete = false;
 }
 

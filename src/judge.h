@@ -11,6 +11,7 @@ enum class Verdict {
     NoName,          // had focus, says nothing to a screen reader
     NoSign,          // had focus, and nothing in the window showed it
     Unsure,          // only one of the two pieces of evidence, or a likely other way
+    OutOfOrder,      // Tab passed it by and came back to it later
     OtherKey,        // an access key or shortcut is declared; it was not tried
     ArrowKeys,       // inside a group that Tab enters once; arrows were not tried
     Accepted,        // a fault that is on the list of accepted ones
@@ -44,6 +45,7 @@ struct Report {
     int controls = 0;                    // interactive controls that were judged
     int focused = 0;                     // of those, how many got focus
     int unexplained = -1;                // percent of the drawn window that no element accounts for, -1 unknown
+    std::vector<int> order;              // the stops of one round of Tab, empty when there was no such round
     std::vector<std::string> idle;       // accepted findings for this window that did not come up
     bool complete = false;               // both directions finished and could be read
     bool strict = false;                 // a missing focus sign counts. Nobody knows yet how often that one is wrong

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "order.h"
-#include "walk.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -9,16 +8,19 @@ namespace nomouse {
 namespace {
 
 constexpr int slack = 8;             // pixels that controls of one line may be off
+constexpr int line = 24;             // about the height of a box with one line of text
 
 bool leftEdge(const Rect& a, const Rect& b) { return std::abs(a.x - b.x) <= slack; }
 bool sameRow(const Rect& a, const Rect& b) { return std::abs(2 * a.y + a.h - 2 * b.y - b.h) <= 2 * slack && a.y < b.bottom() && b.y < a.bottom(); }
 
 // Does b lie between a and c, in one row or in one column, the way people read?
 bool between(const Rect& a, const Rect& b, const Rect& c) {
-    if (sameRow(a, b) && sameRow(b, c)) return a.right() <= b.x + slack && b.right() <= c.x + slack;
-    // Tab goes on below, and right under one of the two or above the other there is a stop that it left out.
-    if (!leftEdge(a, b) && !leftEdge(b, c)) return false;
-    return a.bottom() <= b.y + slack && b.bottom() <= c.y + slack;
+    // Two lists with small buttons between them: both lists first and then the buttons is an order that people use.
+    if (sameRow(a, b) && sameRow(b, c)) return a.right() <= b.x + slack && b.right() <= c.x + slack && 2 * b.h >= std::min(a.h, c.h);
+    if (a.bottom() > b.y + slack) return false;
+    if (leftEdge(a, b) && leftEdge(b, c)) return b.bottom() <= c.y + slack;
+    // Only right under a, or only right above c. Then a whole line has to fit in below b, or b and c are two blocks side by side.
+    return (leftEdge(a, b) || leftEdge(b, c)) && b.bottom() + line <= c.y;
 }
 
 struct Finder {
@@ -33,7 +35,12 @@ struct Finder {
         if (k + 2 >= round.size()) return found;
         const int a = round[k], c = round[k + 1], parent = r.elements[size_t(a)].parent;
         if (r.elements[size_t(c)].parent != parent) return found;
-        for (size_t i = k + 2; i < round.size(); i++) if (r.elements[size_t(round[i])].parent == parent && between(at(a), at(round[i]), at(c))) found.push_back(round[i]);
+        bool upwards = !leftEdge(at(a), at(c));                      // from c on, Tab climbs a column that a is no part of
+        for (size_t i = k + 2; i < round.size(); i++) {
+            const int b = round[i];
+            upwards = upwards && leftEdge(at(round[i - 1]), at(b)) && at(b).bottom() <= at(round[i - 1]).y + slack;
+            if (!upwards && r.elements[size_t(b)].parent == parent && between(at(a), at(b), at(c))) found.push_back(b);
+        }
         return found;
     }
     // Everything in one line, and Tab goes through it backwards. That is often meant.
@@ -47,32 +54,51 @@ struct Finder {
         }
         return up == 1;
     }
-    // Tab leaves a group and comes back to it. The smallest piece, inside or outside, is the one in the wrong place.
+    // Tab leaves a group and comes back to it. The smallest piece is the one in the wrong place.
     Jump torn(int g) const {
         const Rect& box = at(g);
         auto in = [&](int i) { const Rect& e = at(i); return i != g && (isInside(r, i, g) || box.holds({e.x + e.w / 2, e.y + e.h / 2, 1, 1})); };
-        std::vector<std::vector<int>> pieces;
+        // Begins where a piece begins, because the walk may have started in the middle of one.
         size_t from = 0;
         while (from < round.size() && in(round[from]) == in(round[(from + round.size() - 1) % round.size()])) from++;
-        if (from == round.size()) return {};
-        for (size_t k = 0; k < round.size(); k++) {
+        std::vector<std::vector<int>> pieces;
+        size_t outside = 0;                                          // the piece around the group
+        for (size_t k = 0; k < round.size() && from < round.size(); k++) {
             const int i = round[(from + k) % round.size()];
             if (pieces.empty() || in(i) != in(pieces.back()[0])) pieces.emplace_back();
             pieces.back().push_back(i);
+            if (i == round[0]) outside = pieces.size() - 1;
         }
         if (pieces.size() < 4) return {};
-        auto shorter = [](const auto& a, const auto& b) { return a.size() < b.size(); };
-        const auto small = std::min_element(pieces.begin(), pieces.end(), shorter);
-        // Two halves of the same size: nobody can say which one is wrong.
-        if (std::count_if(pieces.begin(), pieces.end(), [&](const auto& p) { return p.size() == small->size(); }) > 1) return {};
+        auto inside = [&](size_t p) { return in(pieces[p][0]); };
+        // With the start in the group, the largest piece outside has to do.
+        if (inside(outside)) for (size_t p = 0; p < pieces.size(); p++) if (!inside(p) && (inside(outside) || pieces[p].size() > pieces[outside].size())) outside = p;
+        size_t small = pieces.size(), same = 0;
+        for (bool of : {true, false}) for (size_t p = 0; p < pieces.size(); p++) {
+            if (inside(p) != of || p == outside) continue;
+            if (small == pieces.size() || pieces[p].size() < pieces[small].size()) { small = p; same = 0; }
+            same += inside(p) == inside(small) && pieces[p].size() == pieces[small].size();
+        }
+        if (same > 1) return {};                                     // two halves, and nobody can say which one is wrong
         Jump j;
-        j.passed = *small;
+        j.passed = pieces[small];
         j.group = g;
-        j.guest = !in(small->front());
+        j.guest = !inside(small);
         return j;
     }
 };
 
+}
+
+std::vector<int> tabRound(const Recording& r, const Walk& w) {
+    const Pass &there = w.forward, &back = w.back;
+    if (there.end != End::Round || back.end != End::Round) return {};
+    std::vector<int> round(there.stops.begin() + long(there.loopFrom), there.stops.end()), other(back.stops.begin() + long(back.loopFrom), back.stops.end());
+    auto turn = [](std::vector<int>& list, int first) { if (auto at = std::find(list.begin(), list.end(), first); at != list.end()) std::rotate(list.begin(), at, list.end()); };
+    turn(round, focusOf(r, r.start));
+    std::reverse(other.begin(), other.end());
+    turn(other, round.front());
+    return round == other ? round : std::vector<int>{};
 }
 
 std::vector<Jump> findJumps(const Recording& r, const std::vector<int>& all) {

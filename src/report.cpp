@@ -131,6 +131,17 @@ std::string textReport(const Recording& r, const Report& rep) {
     return s;
 }
 
+std::string orderList(const Recording& r, const Report& rep) {
+    if (rep.order.empty()) return "The order of Tab: there was no full round in both directions.\n";
+    std::string s = "The order of Tab:\n";
+    for (size_t k = 0; k < rep.order.size(); k++) {
+        const std::string n = std::to_string(k + 1);
+        s += std::string(n.size() < 5 ? 5 - n.size() : 1, ' ') + n + "  ";
+        addLine(s, describe(r.elements[size_t(rep.order[k])]));
+    }
+    return s;
+}
+
 std::string jsonReport(const Recording& r, const Report& rep) {
     std::string s = "{\"program\":";
     addJson(s, r.program);
@@ -155,6 +166,11 @@ std::string jsonReport(const Recording& r, const Report& rep) {
     }
     s += "],\"notes\":[";
     for (const std::string& n : r.notes) { if (&n != &r.notes.front()) s += ','; addJson(s, n); }
+    s += "],\"order\":[";
+    for (size_t k = 0; k < rep.order.size(); k++) {
+        const Element& e = r.elements[size_t(rep.order[k])];
+        s += (k ? ",{\"what\":" : "{\"what\":") + quoteJson(describe(e)) + ",\"rect\":[" + std::to_string(e.rect.x) + "," + std::to_string(e.rect.y) + "," + std::to_string(e.rect.w) + "," + std::to_string(e.rect.h) + "]}";
+    }
     s += "],\"notNeeded\":[";
     for (const std::string& i : rep.idle) { if (&i != &rep.idle.front()) s += ','; addJson(s, i); }
     s += "]}\n";

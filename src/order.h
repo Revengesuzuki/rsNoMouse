@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "model.h"
+#include "walk.h"
 
 namespace nomouse {
 
@@ -12,7 +12,9 @@ struct Jump {
     bool guest = false;              // "passed" does not belong to the group, and Tab went there from the middle of it
 };
 
-// The stops of one round of Tab, from the first one of the walk on.
+// The stops of one round of Tab, from the first one of the walk on. Empty if Tab and Shift+Tab did not go the same way round.
+std::vector<int> tabRound(const Recording& r, const Walk& w);
+
 std::vector<Jump> findJumps(const Recording& r, const std::vector<int>& round);
 
 }
