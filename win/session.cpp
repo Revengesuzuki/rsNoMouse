@@ -450,6 +450,9 @@ Recording recordProgram(const std::vector<std::string>& command, const Options& 
     struct Work { Recording r; screen::Program program; };
     auto work = std::make_shared<Work>();
     Recording& r = work->r;
+    // The walk of an earlier window may still wait for its program. It must not come back and press keys while another window is in front.
+    static bool stuck = false;
+    if (stuck) { r.program = command[0]; r.problem = "not walked, because the program of an earlier window hangs and could not be left"; return r; }
     std::wstring other, file = screen::findProgram(toWide(command[0]), other), line;
     if (!other.empty()) throw std::runtime_error("there is a program named " + command[0] + " in this folder and another one, " + toUtf8(other.c_str()) + ". Say which one with its folder, .\\" + command[0] + " is the one here");
     if (file.empty()) throw std::runtime_error("cannot find the program " + command[0]);
@@ -480,6 +483,7 @@ Recording recordProgram(const std::vector<std::string>& command, const Options& 
     while (finished.wait_for(std::chrono::milliseconds(200)) != std::future_status::ready) {
         if (screen::quietFor() < 20000) continue;
         work->program.stop();
+        stuck = finished.wait_for(std::chrono::seconds(10)) != std::future_status::ready;
         Recording hung;
         hung.program = name;
         hung.problem = "the program stopped answering Windows for 20 seconds";
