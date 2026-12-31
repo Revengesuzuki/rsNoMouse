@@ -714,3 +714,34 @@ The repository has been public since today. Nothing ran on GitHub or on Windows,
 The Action, the zip and everything with a window of its own cannot be tried on Linux and were only read.
 
 178 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. The ten tests of CMake pass, `options` as administrator only. GCC of mingw still builds the Windows side without a warning.
+
+## The first run on Windows since 0.4.3, and the rest of the memory, 31 December, later
+
+**On GitHub.** The ordinary tests ran once on Windows, on `efea398`: 32 of 32 passed in four and a half minutes, 25 of them with a planted window. The step with the zip passed too. The Action was not switched on and no other program was walked. `PLAN.md` says what that covers and what it does not. The tests on Linux ran on `d807c02`, with address checks: nine of ten passed. `options` failed where it was expected to, at `file(CHMOD ...)` in line 71, because the machine has no administrator. That correction waits for the owner, so nothing was merged and there is no release.
+
+**Memory.** The largest number of the section before came from `accept.cpp` and `report.cpp`, which built one long text out of several copies. The report, the annotations and the JSON get each text right in its place now, the list takes its texts out of the JSON, and room for a long text is made once. All files are right below 64 MB:
+
+| File | Before | Now |
+|---|---|---|
+| a walk that ended early, with one long text as the reason | 388 MB | 195 MB |
+| the same with `--json` and `--github` | 444 MB | 196 MB |
+| a walk with one long note | 260 MB | 132 MB |
+| a list with one long text | 388 MB | 196 MB |
+| the same with `--json` and `--github` | 448 MB | 196 MB |
+| the same list for `--accept-new` | 516 MB | 260 MB |
+| a list with 4400 entries of 15000 bytes | 198 MB | 159 MB |
+| a million numbers, and one long text in a tooltip that comes first | 364 MB | 364 MB |
+
+- The memory is the most that the program had at one time, on Linux, built with GCC, the middle of three runs.
+- The last row is the largest now. It is made in `json.cpp`, where the numbers are read, and nobody has such a file.
+- The program before and after the change got 28300 damaged and undamaged pairs of a walk and a list. Exit code, report, annotations, JSON, saved walk, picture and list were the same for all of them, byte for byte. The only difference was in messages about damaged files, see below.
+
+**Everything outside `judge.cpp` read again.** Three faults came out, each shown first with the program from before:
+
+- A character from U+0080 to U+009F was taken out of a text by moving everything behind it. A million of them in one text took 23 seconds, now 0.02.
+- `--accept-new` with a link to a list put a file in the place of the link. The list behind it did not get the new entries, and whoever used that one saw the faults again.
+- "There is no control of the type ..." and "... is unknown" repeated the text from the file as it was, with control characters and without a limit. A walk that somebody sends could give orders to the terminal that way.
+
+`win` was read as well, and nothing was changed there. Long texts full of brackets or line breaks, 150000 menu entries next to 6000 elements and 249000 accepted entries take less than half a second each.
+
+181 tests in `tests`, 28 in `session`, 25 in `screen` and 15 in `whole` pass with GCC and Clang, with GCC also with the address checks. GCC of mingw still builds the Windows side without a warning. The three corrections have not been tried on Windows.
