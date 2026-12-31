@@ -281,6 +281,7 @@ struct Judge {
                 add(Verdict::Unsure, int(i), "it got focus and has no name, but it is the inner part of " + describe(all[p]));
             else if (e.late) add(Verdict::Unsure, int(i), "it got focus and has no name, but it was missing from the list, so what it belongs to is not known");
             else if (!blank(e.help)) hint(int(i));
+            else if (e.framework == "DirectUI") add(Verdict::Unsure, int(i), "it got focus and has no name, but this part is Windows' own, not the program's");
             else add(Verdict::NoName, int(i), "it got focus, and its name is empty");
         }
         together(away, "it got focus although its place is outside the window, and it has no name", "without a name got focus although their place is outside the window");
@@ -292,12 +293,12 @@ struct Judge {
         const Walk& w = out.walk;
         if (w.forward.end != End::Stuck) return false;
         int at = w.forward.stuckOn;
-        bool others = false;
+        bool others = false, earlier = false;                        // earlier: only the walk's first control, or Shift+Tab, got there
         for (int s : w.forward.stops) others |= s != at;
         for (size_t i = 1; i < all.size() && !others; i++)
-            others = !w.reached[i] && wanted(int(i)) && !isInside(r, int(i), at) && !isInside(r, at, int(i)) && above(int(i), {Type::ToolBar, Type::ListItem, Type::TreeItem, Type::DataItem}) < 0 &&
-                     (all[i].tabStop ? *all[i].tabStop : all[i].focusable);
-        if (!others) return false;                                   // the only stop in the window
+            if (wanted(int(i)) && !isInside(r, int(i), at) && !isInside(r, at, int(i)) && above(int(i), {Type::ToolBar, Type::ListItem, Type::TreeItem, Type::DataItem}) < 0 &&
+                (all[i].tabStop ? *all[i].tabStop : all[i].focusable)) (w.reached[i] ? earlier : others) = true;
+        if (!others && !earlier) return false;                       // the only stop in the window
         // From cell to cell and never out of the table.
         const int table = above(at, {Type::Table, Type::DataGrid, Type::List, Type::Tree});
         if (table > 0 && w.back.end == End::Stuck && w.back.stuckOn != at && isInside(r, w.back.stuckOn, table)) {
@@ -321,7 +322,9 @@ struct Judge {
                 return true;
             default: break;
         }
-        if (w.silent > 0 && w.typed == 0) add(Verdict::Trap, at, tried + ", and Tab did not type anything either");
+        if (all[at].framework == "DirectUI") add(Verdict::Unsure, at, tried + ". This part is Windows' own, not the program's");
+        else if (w.silent > 0 && w.typed == 0 && !others) add(Verdict::Unsure, at, tried + ", and Tab did not type anything either. Every other Tab stop had the focus earlier, so no control is known to wait behind it");
+        else if (w.silent > 0 && w.typed == 0) add(Verdict::Trap, at, tried + ", and Tab did not type anything either");
         else if (w.typed > 0) add(Verdict::Unsure, at, tried + ". It is an editor that uses Tab; check that people are told how to leave");
         else add(Verdict::Unsure, at, tried + ". Whether Tab typed something could not be read");
         return true;
@@ -415,13 +418,14 @@ struct Judge {
         return found;
     }
 
-    // The dialog of a web page that held every stop, -1 without one. Child windows of a Win32 program are something else.
+    // The dialog of a web page that held every stop, -1 without one. The walked window itself is none. Child windows of a Win32 program are something else.
     int dialog() const {
         const Walk& w = out.walk;
         if (w.forward.stops.empty()) return -1;
         return above(w.forward.stops[0], [&](const Element& e) {
             if (e.type != Type::Window || !web(e)) return false;
             const int d = int(&e - all.data());
+            if (d == 0) return false;
             for (const Pass* p : {&w.forward, &w.back}) for (int s : p->stops) if (!isInside(r, s, d)) return false;
             return true;
         });
@@ -548,9 +552,9 @@ struct Judge {
     void numberPads(std::vector<int>& list) {
         std::map<int, unsigned> digits;
         for (size_t i = 1; i < all.size(); i++) if (all[i].type == Type::Button && all[i].name.size() == 1 && all[i].name[0] >= '0' && all[i].name[0] <= '9') digits[all[i].parent] |= 1u << (all[i].name[0] - '0');
-        for (auto& [p, seen] : digits) if (seen == 0x3FF) {
+        for (auto& [parent, seen] : digits) if (seen == 0x3FF) {
             std::vector<int> pad;
-            std::erase_if(list, [&, p = p](int i) { const bool in = all[size_t(i)].parent == p && all[size_t(i)].type == Type::Button; if (in) pad.push_back(i); return in; });
+            std::erase_if(list, [&, p = parent](int i) { const bool in = all[size_t(i)].parent == p && all[size_t(i)].type == Type::Button; if (in) pad.push_back(i); return in; });
             together(pad, "Tab leaves out this button next to the digits 0 to 9; keys like these can usually be typed", "next to the digits 0 to 9 are left out by Tab; keys like these can usually be typed");
         }
     }

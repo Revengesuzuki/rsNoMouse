@@ -9,6 +9,7 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
@@ -17,8 +18,18 @@
 #include <optional>
 #include <string>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 #include <vector>
+
+#include <fcntl.h>
+#ifdef _WIN32
+#include <io.h>
+#include <share.h>
+#include <sys/stat.h>
+#else
+#include <unistd.h>
+#endif
 
 #ifndef RSNOMOUSE_VERSION
 #define RSNOMOUSE_VERSION "dev"
@@ -75,8 +86,23 @@ static bool print(const std::string& text) {
     return save("-", text);
 }
 
+// Makes an empty file, but only if nothing has that name.
+static bool claim(const std::string& path) {
+#ifdef _WIN32
+    int f = -1;
+    if (_wsopen_s(&f, place(path).c_str(), _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _SH_DENYNO, _S_IREAD | _S_IWRITE)) return false;
+    _close(f);
+#else
+    const int f = ::open(place(path).c_str(), O_CREAT | O_EXCL | O_WRONLY, 0666);
+    if (f < 0) return false;
+    ::close(f);
+#endif
+    return true;
+}
+
 // Reasons in a list were written by hand. The old list goes only when the new one is on the disk.
-static bool replaceList(std::string path, const std::string& text) {
+// The new text is asked for once no other run can replace the list any more. Without a text it stays as it is.
+template <class F> static bool replaceList(std::string path, F&& text) {
     std::error_code e;
     using Kind = std::filesystem::file_type;
     auto kind = [](const std::filesystem::path& p) { std::error_code none; return std::filesystem::symlink_status(p, none).type(); };
@@ -91,16 +117,26 @@ static bool replaceList(std::string path, const std::string& text) {
         path.assign(real.begin(), real.end());
     }
     if (e || now == Kind::symlink || now == Kind::none) return false;     // nobody could say what is there
+    // Two runs may want to add to one list. The second waits until the file of the first has taken the place of the list.
     std::string fresh = path + ".new";
-    while ((now = kind(place(fresh))) != Kind::not_found) {
-        if (now == Kind::none) return false;
-        fresh += "_";                // a link to nothing is taken as well
+    for (const auto start = std::chrono::steady_clock::now(); !claim(fresh);) {
+        if (std::chrono::steady_clock::now() - start < std::chrono::seconds(1)) { std::this_thread::sleep_for(std::chrono::milliseconds(5)); continue; }
+        // It does not go away, so it is somebody's own. A link to nothing is taken as well.
+        if (now = kind(place(fresh)); now == Kind::none || now == Kind::not_found) return false;
+        fresh += "_";
     }
-    bool done = save(fresh, text);
+    const std::optional<std::string> list = text();
+    if (!list) { std::filesystem::remove(place(fresh), e); return true; }
+    bool done = save(fresh, *list);
     if (done && std::filesystem::exists(place(path), e)) done = bool(std::ofstream(place(path), std::ios::binary | std::ios::app));
     // Whoever could read the old one can read the new one. Where a disk knows no such rights this fails, and nothing is lost.
     if (const auto old = std::filesystem::status(place(path), e); done && old.type() == Kind::regular) std::filesystem::permissions(place(fresh), old.permissions(), e);
-    if (done) std::filesystem::rename(place(fresh), place(path), e);
+    // Windows does not replace a file while another run is reading it. That takes a moment, an open editor stays.
+    for (int i = 0; done; i++) {
+        std::filesystem::rename(place(fresh), place(path), e);
+        if (!e || i == 50) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
     done = done && !e;
     if (!done) std::filesystem::remove(place(fresh), e);
     return done;
@@ -108,6 +144,9 @@ static bool replaceList(std::string path, const std::string& text) {
 
 static std::optional<std::string> load(const std::string& path) {
     std::ifstream f(place(path), std::ios::binary);
+    std::error_code e;
+    // Another run may be putting a new list there at this moment.
+    for (int i = 0; !f && i < 10 && std::filesystem::exists(place(path), e); i++) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); f.clear(); f.open(place(path), std::ios::binary); }
     if (!f) return std::nullopt;
     // One byte more than allowed is enough to refuse it. A folder can be opened on Linux, but not read.
     std::string text;
@@ -233,10 +272,29 @@ static int run(const std::vector<std::string>& args) {
     Report rep = judge(r);
     accept(r, rep, accepted);
     if (!fresh.empty()) {
-        std::vector<Accepted> longer = accepted;
-        const int n = addAccepted(rep, longer);
-        const std::string list = n || starting ? writeAccepted(longer) : "";
-        const bool saved = list.empty() || (fits(list, fresh) && own(fresh) && written(replaceList(fresh, list), fresh));
+        std::vector<Accepted> longer;
+        int n = 0;
+        auto grow = [&] { longer = accepted; n = addAccepted(rep, longer); };
+        grow();
+        bool told = false;           // why there is no new list
+        auto text = [&]() -> std::optional<std::string> {
+            // A walk takes its time, and another run may have added to the list since this one read it.
+            try {
+                std::error_code e;
+                if (std::filesystem::exists(place(fresh), e)) if (std::vector<Accepted> now = read(fresh, readAccepted); starting || writeAccepted(now) != writeAccepted(accepted)) {
+                    starting = false;
+                    accepted = std::move(now);
+                    rep = judge(r);
+                    accept(r, rep, accepted);
+                    grow();
+                }
+            } catch (const std::exception& e) { lost = wrong(e.what()); told = true; return std::nullopt; }
+            if (!n && !starting) return std::nullopt;
+            std::string list = writeAccepted(longer);
+            if (told = !fits(list, fresh); told) return std::nullopt;
+            return list;
+        };
+        const bool saved = (!n && !starting) || (own(fresh) && written(replaceList(fresh, text), fresh) && !told);
         if (saved) accepted = std::move(longer);
         if (saved && n) std::fprintf(stderr, "rsnomouse: %d new in %s, please add the reasons\n", n, fresh.c_str());
         else if (saved && starting) std::fprintf(stderr, "rsnomouse: no fault to accept, %s is an empty list\n", fresh.c_str());
