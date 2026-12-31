@@ -13,44 +13,44 @@ jobs:
       - run: cmake -S . -B build && cmake --build build --config Release
       - id: good
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v3.0.0
         with:
           program: build\Release\MyApp.exe
       - id: faults
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v3.0.0
         with:
           program: build\Release\MyApp.exe
           arguments: faults
       - id: plain
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v3.0.0
         with:
           program: build\Release\MyApp.exe
           arguments: plain
           strict: true
       - id: warned
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v3.0.0
         with:
           program: build\Release\MyApp.exe
           arguments: plain
       - id: accepted
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v3.0.0
         with:
           program: build\Release\MyApp.exe
           arguments: faults
           accept: accepted.json
       - id: missing
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v3.0.0
         with:
           program: build\Release\Missing.exe
           unchecked: warn
       - id: several
         continue-on-error: true
-        uses: Revengesuzuki/rsNoMouse@v2.0.1
+        uses: Revengesuzuki/rsNoMouse@v3.0.0
         with:
           program: build\Release\MyApp.exe
           windows: windows.json
@@ -61,12 +61,15 @@ jobs:
           PLAIN: ${{ steps.plain.outputs.report }}
           PICTURE: ${{ steps.faults.outputs.picture }}
           PICTURES: ${{ steps.several.outputs.picture }}
+          WAYS: ${{ steps.several.outputs.path }}
+          WAY: ${{ steps.good.outputs.path }}
           BOTH: ${{ steps.several.outputs.report }}
           NOTHING: ${{ steps.missing.outputs.report }}
         run: |
           "$env:SEEN"
           if ($env:SEEN -ne 'good success 0, faults failure 1, plain failure 1, warned success 0, accepted success 0, missing failure 3, several failure 1') { '::error::the Action gave other results'; exit 1 }
           if (-not (Test-Path $env:PICTURE)) { '::error::there is no picture'; exit 1 }
+          if (-not (Test-Path $env:WAY) -or @($env:WAYS -split '\n' | Where-Object { Test-Path $_ }).Count -ne 2) { '::error::the pictures with the way of Tab are missing'; exit 1 }
           if ($env:NOTHING) { '::error::a report is named that nobody wrote'; exit 1 }
           $found = @((Get-Content -Raw $env:REPORT | ConvertFrom-Json).findings | Where-Object verdict -eq 'unreachable')
           if ($found.Count -ne 1 -or $found[0].what -ne 'Button "Forgotten"') { '::error::the report names something else'; exit 1 }

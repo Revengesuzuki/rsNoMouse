@@ -4,7 +4,7 @@ These files are in a public repository of their own, [rsNoMouse-example](https:/
 
 1. Make a public repository. In a private one the minutes on Windows can cost money.
 2. Put `CMakeLists.txt`, `main.cpp`, `accepted.json` and `windows.json` into it, and `keyboard.yml` into `.github/workflows`.
-3. In `keyboard.yml`, the seven lines with `uses: Revengesuzuki/rsNoMouse@v2.0.1` name the version.
+3. In `keyboard.yml`, the seven lines with `uses: Revengesuzuki/rsNoMouse@v3.0.0` name the version.
 4. Start the workflow `keyboard`. It asks for `windows-latest` and nothing else.
 
 The program is one window with two buttons, and with the argument `faults` a third one that Tab leaves out. With `plain` the third one gets the focus and does not show it. Expected are:
