@@ -221,6 +221,7 @@ Shot shoot(HWND w) {
     s.pixels.back() = 0xFF123456;       // Windows leaves something in the byte that is no color
     return s;
 }
+bool inSight(HWND, const RECT&) { return true; }
 int differences(const Shot& a, const Shot& b) {
     if (a.w != b.w || a.pixels.empty()) return -1;
     int n = 0;
@@ -280,6 +281,7 @@ int Tree::focused(std::vector<Node>& known) {
     return w->silent ? -1 : w->focus;
 }
 std::optional<int> Tree::focusedTextLength() { desk.texts++; if (desk.onText) desk.onText(); return desk.read->length; }
+std::optional<RECT> Tree::focusedRect() { return desk.read->focus > 0 ? std::optional<RECT>(desk.read->nodes[size_t(desk.read->focus)].rect) : std::nullopt; }
 int Tree::press(HWND w, const std::wstring& name) {
     const auto n = std::count_if(w->nodes.begin(), w->nodes.end(), [&](const Node& x) { return x.name == name; });
     if (n == 1 && desk.onKey) desk.onKey();
