@@ -990,6 +990,8 @@ The walk also has to begin at the focus of the window and not at the first stop 
 - Nothing tried `--path` with the name of the walked program, of a file that it gets, or of the saved walk. All three are refused, and there are tests for that now.
 - `tests/whole_test.cpp` promised a pair of windows for every verdict and had none for `out of order`.
 
+The check after that read `tests/judge_test.cpp`, `tests/rest_test.cpp`, `tests/screen_test.cpp` and the large stand-ins for the first time and found nothing in them. The README was wrong in one place: the tests need CMake 3.21 on Windows as well, because `plan.cmake`, `windows.cmake` and `search.cmake` use `file(COPY_FILE)` too. With CMake 3.20.5 on Linux everything was built, and `options` and `plan` were the two tests of eleven that failed.
+
 **Not done yet:** see the plan.
 
 ## Brackets around a key. 2.0.2, 31 December, night
