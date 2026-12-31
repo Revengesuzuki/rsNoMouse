@@ -972,4 +972,14 @@ The walk also has to begin at the focus of the window and not at the first stop 
 
 **The tests** were checked by changing `src/order.cpp` in 113 places, one at a time. 21 changes were not noticed. Six of them were gaps and have tests now, the others change nothing.
 
+**The first full check** read all of `src` and `win`, `action.yml`, the scripts and the README. It found:
+
+- Behind a report that says "came round" twice the list said "there was no full round". That happened if Shift+Tab goes another way than Tab, and for a window that is not the one the plan means. The list says now which of the three it is.
+- Without a size for the window the message was "no full round of Tab, so no picture" although the list of the stops stood right there.
+- A comment promised a dot at the end of each line, and there is none.
+
+**The tests for the picture and the texts** were checked by changing `drawPath`, `line`, `jumps`, `orderList` and the new lines of `main.cpp` in 100 places, one at a time. 42 changes were not noticed, most of them in the picture: the number itself could be missing. There is a test now that looks at single pixels, and others for the rest. Five changes are left. They move a line by one pixel at the edge of the picture or under a number, or take away a guard that nothing here can show. Two gaps in `main.cpp` have tests as well: which option a message names when two outputs lead to one file, and, on Windows, that `--path` alone draws into the photo of the window and not into a sketch.
+
+**Damaged and hostile walks with `--path`**: 2700 made-up walks, three of four of them damaged, went through a build that watches memory and arithmetic. Nothing fell over, every picture could be read, and no file came up that was not named. By hand: empty, cut off, zero bytes, places a million pixels away, a window of one pixel, 100 stops in one place, 5000 groups, 140 groups inside each other, names with commands for a terminal and for GitHub, and 298 stops in a window of 60 million pixels, which takes about two seconds.
+
 **Not done yet:** see the plan.
