@@ -997,6 +997,8 @@ The second half of that check read the other tests, the scripts for Windows, the
 - The trial of the Action asked for at least one path in the output `path`, although three of its four windows have a way of Tab. With PowerShell on Linux and a stand-in for the program, an Action that names only the first picture passed that check. It asks for exactly three now, and the same Action fails. The Action itself was right.
 - `docs/rules.md` said of all rules that they had been taken out of the code to find their tests. That was done for rules 1 to 56 only. Rules 57 to 60 were bent in 14 places now, and the tests named there failed each time.
 
+**The check after that**, on 1 January, read every file but the pictures and `LICENSE` once more. Two comments were out of date. The one at the top of `tests/planted.cpp` named two of the four buttons that show no focus. The one at the top of `tests/judge_test.cpp` said that most cases come from the first trial on real programs, but the second half of the file came later. No code changed.
+
 **Not done yet:** see the plan.
 
 ## Brackets around a key. 2.0.2, 31 December, night

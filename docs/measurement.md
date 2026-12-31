@@ -1,4 +1,6 @@
-# Measuring wrong alarms again, plan for January
+# Measuring wrong alarms again, a plan that was dropped
+
+Dropped on 1 January 2027. The owner had not agreed to the run by then, and that was the last day for it, see the end of this page. No program was walked for it, neither for the small run nor for the measurement, so nobody knows how often rsNoMouse is wrong on programs that it was not made with. The README keeps its numbers. The plan below is as it was written and stays here because `tests/measure.py` counts by it.
 
 The numbers in the README come from the programs that the rules were made with. This measurement takes programs that nobody has looked at, and one version that does not change until every finding is counted. It starts only when the owner has agreed to the run.
 
