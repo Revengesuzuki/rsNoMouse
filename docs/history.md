@@ -1018,3 +1018,9 @@ The full checks of the draft for 3.0.0 found two faults, and neither is in the n
 A button with such a name could be called unreachable. For both a test failed first. Round and square brackets are followed on their own now. The first way of doing that lost a key in 5 of 5 million random texts, all with a bracket as the key itself, so the pair before the innermost one is looked at too. With that, no key of 2.0.1 was lost in the 5 million, 8675 texts have one now, and in 332 another one of several is named.
 
 The faults are in 2.0.1 as well, so the correction comes out by itself and does not wait for 3.0.0. No saved walk was at hand, so nobody knows how often a real program has such a name.
+
+## 1 January 2027, the corrections for 3.1.0
+
+- `unreachable` was wrong 45 times out of 56 in the first runs. Rules 10, 18, 20, 21, 26, 36 to 38 and 43 came out of these and similar cases. What is left is a key that the program handles by itself: 8 of 63 in the dialogs, media keys and the Up key. Nothing that Windows tells a program from outside shows such a key, so the result counts only with `--strict` now. The verdicts themselves are the same.
+- The slow walk was made once more, 5990 controls with names of 4000 bytes, 24 MB. It takes half a second now, and two seconds if half of them are menu entries.
+- 4000 made-up windows were judged by 3.0.0 and by the new code, both with `--strict`. 663 of them were refused by both. The reports of the other 3337 are the same byte for byte.
