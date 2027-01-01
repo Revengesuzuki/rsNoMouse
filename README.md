@@ -6,7 +6,7 @@ rsNoMouse does that round for you. It starts the program, presses Tab until it i
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Your program starts. Tab is pressed until it is back where it began. Buttons that never got the focus are listed."></picture>
 
-> **State:** 3.0.0, which also looks at the order of Tab and draws its way into a picture. Look at the first report yourself before you let it fail a build, see [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 1 January 2027. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
+> **State:** 3.1.0, the last planned work on rsNoMouse, corrections only. `unreachable` is listed and no longer fails a build by itself, `--strict` brings that back. See [How often is it wrong?](#how-often-is-it-wrong) The tests with planted windows passed on Windows on 1 January 2027. Some corrections in 0.4.4 need a moment that no planted window shows, and those ran only on Linux against made-up windows. The [changelog](CHANGELOG.md) lists what changed.
 
 ![A test window. Red frames with the numbers 1 to 3 mark a button and a check box that Tab leaves out and a button without a name.](docs/planted.png)
 
@@ -41,7 +41,9 @@ no name      Button without a name
 
 other key    Button "Advanced" at 216,404: Tab does not stop here; it declares the access key Alt+A
 
-1 unreachable, 0 trap, 1 without a name; 0 unsure. 6 of 8 controls got focus.
+The program may have a key of its own for what is unreachable here, and that cannot be seen from outside. So it does not count without --strict.
+
+0 trap, 1 without a name, 1 unreachable not counted; 0 unsure. 6 of 8 controls got focus.
 ```
 
 Five stops make six controls here because of the two radio buttons. Tab stops at one of them, the arrow keys lead to the other, and both count.
@@ -81,7 +83,7 @@ The program starts anew for each window, so one window cannot spoil the next. Yo
 3 windows
     main      no fault found
     find      not checked
-    settings  1 fault
+    settings  no fault found, 1 unreachable not counted
 
 In the menu, but not in this plan. Three dots mostly mean a window:
     File > Export... (Alt+F E)
@@ -98,7 +100,7 @@ In the menu, but not in this plan. Three dots mostly mean a window:
 
 | Result | Meaning | Exit code |
 |---|---|---|
-| `unreachable` | Tab and Shift+Tab went all the way round without stopping there, and the control itself says that it is no Tab stop or cannot take the focus | 1 |
+| `unreachable` | Tab and Shift+Tab went all the way round without stopping there, and the control itself says that it is no Tab stop or cannot take the focus | 0, or 1 with `--strict` |
 | `trap` | the focus gets in, and Tab, Shift+Tab and Ctrl+Tab do not get it out | 1 |
 | `no name` | it gets the focus, but a screen reader has nothing to say | 1 |
 | `no focus sign` | it gets the focus with Tab and with Shift+Tab, and not one pixel of the window changes when it comes or goes | 0, or 1 with `--strict` |
@@ -114,6 +116,12 @@ A wrong option, a program that does not exist, or a file that cannot be read or 
 Some doubts come in groups, for example the buttons of a toolbar that Tab does not enter. They share a line and a number in the picture, and `--json` names every one of them. If more than five other doubts have the same reason, the report shows three and a count.
 
 Two controls that Tab leaves out, with the same name and less than 16 pixels apart, count as one, because an icon and its text often are. If they are two buttons, the report shows one of them, and only `"count"` in the JSON says that there are two. A group of radio buttons that Tab leaves out is one finding as well, under the name of its first button.
+
+### Why unreachable does not fail the build
+
+A program can handle a key by itself, in its own code, and say so nowhere. From outside such a button looks the same as a forgotten one. Most wrong alarms so far were of this kind, and no rule finds them all.
+
+So `unreachable` stands in the report and in the picture, and does not change the exit code. In GitHub Actions it is a notice. Look at what it names in your program. If that is right, `--strict` makes it a fault, and a button that somebody forgets later fails the build. What has a key of its own goes [on the list](#findings-you-can-live-with). `--strict` does the same for `no focus sign`.
 
 ### A focus that nobody sees
 
@@ -156,14 +164,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cmake -S . -B build && cmake --build build --config Release
-      - uses: Revengesuzuki/rsNoMouse@v3.0.0
+      - uses: Revengesuzuki/rsNoMouse@v3.1.0
         with:
           program: build\Release\MyApp.exe
+          strict: true    # once you have looked at the first report
 ```
 
 The Action builds rsNoMouse from its source first, so the runner needs CMake and a C++ compiler. `windows-latest` has both.
 
-The step fails when a fault is found or the window could not be checked. `unchecked: warn` lets the second case pass. A wrong input always fails. `strict: true` does what `--strict` does. Each fault becomes an error annotation, a button without a focus sign or an unfinished walk a warning, and a doubt a notice. GitHub shows ten of each kind per step, the report on the summary page has all faults.
+The step fails when a fault is found or the window could not be checked. `unchecked: warn` lets the second case pass. A wrong input always fails. `strict: true` does what `--strict` does, and the step needs it to fail for a button that Tab never reaches. Each fault becomes an error annotation, a button without a focus sign or an unfinished walk a warning, and a doubt or an `unreachable` that does not count a notice. GitHub shows ten of each kind per step, the report on the summary page has all faults.
 
 The inputs `windows`, `open`, `dismiss`, `leave`, `wait`, `accept` and `arguments` do what the options do; `dismiss` and `arguments` take one entry per line. The outputs are `result` (the exit code), `report` (the path of a JSON file), `picture` (the path of the PNG with the findings) and `path` (the one with the way of Tab). With `windows` the last two have one path per line. A path is empty if there is no such file.
 
@@ -171,7 +180,7 @@ The inputs `windows`, `open`, `dismiss`, `leave`, `wait`, `accept` and `argument
 
 ## Findings you can live with
 
-Maybe the program has a key of its own for that button, or the fix has to wait. This writes every fault of a run into a file, here with only one:
+Maybe the program has a key of its own for that button, or the fix has to wait. This writes every fault of a run into a file, and what would be one with `--strict`, here with only one entry:
 
 ```
 rsnomouse --accept-new accepted.json -- build\MyApp.exe
@@ -226,7 +235,7 @@ The wrong `trap` was a mistake of rsNoMouse. It let go of Tab faster than a fing
 
 36 of these programs were walked only after the rules of 0.4.1 were written. They gave one `unreachable`, which is right, and 33 `no name`. 21 of those were looked up, all right.
 
-Four are too few for a rate. In 43 windows that were not picked this way, `unreachable` did not come up at all.
+Four are too few for a rate, so since 3.1.0 `unreachable` counts only with `--strict`. In 43 windows that were not picked this way, `unreachable` did not come up at all.
 
 To see more cases, 31 dialogs were taken from the source code of other programs and shown on their own, most of them chosen because a control there has no Tab stop. `unreachable` came up 70 times: 55 right, 8 wrong and 7 not looked up. The wrong ones have a key that the program handles by itself, a media key for example.
 
@@ -245,7 +254,7 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 - `out of order` needs two neighbors: a control at the end of the order is found only if it stands between two stops that follow each other, in one row, or below the one and above the other. Rows that Tab goes through from right to left are never named, and neither is anything on web pages, in a window with fewer than four stops, or if Shift+Tab goes another way than Tab. The walk has to begin at the first control. If the program puts the focus somewhere else, a jump can be missed.
 - In a browser window the address of a link comes up in a corner when the link has the focus. That is a change, so a missing sign next to links is not found there.
 - A walk that takes longer than 90 seconds or 600 keys ends as `not checked`, and so does a window with more than 5000 elements or one whose list takes longer than 15 seconds to read. Up to a minute more goes into the looks for a missing focus sign. A program that does not answer Windows for 20 seconds is ended, and that is `not checked` too.
-- A key that the program handles by itself cannot be seen from outside. If your program has one for a control that is called unreachable, put it on the list.
+- A key that the program handles by itself cannot be seen from outside, so a control with such a key is called unreachable. That does not count without `--strict`. With it, put the control on the list.
 - Menus drawn by the program are not read, and neither are entries that it adds when a menu opens. Qt, WPF and WinForms draw theirs. If the window has such a menu bar, a control that Tab leaves out is `unsure` at most, because an entry may do the same. A button that Tab leaves out is `unsure` as well if another button opens a menu.
 - Some programs give the focus to parts that Windows only knows as the window itself, WPF programs most of all. Tab goes on from there, but the report cannot say what the part is.
 - If a program throws controls away and makes them again somewhere else while Tab goes round, for example in a list that scrolls, rsNoMouse knows them by what stands around them. If that has changed too, they count as missing from the list. The window is `not checked` then, and a button that Tab leaves out is only named there. The same goes for a list that shows Windows nothing but the rows on the screen.
@@ -256,7 +265,6 @@ Many walks do not get to the end. In the last random draw, 29 programs gave 9 cl
 - A window that only a click or Enter opens cannot stand in a file for `--windows`, because rsNoMouse sends neither. Its walk needs a key, a menu entry with a letter, or an argument of the program.
 - If a program hangs so badly that it cannot be left after 35 seconds, the windows behind it in the file are `not checked`.
 - Programs with administrator rights do not get our keys unless rsNoMouse has them too.
-- A saved walk that somebody made up can keep `--replay` busy for minutes. One of 24 MB, with 6000 controls whose names all have 4000 bytes, took 150 seconds. No program with such names is known.
 - Not tried: Windows 10, Windows on ARM, high contrast, several screens, right-to-left windows.
 
 ## Other tools

@@ -29,7 +29,7 @@ inputs:
     description: What to do when a window could not be checked, fail or warn
     default: fail
   strict:
-    description: With true a control that does not show the focus fails the step, otherwise it is a warning
+    description: With true a control that Tab never reaches, or that does not show the focus, fails the step
     default: 'false'
 outputs:
   result:
