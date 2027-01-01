@@ -125,6 +125,7 @@ jobs:
         with:
           program: build/Release/planted.exe
           windows: tests/windows.json
+          strict: true
       - if: ${{ !cancelled() && inputs.action }}
         env:
           SEEN: ${{ steps.faults.outcome }} ${{ steps.faults.outputs.result }} ${{ steps.good.outcome }} ${{ steps.good.outputs.result }} ${{ steps.known.outcome }} ${{ steps.known.outputs.result }} ${{ steps.typo.outcome }} ${{ steps.typo.outputs.result }} ${{ steps.quotes.outcome }} ${{ steps.quotes.outputs.result }} ${{ steps.several.outcome }} ${{ steps.several.outputs.result }}
@@ -192,7 +193,7 @@ jobs:
           Try-It 0 'out of order Button "Preview"' @('--path', 'way.png', '--', 'build\MyApp.exe', 'late')
           Try-It 2 'opened a menu' @('--open', 'alt+f', '--', 'build\MyApp.exe', 'menu')
           Try-It 0 'no fault found' @('--wait', '8000', '--', 'build\MyApp.exe', 'good')
-          Try-It 1 '4 windows' @('--windows', 'windows.json', '--wait', '1500', '--', 'build\MyApp.exe')
+          Try-It 1 '4 windows' @('--strict', '--windows', 'windows.json', '--wait', '1500', '--', 'build\MyApp.exe')
           Try-It 3 'cannot find the program' @('--', 'build\Missing.exe')
           Try-It 3 'names a file of the program' @('--json', 'build\MyApp.exe', '--', 'build\MyApp.exe')
           if ((Get-FileHash build/MyApp.exe).Hash -ne $app) { '::error::the program was changed'; $bad++ }
