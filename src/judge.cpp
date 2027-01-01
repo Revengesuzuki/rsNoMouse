@@ -67,7 +67,13 @@ struct Judge {
     const std::vector<Element>& all;
     std::vector<int> arrowsFrom;                 // the control that got focus and from which the arrow keys lead here
 
-    explicit Judge(const Recording& rec) : r(rec), all(rec.elements) {}
+    std::vector<std::string> words, bares, entries;              // plain and bare names of the controls, bare ones of the menu entries
+
+    // Names can be long and are compared again and again, so they are cleaned once.
+    explicit Judge(const Recording& rec) : r(rec), all(rec.elements) {
+        for (const Element& e : all) { words.push_back(plain(e.name)); bares.push_back(bare(e.name)); }
+        for (const MenuEntry& m : r.menu) entries.push_back(bare(m.name));
+    }
 
     template <class F> int above(int i, F&& f) const {
         for (int p = all[i].parent; p >= 0; p = all[p].parent) if (f(all[p])) return p;
@@ -120,10 +126,11 @@ struct Judge {
     // Sure means that the entry sends the same command and that the names do not speak against it.
     InMenu menuFor(int i) const {
         const int id = command(i);
-        const std::string name = bare(all[i].name);
+        const std::string& name = bares[size_t(i)];
         InMenu found;
-        for (const MenuEntry& m : r.menu) {
-            const std::string other = bare(m.name);
+        for (size_t k = 0; k < r.menu.size(); k++) {
+            const MenuEntry& m = r.menu[k];
+            const std::string& other = entries[k];
             if (id && m.id == id && (name.empty() || other.empty() || shareWord(name, other))) return {&m, true};
             if (!found.entry && !name.empty() && name == other) found.entry = &m;
         }
@@ -731,13 +738,12 @@ struct Judge {
             // Icons and nameless pieces belong to the clickable thing around them.
             int owner = above(i, [&](const Element& e) { return e.clickable || e.type == Type::Button; });
             bool seen = owner > 0 && (gotFocus(owner) || std::binary_search(missed.begin(), missed.end(), owner));
-            if (seen && (all[i].type == Type::Image || all[i].type == Type::Custom || blank(all[i].name) || plain(all[i].name) == plain(all[owner].name))) { folded[owner]++; continue; }
+            if (seen && (all[i].type == Type::Image || all[i].type == Type::Custom || blank(all[i].name) || words[size_t(i)] == words[size_t(owner)])) { folded[owner]++; continue; }
             int twin = -1;
             if (!blank(all[i].name)) for (int k : kept) {
-                if (plain(all[k].name) != plain(all[i].name)) continue;
                 const Rect &a = all[k].rect, &b = all[i].rect;
                 Rect wide{a.x - 16, a.y - 16, a.w + 32, a.h + 32};
-                if (wide.touches(b)) { twin = k; break; }
+                if (wide.touches(b) && words[size_t(k)] == words[size_t(i)]) { twin = k; break; }
             }
             if (twin >= 0) {
                 // Keep the one with a real role, an icon next to it says less.
@@ -760,7 +766,7 @@ struct Judge {
         if (!e.shortcut.empty()) return say(Verdict::OtherKey, "Tab does not stop here; it declares the shortcut " + e.shortcut);
         for (const std::string* s : {&e.name, &e.help}) if (std::string k = shortcutIn(*s); !k.empty()) return say(Verdict::OtherKey, "Tab does not stop here; its text mentions " + k);
         if (windowButton(e, r.window)) return say(Verdict::OtherKey, "Tab does not stop here; Windows offers Alt+Space and Alt+F4 for this");
-        if (plain(e.name) == "?") return say(Verdict::Unsure, "Tab did not stop here; F1 usually opens the help, or the question mark is the key itself");
+        if (words[size_t(i)] == "?") return say(Verdict::Unsure, "Tab did not stop here; F1 usually opens the help, or the question mark is the key itself");
         // "&Name:" moves the focus to the control behind it.
         for (int k = i - 1; k > 0; k--) if (all[k].parent == e.parent) {
             if (all[k].type == Type::Text && opensFrom(all[k].accessKey)) return say(Verdict::OtherKey, "Tab does not stop here; the label in front declares " + all[k].accessKey);
@@ -786,9 +792,9 @@ struct Judge {
         if (inside) return say(Verdict::Unsure, "it is a clickable area around " + std::to_string(inside) + (inside == 1 ? " other control" : " other controls") + ", and Tab did not stop at the area itself");
         if (menu.entry) return say(Verdict::Unsure, "Tab did not stop here, but the menu entry " + menuText(*menu.entry) + " has the same name");
         for (size_t j = 1; j < all.size(); j++)
-            if (all[j].type == Type::MenuItem && all[j].enabled && bare(all[j].name) == bare(e.name)) return say(Verdict::Unsure, "Tab did not stop here, but a menu entry has the same name");
+            if (all[j].type == Type::MenuItem && all[j].enabled && bares[j] == bares[size_t(i)]) return say(Verdict::Unsure, "Tab did not stop here, but a menu entry has the same name");
         for (size_t j = 1; j < all.size(); j++)
-            if (int(j) != i && w.reached[j] && plain(all[j].name) == plain(e.name)) return say(Verdict::Unsure, "Tab did not stop here, but it did at another control with the same name");
+            if (int(j) != i && w.reached[j] && words[j] == words[size_t(i)]) return say(Verdict::Unsure, "Tab did not stop here, but it did at another control with the same name");
         if (const std::string names = drawnMenu(); !names.empty()) return say(Verdict::Unsure, "Tab did not stop here, but the window has a menu (" + names + ") whose entries could not be read, and one of them may do the same");
         // Boxes to tick and to fill in are seldom repeated in a menu, commands often are.
         if (const int by = e.type == Type::Button || e.type == Type::SplitButton || e.type == Type::Hyperlink ? menuButton() : -1; by > 0)

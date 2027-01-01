@@ -1,6 +1,6 @@
 # Where each rule lives
 
-The rules of [design.md](design.md), the place in the code that follows them, and a test that fails without it. As of 31 December 2026.
+The rules of [design.md](design.md), the place in the code that follows them, and a test that fails without it. As of 1 January 2027.
 
 Rules 1 to 56 were taken out of a copy of the code or bent, in 136 places, and rules 57 to 60 in 14. A test stands at these rules only if it failed then or covers another part of the rule. Others may fail as well. How it was done is in the [history](history.md).
 
@@ -77,7 +77,7 @@ Rules 1 to 56 were taken out of a copy of the code or bent, in 136 places, and r
 
 | What | Code | Tests |
 |---|---|---|
-| unreachable | `judge`: `cannotFocus`, `one`; `walk`: `follow` | `tests`: "a control that says it can take focus is only unsure", "a window where Tab reaches everything", "Shift+Tab does not come round" |
+| unreachable | `judge`: `cannotFocus`, `one`; `walk`: `follow` | `tests`: "a control that says it can take focus is only unsure", "a window where Tab reaches everything", "Shift+Tab does not come round", "a control that Tab leaves out counts only with strict" |
 | trap | `walk`: `follow`; `judge`: `stuck` | `tests`: "Ctrl+Tab gets out of an editor", "an editor that types a tab is not called a trap" |
 | no name | `judge`: `names` | `tests`: "names", "a nameless link around a text" |
 | no focus sign | `judge`: `signs` | `tests`: "a control that does not show the focus", "a missing focus sign can be accepted"; `whole`: "a button that does not show the focus"; on Windows `planted-signs`, `planted-styled`, `planted-blind` and `tests/signs.ps1` |

@@ -63,9 +63,9 @@ std::string printable(std::string_view text) {
 }
 
 // Behind the faults or in their place: what was found and does not count.
-static std::string signless(const Report& rep) {
-    const int n = rep.count(Verdict::NoSign);
-    return n ? ", " + std::to_string(n) + " without a focus sign" : "";
+static std::string uncounted(const Report& rep) {
+    const int left = rep.strict ? 0 : rep.count(Verdict::Unreachable), n = rep.count(Verdict::NoSign);
+    return (left ? ", " + std::to_string(left) + " unreachable not counted" : "") + (n ? ", " + std::to_string(n) + " without a focus sign" : "");
 }
 
 std::string textReport(const Recording& r, const Report& rep) {
@@ -122,9 +122,10 @@ std::string textReport(const Recording& r, const Report& rep) {
         quiet = true;
     }
     s += "\n";
-    if (rep.faults()) s += std::to_string(rep.count(Verdict::Unreachable)) + " unreachable, " + std::to_string(rep.count(Verdict::Trap)) + " trap, " + std::to_string(rep.count(Verdict::NoName)) + " without a name";
+    if (rep.count(Verdict::Unreachable) && !rep.strict) s += "The program may have a key of its own for what is unreachable here, and that cannot be seen from outside. So it does not count without --strict.\n\n";
+    if (rep.faults()) s += (rep.strict ? std::to_string(rep.count(Verdict::Unreachable)) + " unreachable, " : "") + std::to_string(rep.count(Verdict::Trap)) + " trap, " + std::to_string(rep.count(Verdict::NoName)) + " without a name";
     else s += rep.exitCode() == 2 ? "could not check everything" : rep.count(Verdict::Accepted) ? "no new fault" : "no fault found";
-    s += signless(rep);
+    s += uncounted(rep);
     if (int n = rep.count(Verdict::Accepted)) s += ", " + std::to_string(n) + " accepted";
     s += "; " + std::to_string(rep.count(Verdict::Unsure)) + " unsure. ";
     s += std::to_string(rep.focused) + " of " + std::to_string(rep.controls) + " controls got focus.\n";
@@ -186,7 +187,7 @@ std::string githubReport(const Recording& r, const Report& rep) {
     const std::string window = r.title.empty() ? "" : " in window \"" + r.title + "\"";
     for (const Finding& f : rep.findings) {
         if (f.verdict == Verdict::OtherKey || f.verdict == Verdict::ArrowKeys || f.verdict == Verdict::Accepted) continue;
-        const char* level = rep.counts(f.verdict) ? "error" : isFault(f.verdict) || f.verdict == Verdict::NotChecked ? "warning" : "notice";
+        const char* level = rep.counts(f.verdict) ? "error" : f.verdict == Verdict::NoSign || f.verdict == Verdict::NotChecked ? "warning" : "notice";
         s += std::string("::") + level + " title=rsNoMouse%3A " + std::string(verdictName(f.verdict)) + "::";
         add(s, f.what, true);
         if (f.element > 0) add(s, window, true);
@@ -212,7 +213,7 @@ std::string planSummary(const std::vector<std::string>& names, const std::vector
         s += "    " + names[i] + std::string(wide - names[i].size() + 2, ' ');
         if (faults) s += std::to_string(faults) + (faults == 1 ? " fault" : " faults");
         s += reps[i].exitCode() == 0 ? reps[i].count(Verdict::Accepted) ? "no new fault" : "no fault found" : !reps[i].complete || reps[i].count(Verdict::NotChecked) ? faults ? ", not checked to the end" : "not checked" : "";
-        if (!reps[i].strict) s += signless(reps[i]);
+        if (!reps[i].strict) s += uncounted(reps[i]);
         s += "\n";
     }
     if (!missing.empty()) s += "\nIn the menu, but not in this plan. Three dots mostly mean a window:\n";

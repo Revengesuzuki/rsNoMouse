@@ -10,7 +10,7 @@ macro(run wanted)
     message(SEND_ERROR "exit code ${code}, expected ${wanted}: ${ARGN}")
   endif()
 endmacro()
-run(1 --picture w.png --record walk.json --json found.json)
+run(1 --strict --picture w.png --record walk.json --json found.json)
 foreach(text "=== settings ===\nwindow \"Settings\"" "unreachable  Button \"Forgotten setting\"" "the keys f8 changed nothing, this is \"main\" once more"
     "    main      no fault found\n    settings  1 fault\n    nothing   not checked\n    greeted   no fault found\n" "    File > Export... (Alt+F X)\n")
   string(FIND "${out}" "${text}" at)
@@ -35,7 +35,12 @@ if(NOT files STREQUAL "found.json;plan.json;w-greeted.png;w-main.png;w-nothing.p
 endif()
 # The saved walks say the same.
 set(live "${out}")
-execute_process(COMMAND "${TOOL}" --windows plan.json --replay walk.json WORKING_DIRECTORY "${here}" OUTPUT_VARIABLE again RESULT_VARIABLE code ENCODING UTF-8)
+execute_process(COMMAND "${TOOL}" --strict --windows plan.json --replay walk.json WORKING_DIRECTORY "${here}" OUTPUT_VARIABLE again RESULT_VARIABLE code ENCODING UTF-8)
 if(NOT code EQUAL 1 OR NOT again MATCHES "Forgotten setting" OR NOT again MATCHES "f8 changed nothing")
   message(SEND_ERROR "the saved walks say something else:\n${again}")
+endif()
+# Without --strict the forgotten button is in the report and does not count. One window was not checked, so that is what is left.
+execute_process(COMMAND "${TOOL}" --windows plan.json --replay walk.json WORKING_DIRECTORY "${here}" OUTPUT_VARIABLE again RESULT_VARIABLE code ENCODING UTF-8)
+if(NOT code EQUAL 2 OR NOT again MATCHES "settings  no fault found, 1 unreachable not counted\n")
+  message(SEND_ERROR "without --strict it gave ${code}:\n${again}")
 endif()

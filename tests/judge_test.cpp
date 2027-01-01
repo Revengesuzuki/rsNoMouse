@@ -5,6 +5,9 @@
 #include "check.h"
 #include "window.h"
 
+#include <chrono>
+#include <cstdio>
+
 using namespace nomouse;
 
 static const Finding* about(const Report& r, int element) {
@@ -34,7 +37,6 @@ TEST("a button without a Tab stop is unreachable") {
     Report r = w.run();
     CHECK(is(r, b, Verdict::Unreachable));
     CHECK(r.findings.size() == 1);
-    CHECK(r.exitCode() == 1);
 }
 
 TEST("a control that says it can take focus is only unsure") {
@@ -2359,4 +2361,45 @@ TEST("no picture shows any focus") {
     w.r.picture = {};
     r = w.run();
     CHECK(r.count(Verdict::NoSign) == 0 && r.findings.size() == 1 && r.findings[0].count == 2);
+}
+
+// Nobody can see from outside whether the program has a key of its own for it, and most wrong alarms were of that kind.
+TEST("a control that Tab leaves out counts only with strict") {
+    FakeWindow w;
+    w.stop(Type::Button, "OK");
+    w.stop(Type::Button, "Cancel");
+    const int b = w.dead(Type::Button, "Reset");
+    Report r = w.run();
+    auto has = [](const std::string& text, const char* part) { return text.find(part) != std::string::npos; };
+    CHECK(is(r, b, Verdict::Unreachable) && r.faults() == 0 && r.exitCode() == 0 && r.complete);
+    CHECK(has(textReport(w.r, r), "\nunreachable  Button \"Reset\"\n    at ") && has(textReport(w.r, r), "The program may have a key of its own"));
+    CHECK(has(textReport(w.r, r), "\nno fault found, 1 unreachable not counted; 0 unsure. 2 of 3"));
+    CHECK(has(githubReport(w.r, r), "::notice title=rsNoMouse%3A unreachable::") && has(jsonReport(w.r, r), "\"exit\":0,"));
+    CHECK(planSummary({"main"}, {r}, {}) == "1 window\n    main  no fault found, 1 unreachable not counted\n");
+    r.strict = true;
+    CHECK(r.faults() == 1 && r.exitCode() == 1);
+    CHECK(!has(textReport(w.r, r), "a key of its own") && has(textReport(w.r, r), "\n1 unreachable, 0 trap, 0 without a name; 0 unsure."));
+    CHECK(has(githubReport(w.r, r), "::error title=rsNoMouse%3A unreachable::"));
+    // Next to something that does count.
+    w.stop(Type::Button, "");
+    r = w.run();
+    CHECK(r.faults() == 1 && r.exitCode() == 1 && has(textReport(w.r, r), "\n0 trap, 1 without a name, 1 unreachable not counted; 0 unsure."));
+    CHECK(planSummary({"main"}, {r}, {}) == "1 window\n    main  1 fault, 1 unreachable not counted\n");
+}
+
+// The names were cleaned anew for every pair of controls.
+TEST("many controls with long names are judged at once") {
+    FakeWindow w;
+    for (int i = 0; i < 3; i++) w.stop(Type::Button, "Stop " + std::to_string(i));
+    for (int i = 0; i < 1500; i++) {
+        const int b = w.dead(Type::Button, std::string(3900, 'x') + std::to_string(i));
+        w[b].rect = {5 + i % 50 * 19, 300 + i / 50 * 16, 15, 12};
+    }
+    w.run();
+    const auto begin = std::chrono::steady_clock::now();
+    const Report r = judge(w.r);
+    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
+    CHECK(r.count(Verdict::Unreachable) == 1500);
+    if (took >= 20000) std::printf("    %d ms\n", int(took));
+    CHECK(took < 20000);
 }

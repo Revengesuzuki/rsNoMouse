@@ -53,7 +53,7 @@ TEST("keys that did nothing do not count as a second window") {
     plan[0].name = "main"; plan[1].name = "find"; plan[1].open = "ctrl+f";
     std::vector<Recording> all{made("Main", 3, {1, 2}), made("Main", 3, {1, 2})};
     all[1].sameWindow = true;
-    auto seen = [&] { Report rep = judge(all[1]); checkPlace(plan, all, 1, rep); return rep; };
+    auto seen = [&] { Report rep = judge(all[1]); rep.strict = true; checkPlace(plan, all, 1, rep); return rep; };
     Report rep = seen();
     CHECK(rep.findings.size() == 1 && rep.findings[0].why == "the keys ctrl+f changed nothing, this is \"main\" once more" && rep.exitCode() == 2);
     // A search box that comes up in the window itself is what the keys were for, a control that shows up only during the walk is not.
@@ -129,7 +129,7 @@ TEST("menu entries with three dots that no window of the plan opens") {
 
 TEST("one list for several windows") {
     const std::vector<Recording> all{made("Main", 3, {1, 2}), made("Main", 2, {1, 2})};
-    auto run = [&](const std::vector<Accepted>& list) { std::vector<Report> reps{judge(all[0]), judge(all[1])}; acceptAll(all, reps, list); return reps; };
+    auto run = [&](const std::vector<Accepted>& list) { std::vector<Report> reps{judge(all[0]), judge(all[1])}; for (Report& rep : reps) rep.strict = true; acceptAll(all, reps, list); return reps; };
     CHECK(exitCode(run({})) == 1);
     // The second window has the same title and does not need the entry. The first one does.
     const auto reps = run({{Verdict::Unreachable, "Button \"Button 3\"", "Window \"Main\"", "", 1}, {Verdict::Trap, "x", "Window \"Main\"", "", 1}});

@@ -6,7 +6,7 @@ rsNoMouse opens a window of a Windows program, walks it with Tab and Shift+Tab, 
 
 | Verdict | Meaning | Exit code |
 |---|---|---|
-| unreachable | Tab and Shift+Tab finished a full round and never got there, and the control says it is no Tab stop or cannot take focus. If Shift+Tab gets stuck on its way round, the control is "unsure" | 1 |
+| unreachable | Tab and Shift+Tab finished a full round and never got there, and the control says it is no Tab stop or cannot take focus. If Shift+Tab gets stuck on its way round, the control is "unsure" | 0, listed with room, and 1 with `--strict`. A key that the program handles by itself cannot be seen from outside |
 | trap | Tab, Shift+Tab and Ctrl+Tab all leave focus in place while other controls wait, Tab typed nothing, and the place is a known kind of control | 1 |
 | no name | got focus, but has an empty name and no help text or text inside | 1 |
 | no focus sign | a button, check box, radio button, link, slider or combo box had the focus, and nothing in the window changed when it came and when it went, with Tab and with Shift+Tab | 0 and a warning, 1 with `--strict`. Its rate of wrong alarms is not known |

@@ -97,6 +97,7 @@ Run walk(const Options& o = {}) {
     run.r = recordProgram({"program.exe"}, o);
     while (!ended) std::this_thread::yield();
     run.rep = judge(run.r);
+    run.rep.strict = true;
     for (const Finding& f : run.rep.findings) run.said += std::string(verdictName(f.verdict)) + " " + f.what + "\n";
     return run;
 }
@@ -337,7 +338,7 @@ TEST("a button that does not show the focus") {
             return frame(x, y);
         };
         if (faulty) page.plain = {L"Reset"};
-        CHECK(says(walk(), 0, faulty ? "no focus sign Button \"Reset\"\n" : ""));
+        CHECK(says(walk(), faulty, faulty ? "no focus sign Button \"Reset\"\n" : ""));
     }
 }
 

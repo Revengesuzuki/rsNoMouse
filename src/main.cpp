@@ -54,7 +54,8 @@ or do not show it.
   --record file     save the walk, for --replay
   --accept file     faults listed there do not count, see below
   --accept-new file add the faults of this run to such a file, or start one
-  --strict          a control that does not show the focus is a fault, exit code 1
+  --strict          a control that Tab never reaches, or that does not show the focus,
+                    is a fault, exit code 1
   --picture file    save a PNG of the window with the findings marked
   --path file       save a PNG with the way of Tab drawn into it, and list the stops
   --json file       write the findings as JSON, - for standard output

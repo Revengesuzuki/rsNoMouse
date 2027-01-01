@@ -2,6 +2,14 @@
 
 The numbers on wrong alarms are in the [README](README.md#how-often-is-it-wrong).
 
+## 3.1.0, 1 January 2027
+
+Corrections only, no new options. **If your build is meant to fail for a button that Tab never reaches, add `--strict`, or `strict: true` in the Action.**
+
+- `unreachable` no longer changes the exit code by itself. 45 of the 56 that were looked up in the first runs were wrong. The rules made since then cover most of those cases, but a key that the program handles by itself cannot be seen from outside. The control still stands in the report, in the picture and in the JSON file, and the report says that it does not count. In GitHub Actions it is a notice and no longer an error.
+- `--strict` makes it a fault with exit code 1, as it does for `no focus sign`. Lists of accepted findings work as before.
+- A walk with thousands of controls that have very long names was judged for minutes, because the names were cleaned again for every pair of controls. They are cleaned once now.
+
 ## 3.0.0, 1 January 2027
 
 **The order of Tab.** Tab can reach every control and still jump from the third box to the last button and back to the fourth box. rsNoMouse knew that order from every walk and said nothing about it.

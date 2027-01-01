@@ -346,6 +346,7 @@ TEST("reports") {
     int b = w.dead(Type::Button, "50% \x1B[31m, a:b");
     w[b].tabStop = false;
     Report r = w.run();
+    r.strict = true;
     std::string t = textReport(w.r, r), g = githubReport(w.r, r);
     CHECK(t.find('\x1B') == std::string::npos && g.find('\x1B') == std::string::npos);
     // The same command with one character less to it, and a letter that only looks like it in bytes.
@@ -441,6 +442,7 @@ TEST("accepted findings") {
     list[0].count = 1;
     list[0].reason = "Ctrl+R";
     Report one = r;
+    one.strict = true;
     accept(w.r, one, list);
     CHECK(one.exitCode() == 1 && one.count(Verdict::Accepted) == 1 && one.count(Verdict::Unreachable) == 1);
     Json j = parseJson(jsonReport(w.r, one));
@@ -478,7 +480,9 @@ TEST("a star in a name is no wildcard") {
         w.stop(Type::Button, "OK");
         w.stop(Type::Button, "Cancel");
         w.dead(Type::Button, name);
-        return std::pair(w.run(), w.r);
+        Report rep = w.run();
+        rep.strict = true;
+        return std::pair(rep, w.r);
     };
     std::vector<Accepted> list;
     CHECK(addAccepted(look("*").first, list) == 1);
@@ -1081,7 +1085,8 @@ TEST("a report to the letter") {
         "\nno name      Button without a name\n" + gap + "at 20,90 size 120x24\n" + gap + "in Window \"Setup\"\n" + gap + "it got focus, and its name is empty\n"
         "\nunsure       Button \"Import\" at 20,240: Tab did not stop here, yet the control says it can take focus\n"
         "other key    Button \"Bold\" at 20,210: Tab does not stop here; it declares the access key Alt+B\n"
-        "\n1 unreachable, 0 trap, 1 without a name; 1 unsure. 2 of 5 controls got focus.\n");
+        "\nThe program may have a key of its own for what is unreachable here, and that cannot be seen from outside. So it does not count without --strict.\n"
+        "\n0 trap, 1 without a name, 1 unreachable not counted; 1 unsure. 2 of 5 controls got focus.\n");
     CHECK(r.findings[1].element == first && githubReport(w.r, r).find("Button without a name in window \"Setup\": it got focus") != std::string::npos);
 
     // Nothing is wrong, but the walk did not end, and that is about no control.
@@ -1092,7 +1097,7 @@ TEST("a report to the letter") {
     FakeWindow t;
     t.stop(Type::Button, "");
     t.swallows.insert(t.stop(Type::Edit, "Notes"));
-    CHECK(textReport(t.r, t.run()).find("0 unreachable, 1 trap, 1 without a name; ") != std::string::npos);
+    CHECK(textReport(t.r, t.run()).find("\n1 trap, 1 without a name; ") != std::string::npos);
     // Eight of a kind: three lines and one count.
     FakeWindow many;
     many.stop(Type::Button, "OK");
@@ -1257,6 +1262,7 @@ TEST("the JSON and the annotations to the letter") {
         {"parent":0,"type":"Button","name":"Import","framework":"Win32","rect":[310,23,83,33],"focusable":true,"clickable":true,"tabStop":true}],
         "start":{"uia":1},"steps":[{"key":"Tab","uia":2},{"key":"Tab","uia":1},{"key":"Tab","uia":2},{"key":"Shift+Tab","uia":1},{"key":"Shift+Tab","uia":2},{"key":"Shift+Tab","uia":1}]})");
     Report rep = judge(r);
+    rep.strict = true;
     accept(r, rep, readAccepted(R"({"format":1,"accepted":[{"verdict":"no name","what":"Button without a name","where":"*"},{"verdict":"trap","what":"A","where":"*"},{"verdict":"trap","what":"B","where":"*"}]})"));
     std::vector<std::string> why;
     for (const Finding& f : rep.findings) why.push_back(f.why);
