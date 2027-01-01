@@ -49,7 +49,7 @@ has("    export  1 fault\n" out)
 
 set(all --windows plan.json --replay walk.json)
 
-run(1 ${all} --json found.json --path way.png)
+run(1 --strict ${all} --json found.json --path way.png)
 if(NOT EXISTS "${here}/way-main.png" OR NOT EXISTS "${here}/way-export.png")
   message(SEND_ERROR "not a picture of the way for each window")
 endif()
@@ -64,6 +64,9 @@ string(JSON code GET "${found}" exit)
 if(NOT "${n} ${name} ${title} ${code}" STREQUAL "2 export Other 1")
   message(SEND_ERROR "the JSON has ${n} ${name} ${title} ${code}")
 endif()
+# Without --strict only the two without a name count.
+run(1 ${all})
+has("2 windows\n    main    1 fault, 1 unreachable not counted\n    export  1 fault, 1 unreachable not counted\n" out)
 # One list for both, and the run after it is clean.
 run(0 ${all} --accept-new list.json)
 has("4 new in list.json" err)

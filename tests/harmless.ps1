@@ -118,7 +118,7 @@ if (Left) { Fault 'a program was left running' }
 
 "--- several windows in one run"
 Copy-Item "$PSScriptRoot\windows.json" windows.json
-$log = Watched watch '--windows windows.json --path plan.png --json several.json -- planted.exe'
+$log = Watched watch '--strict --windows windows.json --path plan.png --json several.json -- planted.exe'
 $downs = @($log | Where-Object { $_ -match '^key \d+ down' })
 "$($downs.Count) keys went down, $($log[-1])"
 if ($log[-1] -ne 'exit 1' -or $downs.Count -lt 30) { Fault 'the run with several windows went wrong' }
