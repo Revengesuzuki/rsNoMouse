@@ -5,7 +5,7 @@ What rsNoMouse does and by which rules is in [docs/design.md](docs/design.md). T
 ## State, 1 January 2027
 
 - This repository has been public since 31 December. GitHub Actions is on. A push that touches the code starts the tests on Linux, unless its message has `[skip ci]`. The tests on Windows are started by hand.
-- 3.1.0 holds the corrections after 3.0.0, and the work on rsNoMouse ends with it, or with a 3.2.0 if the last check finds faults. No new features are planned.
+- 3.1.0 is the last release. It holds the corrections after 3.0.0. The check after it found no fault, so there is no 3.2.0, and the work on rsNoMouse ends here.
 - 3.0.0 brought `out of order` and `--path`. 2.0.2 sees a key behind another bracket, as in "Interval [0, 1) (Alt+I)". `no focus sign` is a warning since 2.0.1, and a fault only with `--strict`. Its rate of wrong alarms could be counted only in windows made for the tests: six of six right, and none among more than 40 controls that show the focus. A rate for real programs needs walks of real programs, and there are none with these numbers. Do not use 0.4.3 or older on Windows, they can start a program of the same name from the folder of rsNoMouse or the current one.
 - The tests for `src` and for both files in `win`, those with stand-ins for Windows, pass on Linux with GCC and Clang. `tests/whole_test.cpp` has a pair of windows for each of the ten verdicts, one that gets it and one that does not.
 - 257 of the 371 saved walks were judged again with the draft on 26 December. Reports, findings and pictures are the same as with `d67d813`, byte for byte. 209 of them were at hand once more late that night, with the same result. The other 114, 43 of programs and 71 of dialogs, come from runs whose files GitHub had already deleted. All walks are kept outside this repository, because they name the programs. On 27 December none was at hand, and GitHub has none left. Since then only `main.cpp`, `json.cpp`, `json.h`, `recording.cpp`, `accept.cpp`, `report.cpp` and `report.h` have changed in `src`. They judge nothing. On 31 December `judge.cpp` and `keys.cpp` changed as well, and nothing could be judged again, because no walk is at hand. A saved walk with a name or an id of more than 4000 bytes is read with a shorter one since 0.4.4.
@@ -30,7 +30,9 @@ Two things were not allowed by 1 January 2027, the last day for them, and are dr
 
 A made-up saved walk with thousands of very long names was judged for 150 seconds. That was on the list as well and is corrected in 3.1.0.
 
-## Tried on Windows on 31 December
+## Tried on Windows since 31 December
+
+Run 63, on `ccd7941`, the code of 3.1.0, on 1 January, passed all 42 tests, the same three scripts as run 56, the Action and the package. The same tests passed on Linux.
 
 Run 62, on `846302d`, the code of 3.0.0, on 1 January, passed all 42 tests, the same three scripts as run 56, the Action and the package.
 
@@ -100,6 +102,7 @@ The owner decided on 1 January 2027: all known faults are corrected together, no
 - Names are cleaned once for each walk.
 - `src`, `win`, `action.yml` and the workflows were read from beginning to end. The tests were run and searched, not all read again.
 - There were no open issues.
+- The second check read every changed line once more, compared the verdicts of 3.0.0 and 3.1.0 on 3337 made-up windows, and gave 2500 damaged walks to a build with address checks. It found no fault.
 
 These stay as limits and are in the README: `out of order` and `no focus sign` have not been tried on Windows with programs of other people, and the 257 saved walks are not at hand.
 
