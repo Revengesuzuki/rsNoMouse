@@ -1,6 +1,6 @@
 # An example for the Action
 
-These files are in a public repository of their own, [rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example), and the workflow runs there. The tests of rsNoMouse on Windows use the program from this folder, without the Action. To do the same in a repository of yours:
+These files make up a small repository that uses the Action. The tests of rsNoMouse on Windows use the program from this folder, without the Action. To run the workflow in a repository of yours:
 
 1. Make a public repository. In a private one the minutes on Windows can cost money.
 2. Put `CMakeLists.txt`, `main.cpp`, `accepted.json` and `windows.json` into it, and `keyboard.yml` into `.github/workflows`.

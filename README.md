@@ -176,7 +176,7 @@ The step fails when a fault is found or the window could not be checked. `unchec
 
 The inputs `windows`, `open`, `dismiss`, `leave`, `wait`, `accept` and `arguments` do what the options do; `dismiss` and `arguments` take one entry per line. The outputs are `result` (the exit code), `report` (the path of a JSON file), `picture` (the path of the PNG with the findings) and `path` (the one with the way of Tab). With `windows` the last two have one path per line. A path is empty if there is no such file.
 
-[rsNoMouse-example](https://github.com/Revengesuzuki/rsNoMouse-example) is a small repository that uses the Action, with a window that passes and one with a forgotten button. No other project is known to use it yet.
+No other project is known to use the Action yet.
 
 ## Findings you can live with
 
