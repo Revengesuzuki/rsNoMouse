@@ -6,7 +6,7 @@
 namespace nomouse {
 
 enum class Verdict {
-    Unreachable,     // the walk went all the way round without it, and the control itself cannot take focus
+    Unreachable,     // the walk went all the way round without it, and the control itself cannot take focus. Counts only with strict
     Trap,            // no key we send gets out, and the control swallowed Tab without using it
     NoName,          // had focus, says nothing to a screen reader
     NoSign,          // had focus, and nothing in the window showed it
@@ -48,9 +48,10 @@ struct Report {
     std::vector<int> order;              // the stops of one round of Tab, empty when there was no such round
     std::vector<std::string> idle;       // accepted findings for this window that did not come up
     bool complete = false;               // both directions finished and could be read
-    bool strict = false;                 // a missing focus sign counts. Nobody knows yet how often that one is wrong
+    bool strict = false;                 // what may be wrong for a reason that nobody can see from outside counts as well
     int count(Verdict v) const;
-    bool counts(Verdict v) const { return isFault(v) && (strict || v != Verdict::NoSign); }
+    // The program may have a key of its own for a control that Tab leaves out, and nobody knows how often a missing focus sign is a wrong alarm.
+    bool counts(Verdict v) const { return isFault(v) && (strict || (v != Verdict::NoSign && v != Verdict::Unreachable)); }
     int faults() const;
     // 1 a fault was found, 2 nothing found but something could not be checked, 0 otherwise
     int exitCode() const;
